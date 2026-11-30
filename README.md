@@ -17,7 +17,8 @@ It also shows the parts as ukulele and bass tab, and it has a SYNTH mode with pr
   melody) and the screen shows that part as chords, keys, ukulele or tab. Each part has levels from simple to
   detailed.
 - **BACKTRACK**: jam over a band; chord loops in many styles to play or sing over.
-- **SYNTH**: play the FM-1 as a synthesizer, with presets, an arpeggiator, chorus and delay.
+- **THEORY** (beta): three short lessons on a chord band, "show first, then tell": the key lights show what you hear.
+- **SYNTH**: play the FM-1 as a synthesizer, with presets, an arpeggiator, effects, an LFO with glide, preset morphing and a scale lock.
 - **Built-in starter library**: 15 songs and 42 backtracks are inside the firmware, so a new unit has something to play
   at once. Songs are public-domain tunes with the project's own arrangements.
 - **Your own songs**: made on a laptop (from a MIDI file or by hand) and sent over USB with `tools/fm1song.sh`.

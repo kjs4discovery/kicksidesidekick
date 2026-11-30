@@ -1223,3 +1223,33 @@ M10.3 was built but never installed: M10.4 installs over M10.2 and carries all o
 - **"Band Kit"** is the kit pop-up's title again (M10.3's "Band Drum Kit" is undone: a kit changes the bass and harmony sounds too). SEQ while playing and the help rows of M10.3 stay.
 - **The knock-knock comment** in firmware/app/app.h is gone; the contact paragraph stays.
 - No song, preset or setting changed.
+
+## M11 (0.11.0-m11: SYNTH bells and the THEORY sample mode; docs/plan-M11.md; decisions docs/decisions-M11.md)
+
+A try-it build: installed over 0.10.7 on one FM-1 to try. Not published (no Firmware Hub release, no website change). The current description of every control is docs/reference.md.
+
+### SYNTH
+
+- **LFO + GLIDE page** (the LFO button, from the main screen or any page; on it, LFO again: the main screen; also in the EDIT / ALGORITHM cycle, after ARP). K1 LFO RATE (0.1 .. 10 Hz, a triangle),
+  K2 LFO DEPTH (0 = off; PITCH: up to +-1 semitone, FILTER: up to about +-2 octaves of cutoff), K3 LFO TARGET (PITCH / FILTER / BOTH), K4 GLIDE (0 = off, up to about 1 s: a new note slides from the
+  last one played). The LFO button's light is on while DEPTH is above 0. SAVE keeps the four values (they sit in the preset record's old pad bytes: 0 is "off", so every older preset sounds as before,
+  and 0.10.7 reads a record saved by 0.11.0 and ignores them). The analog engine's own PWM LFO (SOUND B) is unchanged.
+- **MORPH page** (the last page): A is the sound when you enter the page; K1 B (a preset with the same engine; "NO PRESET WITH THE SAME ENGINE" if none), K2 AMOUNT (0 = A exactly, 127 = B; named values
+  switch at 64), K3 VARY (how far a variation may go, up to a quarter of each range), K4 NEW (each detent: a new variation of the current mix). Leaving the page keeps the sound; SAVE saves it (nothing is
+  written otherwise). VARY never changes LEVEL, FUZZ, CRUSH, the engine, the name, the ARP, LFO or GLIDE; an FX mix rises by 16 at most; a preset near the top of LEVEL varies less.
+- **SCL (scale lock)**: each press OFF > MAJOR > MINOR > MAJ PENTA > MIN PENTA > BLUES > OFF. The pop-up "Scale lock / C MAJOR (press a key to set the root)": while it is open the next key sets the root and is not
+  played. On: a key outside the scale plays the nearest scale note below it (the arpeggiator gets those notes), the scale's keys light (the root bright), the SCL light is on. OFF each time SYNTH is entered.
+- **HOLD** (GLO twice, row "Hold"): released keys keep sounding; the first key after all are up starts a new chord; the arpeggiator latches the same way. OFF, HOME and leaving SYNTH release everything. Not saved.
+- **Chorus**: CHORUS DEPTH above 89 no longer reads the far end of the delay line (it sounded as noise); depth 89 and 127 now sound the same. Only VHS STRINGS (depth 100) of the stock presets changes.
+- The help lists "LFO lfo + glide" and "SCL scale lock" (REC still has no job).
+
+### THEORY (a fourth mode, beta)
+
+- **The mode screen** has four rows: SONG LEARN, BACKTRACK, THEORY, SYNTH.
+- **The lesson list**: SELECT a lesson (HOME AND AWAY, SAME CHORDS NEW HOME, THE 12-BAR BLUES), PLAY or EDIT opens it, HOME: the mode screen.
+- **A step** (5 a lesson): the chord grid (a box a bar of the loop, the Roman numeral over the chord, the bar playing boxed), the knobs this step enables with their values, and the caption (three lines at most).
+  SELECT: the step back / on. PLAY: start / stop (BACKTRACK's count-in). K1 progression, K2 style (only from the step's list), K3 complexity, K4 key lights OFF / SCALE / CHORD TONES; a knob the step does not enable
+  shows "NOT IN THIS STEP". Your part: the keys, on E-PIANO; the melody layer is yours. HOME: up to the list.
+- **The WAIT step** (lesson 1 step 3, lesson 2 step 4): the band stops at the end of bar 4 on G, one pitch class lights, the caption asks for it. The right key brings the band back from bar 1 with no count-in; another key
+  plays and does nothing else; after 8 s the band goes on and the caption says "That was the home note: C" (A in lesson 2).
+- BACKTRACK's own choices are kept and given back when you leave THEORY.

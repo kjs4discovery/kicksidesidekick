@@ -2,7 +2,7 @@
 <!-- Copyright: The KickSide author -->
 # KickSide - Your Musical SideKick: controls reference
 
-**For firmware 0.10.7 (0.10.7-m10.4). controls.md is the history.** Written from the firmware's code (the help tables,
+**For firmware 0.11.0 (0.11.0-m11, a try-it build). controls.md is the history.** Written from the firmware's code (the help tables,
 `learn_jobs`, the legends, the settings rows, the pop-up texts), not from controls.md. Every control is named as printed on the
 panel. No screenshots.
 
@@ -27,11 +27,11 @@ A button with no job on a screen opens a small box "NOT IMPLEMENTED" (any button
 ## The mode screen
 
 The first screen after the splash (the logo for 4 s, with the firmware version at the lower right), and where HOME ends. The title
-"KickSide - Your Musical SideKick" ("Kick" in bold both times) and the mascot; under "modes:" three choices.
+"KickSide - Your Musical SideKick" ("Kick" in bold both times) and the mascot; beside it "modes:" and four choices.
 
 | Control | Does |
 |---|---|
-| SELECT | move the cursor: SONG LEARN ("Play with a song"), BACKTRACK ("jam over a band"), SYNTH ("play the synth") |
+| SELECT | move the cursor: SONG LEARN ("Play with a song"), BACKTRACK ("jam over a band"), THEORY ("lessons (beta)"), SYNTH ("play the synth") |
 | PLAY or EDIT | start the mode |
 | other encoders | nothing (their turns are dropped) |
 
@@ -172,6 +172,41 @@ The settings are the same rows as in SONG LEARN.
 
 "NO BACKTRACKS / Please visit our website / to download songs." (the BACKTRACK screen); PLAY does nothing.
 
+## THEORY (beta, a sample of three lessons)
+
+"Show first, then tell": the band plays, one thing changes at a time, a short caption says what you hear, and the FM-1's key lights show it on keys you can press. It runs on BACKTRACK's band; BACKTRACK's own
+choices are kept and given back when you leave. The keys play E-PIANO (four voices); the melody is yours. The lessons: HOME AND AWAY (96 BPM), SAME CHORDS, NEW HOME (100 BPM), THE 12-BAR BLUES (92 BPM), five steps each.
+
+### The lesson list
+
+| Control | Does |
+|---|---|
+| SELECT | choose a lesson |
+| PLAY or EDIT | open it (at step 1, stopped) |
+| HOME | the mode screen |
+| GLO | the help |
+
+### A step
+
+The top line has the lesson and the step ("3/5") and LISTEN, TRY IT or PLAY IT; then the chord grid (a box a bar of the loop: the Roman numeral over the chord, the bar playing boxed; 4 boxes a row), the knobs
+this step enables with their values, and the caption (at most three lines).
+
+| Control | Does |
+|---|---|
+| SELECT | the step back / on (the band changes at its next phrase or bar line, as in BACKTRACK) |
+| PLAY | start (with BACKTRACK's count-in setting) / stop |
+| K1 | the progression, from the step's own list ("NOT IN THIS STEP" where the step has none) |
+| K2 | the style, from the step's list |
+| K3 | complexity: SIMPLE, MEDIUM, BUSY |
+| K4 | the key lights: OFF, SCALE (the pentatonic scale of the key, the blues scale on a blues), CHORD TONES |
+| PRESETS, ALGORITHM | nothing: the key (C major / A minor as the files are), the tempo and the LOOP structure belong to the lesson |
+| HOME, a tap | stop, back to the lesson list |
+| HOME, held 2 s | the mode screen |
+| other buttons | no job (the NOT IMPLEMENTED box) |
+
+**A WAIT step** (lesson 1 step 3, lesson 2 step 4): at the end of bar 4 (G) the band stops and holds; the keys of one note light and the caption asks for it. That note (any octave) brings the band back from bar 1,
+with no count-in; any other key just plays; with no key for 8 seconds the band goes on and the caption says "That was the home note: C".
+
 ## SYNTH
 
 The keys play a synthesizer with 30 stock presets and 30 places for your own (U01-U30).
@@ -193,12 +228,20 @@ The keys play a synthesizer with 30 stock presets and 30 places for your own (U0
 | SAVE | save this sound (below) |
 | HOME, a tap | an edit page: the main screen; the main screen: the mode screen |
 | GLO | the SYNTH help; GLO again: SYNTH settings |
-| LFO, SCL, REC | no job yet |
+| LFO | the LFO + GLIDE page (on it: the main screen); its light is on while LFO DEPTH is above 0 |
+| SCL | scale lock: OFF > MAJOR > MINOR > MAJ PENTA > MIN PENTA > BLUES; the next key pressed while the pop-up is open sets the root (not played); on: a key outside the scale plays the nearest scale note below it, the scale's keys light, the SCL light is on; off each time SYNTH is entered |
+| REC | no job |
 
 ### The edit pages
 
-ENVELOPE, FILTER, SOUND A, SOUND B, ARP, FX 1, FX 2, FX 3, FX 4: K1-K4 are the page's four values. The title names the preset ("ENVELOPE - E-PIANO",
-"ENVELOPE - U05 ZUNJET"); the page number is at the right.
+ENVELOPE, FILTER, SOUND A, SOUND B, ARP, **LFO + GLIDE**, FX 1, FX 2, FX 3, FX 4, **MORPH** (the order EDIT and ALGORITHM step through): K1-K4 are the page's four values. The title
+names the preset ("ENVELOPE - E-PIANO", "ENVELOPE - U05 ZUNJET"); the page's place in the order is at the right.
+
+**LFO + GLIDE**: K1 RATE (0.1-10 Hz, a triangle), K2 DEPTH (0 = off; pitch up to +-1 semitone, cutoff up to about +-2 octaves), K3 TARGET (PITCH, FILTER, BOTH), K4 GLIDE (0 = none, up to about 1 s,
+the new note slides from the last one). Saved with the preset; 0 means off, so older presets sound as before.
+
+**MORPH**: A is the sound when you came to the page. K1 B (a preset with the same engine; "NO PRESET WITH THE SAME ENGINE" when there is none), K2 AMOUNT (0 = A, 127 = B; names and switches change
+over at 64), K3 VARY (how far a variation may go), K4 NEW (each detent, a new variation of the current mix). The result is the sound now: leaving the page keeps it, SAVE saves it; nothing else writes.
 
 ### Save (SAVE)
 
@@ -207,7 +250,8 @@ ENVELOPE, FILTER, SOUND A, SOUND B, ARP, FX 1, FX 2, FX 3, FX 4: K1-K4 are the p
 
 ### SYNTH settings
 
-Drum volume 0-10, Drum kit ACOUSTIC / 808 / CHIP. SELECT moves, ALGORITHM, PLAY or EDIT changes, GLO or HOME leaves (saved).
+Drum volume 0-10, Drum kit ACOUSTIC / 808 / CHIP, **Hold** OFF / ON (released keys keep sounding; the next key after all are up starts a new chord; the arpeggiator latches too; off, HOME and
+leaving SYNTH release everything; not saved). SELECT moves, ALGORITHM, PLAY or EDIT changes, GLO or HOME leaves (saved).
 
 ## Pop-ups
 
