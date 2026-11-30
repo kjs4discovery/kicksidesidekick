@@ -108,3 +108,17 @@ The user was away and said not to stop: each call was decided and recorded here.
   does not map bar for bar (prog 7's verse in the file is 8 bars, its numerals string 4).
 - **Scale lock vs the plan's "same keys for prog 1 and prog 15"**: checked on the masks (vsynth_scale_mask(PENT_MAJ, C) == (PENT_MIN, A); vsynth_test) and on the unit's key lights in m11p3.
 - Size: Part 2 added 9,264 B to the image (559,444 -> 568,708 B; target <= 9 KB: **264 B over the target**, within the budget: app space free 17,020 B, the MUST is 16,384) and 384 B of RAM (7,808 B free).
+
+## M11-07 — Part 4: the release build and the budget
+- `firmware/build.sh --release 0.11.0-m11` twice: the same sha256 **b5245acb7170566e25ad98a004340b4066f88b731b4af85f48c6419ff94be8d8** (build/step-M11/sha_a.txt, sha_b.txt), identity **FM-1_84001100** (the scheme holds),
+  611,527 B package, copied to build/step-M11/fm1acc-0.11.0-m11.fwsc. Python 3.12 from .venv. FW_VERSION "0.11.0-m11", FW_MILESTONE "m11" (app.h). No new compiler warning (the two older ones: bt.c:234, EAS's unused label).
+- **App space: 568,916 B of the 585,728 B app area = 16,812 B free (MUST >= 16 KB = 16,384 B; M10.4: 30,748 B; M11 used 13,952 B).** Part 1 4,480 B, Part 2 9,280 B (the last 16 B for th_wait_tick and th_stats),
+  nothing for Part 3. **RAM .data+.bss 90,496 B of 98,304: 7,808 B free (MUST >= 4 KB)**. The margin on the app space is 428 B: the next change that adds code must drop something first (the plan's drop order: VARY, HOLD, lesson 3 step 5, SCALE lock).
+- **CPU** (emulator, the audio interrupt's longest render over the budget, tools/m11_test.py): SYNTH, 8 voices, all seven effects, no LFO or glide: **31.3 % on the 0.10.7 package and on 0.11.0 (identical: the sound path is unchanged when LFO and GLIDE are 0)**;
+  with LFO BOTH at depth 120 and GLIDE 40: **36 %**; with the arpeggiator on 8 keys: 21 %. THEORY's worst case (STUDIO kit, lesson 3 step 5, ROCK, BUSY, a held chord on E-PIANO): **28 %**. The limit is 60 %.
+- The 0.10.7 package for the rollback: `firmware/app/build/fm1acc-0.10.7-m104.fwsc` (the user's release build, sha256 ba70e1c0...dfad, 611,527 B), copied to build/step-M11/rollback/. Both are git-ignored build output.
+- **Help overlap** (plan Part 1.8: "fix the two overlapping help rows noted in the vault on 2026-11-14 if they still overlap"): I have no access to the vault note; on the screenshot docs/step-M11/synth-help.png the eleven rows on the right and the seven on the left
+  do not overlap each other or the CPU line (the right column's rows are 16 px apart now). If the two rows the note means are others, the planning chat says which.
+- Knob labels on THEORY's step screen: with four knobs enabled the labels are short ("K1 PROG", "K3 LEVEL", "K4 LIGHTS"; the plan's words PROGRESSION / COMPLEXITY / KEY LIGHTS when there are two or fewer).
+- A THEORY detail the plan did not spell out: SELECT turned several clicks at once moves several steps (clamped at both ends; no wrap); the lesson list likewise.
+- `git push origin pre-m11` and the push of the M11 commits: see LOG (no GitHub credentials in this session).
