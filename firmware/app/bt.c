@@ -910,7 +910,7 @@ static void bt_vp(uint32_t k)
     case VK_STYLE:
         title = "Style";
         text_cat(v, pg.on && pg.nug == 3u ? COMP_PATS[style].name : BT_STYLE_NAME[style]);   /* (M13: COMPING LAB: the pattern's name) */
-        sub = pend & 2u ? "at the next phrase" : "";
+        sub = pend & 2u ? (pg.on && pg.nug == 3u ? "at the next bar" : "at the next phrase") : "";
         break;
     case VK_CPLX:
         title = pg.on && pg.nug == 3u ? "Level" : "Song Complexity";

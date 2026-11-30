@@ -24,7 +24,7 @@ static void cl_mutes(void)
 {
     cl.hp = cl.hands;
     cl.dp = cl.drums;
-    ui.muted = 1u << 3 | (cl.hp == 1u ? 1u << 1 : cl.hp == 2u ? 1u << 2 : 0u) | (cl.dp ? 0u : 1u);
+    ui.muted = 8u | (cl.hp ? 1u << cl.hp : 0u) | (uint32_t)!cl.dp;   /* the melody always; RIGHT ONLY mutes the bass layer (bit 1), LEFT ONLY the harmony (bit 2); drums unless on */
     player_mute(ui.muted);
 }
 
@@ -61,7 +61,6 @@ static int comp_open(void)
     bt.cplx = 2;
     bt.bpm_turned = 0;
     bt.bpm = COMP_PATS[bt.style].bpm;
-    bt_sound(PG_EPIANO_PRESET);          /* (the keys' sound) */
     player_kit(0, 0, 0);                 /* both hands on GM Acoustic Grand, the drums on the GM kit */
     if (bt_load(0))
         return 1;
@@ -77,9 +76,11 @@ static void comp_input(uint32_t down, uint32_t now)
         d[e] = plat_enc((uint32_t)e);
     if (d[EN_K1]) {                      /* K1: the progression (the next one the store has) */
         uint32_t k = cl.k;
-        do
-            k = (k + (d[EN_K1] > 0 ? 1u : CL_NPROG - 1u)) % CL_NPROG;
-        while (cl.cp[k] == 0xFFFFu);
+        int32_t n = d[EN_K1];
+        for (; n; n += n > 0 ? -1 : 1)
+            do
+                k = (k + (n > 0 ? 1u : CL_NPROG - 1u)) % CL_NPROG;
+            while (cl.cp[k] == 0xFFFFu);
         cl.k = (uint8_t)k;
         bt.w_prog = cl.cp[k];
         bt_vp(VK_PROG);
@@ -113,13 +114,12 @@ static void comp_input(uint32_t down, uint32_t now)
     }
     if (d[EN_K1] || d[EN_K2] || d[EN_K3] || d[EN_PRESET]) {
         bt.w_ms = now;                   /* (bt_live: the knobs still for BT_IDLE_MS: the next version is built) */
-        cl.turns++;
+        if (++cl.turns >= 4u && !cl.stage)
+            cl.stage = 1;
         ui.sh_top_key = 0xFFFFFFFFu;
     }
     if (d[EN_ALGO])
         pg_not_here();
-    if (cl.turns >= 4u && !cl.stage)
-        cl.stage = 1;
     if (down >> B_SEQ & 1u) {            /* SEQ: the drums (at the next bar); ALBERTI has none */
         if (COMP_PATS[bt.w_style].drums)
             cl.drums = !cl.drums;
@@ -153,15 +153,13 @@ __attribute__((noinline)) static void cl_look(struct cl_view *v, int playing)
     v->len = v->c->steps * 4u;
     v->bar = 0;
     v->step = 0xFFu;
-    const char *p = bt_item(bt.prog) ? bt_item(bt.prog)->numerals : "";
-    for (v->nbars = 0; *p && *p != '|'; p++)   /* the chords of the verse (one a bar: the numerals before '|'; a loop of 8 bars of 4 chords shows the 4) */
-        v->nbars += *p != ' ' && (!v->nbars || p[-1] == ' ');
+    v->nbars = ui.b_bar - ui.a_bar + 1u;   /* the loop's bars (the verse: 8 for the 4-chord progressions, which the strip shows twice, 12 for BLUES) */
     if (s && tk >= 0 && playing) {
         uint32_t b = (uint32_t)tk / s->bar_ticks;
         v->bar = b >= ui.a_bar ? (b - ui.a_bar) % v->nbars : 0u;
         v->step = (uint32_t)tk % s->bar_ticks * v->len / s->bar_ticks;
     }
-    v->two = v->c->rh[lv][v->len + 1u] || v->c->lh[lv][v->len + 1u];
+    v->two = v->c->rh[lv][v->len + 1u];
     v->rh = comp_bar(v->c->rh[lv], v->len, v->bar & 1u);
     v->lh = comp_bar(v->c->lh[lv], v->len, v->bar & 1u);
 }
@@ -192,12 +190,12 @@ static void comp_tick(uint32_t now)
 }
 
 /* ----------------------------------------------------------------------------- drawing --- */
-static const char *const CL_DEG[7] = {"R", "3", "5", "8", "A", "6", "b7"};
 
 /* one step's square at (x, y): lh the left hand (its notes labelled with their degree), ch the step's character, hot the playhead's, on the hand sounds */
 __attribute__((noinline)) static void cl_square(int32_t x, int32_t y, int32_t w, int lh, char ch, int hot, int on)
 {
     static const char DEGC[7] = {'R', 'T', 'F', 'O', 'A', 'S', '7'};
+    static const char *const CL_DEG[7] = {"R", "3", "5", "8", "A", "6", "b7"};
     const uint16_t c[3] = {lh ? COL_CH : C_HI, lh ? RGB(40, 112, 168) : DARK_AMB, lh ? RGB(26, 56, 84) : RGB(86, 52, 14)};   /* start, soft, held */
     uint32_t k;
     if (ch == '.') {

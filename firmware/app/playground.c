@@ -438,8 +438,12 @@ __attribute__((noinline)) static void pg_hook(int help)
     for (i = 0; i < n; i++)
         text_in(0, 240, 104 + (int32_t)i * 18, &FONT_S, L[i], C_AMB);
     cv_blit(0, 0);
-    draw_legend(158, pg_ctl1());       /* (the controls that work here: the button names amber) */
-    draw_legend(184, pg_ctl2());
+    if (pg.nug == 3u) {                  /* (M13: the play screen's rows under it: the grid, the line) */
+        cv_begin(240, 44, C_BLACK);
+        cv_blit(0, 144);
+    }
+    draw_legend(pg.nug == 3u ? 188 : 158, pg_ctl1());       /* (the controls that work here: the button names amber) */
+    draw_legend(pg.nug == 3u ? Y_LEGEND : 184, pg_ctl2());
     if (!help) {                         /* (GLO: this screen again, without the start line: the question, what to do, the controls) */
         cv_begin(240, 30, C_BLACK);
         text_in(0, 240, 2, &FONT_M, "PLAY to start", C_HI);
@@ -742,16 +746,16 @@ __attribute__((noinline)) static void pg_help(void)
 __attribute__((noinline)) static void draw_pg_list(void)
 {
     uint32_t i;
-    cv_begin(240, 150, C_BLACK);         /* (M13: four rows of 30) */
-    cv_text(6, 2, &FONT_B, "THEORY PLAYGROUND", C_HI);
-    cv_rect(0, 27, 240, 1, C_LINE);
+    cv_begin(240, 144, C_BLACK);         /* (M13: four rows of 29: the canvas holds 144 rows) */
+    cv_text(6, 1, &FONT_B, "THEORY PLAYGROUND", C_HI);
+    cv_rect(0, 25, 240, 1, C_LINE);
     for (i = 0; i < 4u; i++) {
         int sel = i == pg.sel;
-        int32_t y = 30 + (int32_t)i * 30;
+        int32_t y = 27 + (int32_t)i * 29;
         if (sel)
-            cv_rect(2, y, 236, 30, C_LINE);
+            cv_rect(2, y, 236, 29, C_LINE);
         cv_text(10, y, &FONT_B, PG_NAME[i], sel ? C_WHITE : C_GRAY);
-        cv_text(10, y + 15, &FONT_XS, PG_ASK[i], sel ? C_HI : C_DIM);
+        cv_text(10, y + 14, &FONT_XS, PG_ASK[i], sel ? C_HI : C_DIM);
     }
     cv_blit(0, 0);
     draw_legend(Y_LEGEND, "SELECT choose|PLAY open|GLO help|HOME modes");

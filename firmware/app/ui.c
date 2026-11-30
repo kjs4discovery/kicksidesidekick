@@ -1017,7 +1017,7 @@ static void lights(void)
             dim |= 1u << LAYER_BUTTON[L_MELODY];
             lit |= 1u << LAYER_BUTTON[L_MELODY];
         }
-        dim |= pg.on ? 1u << B_SEL | 1u << B_HOME | (pg.nug == 3u ? 1u << B_SEQ : 0u) : 1u << B_ARP | 1u << B_SEQ | 1u << B_HOME;
+        dim |= pg.on ? 1u << B_SEL | 1u << B_HOME : 1u << B_ARP | 1u << B_SEQ | 1u << B_HOME;
         if (player_count_in_of() && !pg.on)
             lit |= 1u << B_ARP;
         if (ui.loop && !pg.on)
