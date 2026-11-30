@@ -1361,3 +1361,13 @@ Learned / measured:
 Hardware touched: none
 Questions for the planning chat: which nugget ideas next; is the 92 B app-space margin acceptable for the next milestone (it is a MUST of 16,384 B).
 Next: the user pushes, installs per docs/step-M12-install.md and tries it.
+
+2026-11-30 23:50 — Step M13 (COMPING LAB; try-it build 0.13.0-m13) —
+Status: done (not installed; nothing pushed: no credentials)
+Did:
+- Part 0: committed plan and HANDOFF note (4ccad3d), tag pre-m13 on d6a9dec (local only: push failed, no credentials). Part 1: tools/comp_patterns.txt/.py -> comp_patterns.h and fm1song/comp_patterns_data.py; gen.c song_comp_use, letters S and 7; tools/comp_test.c/.sh. Part 2: comping.c, THEORY PLAYGROUND's fourth item, hooks in bt.c / playground.c / ui.c. Part 3: docs. Part 4: tools/m13_test.py, run once via test-runner: ALL PASS; comp_test 365,362 checks, 0 failures. Part 5: docs/step-M13-install.md. Judgment calls: docs/decisions-M13.md (M13-01..13).
+Learned / measured: release image 575,412 B = 10,316 B app space free (MUST 10,240; was 16,476), RAM 91,488 B = 6,816 B free, CPU worst 25 % (limit 60 %). Package build/step-M13/fm1acc-0.13.0-m13.fwsc, sha256 2f57cc2d...84e0 in two builds, FM-1_84001300. The full build needed cuts: WHAT lines, ALBERTI, STRIDE (the plan's order), then key lights, chord numerals, BLUES line label. Pattern / level / key land at the next bar, the progression at a phrase.
+Not run, and why: regression suites (D079); m12_test is stale (list has 4 items); the audio was not listened to (BOOGIE-WOOGIE's guard over MINOR / JAZZ is a by-hand item); the plan's ALBERTI "no drums" pop-up test (pattern dropped).
+Hardware touched: none
+Questions for the planning chat: bring back the dropped pieces (needs ~1.3 KB, i.e. a 16 KB budget again or other savings)? Raise the margin (76 B)?
+Next: the user pushes, installs per docs/step-M13-install.md and tries it.
