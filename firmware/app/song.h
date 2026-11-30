@@ -98,6 +98,9 @@ int song_peek(struct song *s, const uint8_t *data, uint32_t size);   /* header a
  * same). Its levels' needs are counted again (song_layer need); every built level is gone (song_build again).
  * SONG_OK, SONG_E_LAYR (not such a song), SONG_E_EVENTS (too many notes in that style) */
 int song_restyle(struct song *s, uint32_t style, uint32_t beats_per_bar);
+/* M13 (COMPING LAB): pattern p of comp_patterns.h plays the harmony (RH), bass (LH) and drum layers of every backtrack built / counted from now on, in place of
+ * the style's tier table (call it before song_restyle and song_build); -1: the style's again (always, after the builds). gen.c */
+void song_comp_use(int32_t pat);
 /* everything: SONG_OK or SONG_E_*. buf (room bytes, 4-aligned) takes a 1.1 file's decoded events; it must stay put
  * and unchanged while the song is in use. A 1.0 file needs none (buf may be 0) */
 int song_open(struct song *s, const uint8_t *data, uint32_t size, uint8_t *buf, uint32_t room);

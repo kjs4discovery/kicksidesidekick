@@ -1,0 +1,82 @@
+# COMPING LAB (M13): 10 comping patterns x 3 levels, and one drum groove each (the same at every level).
+# The user edits this file by ear; tools/comp_patterns.py reads it and generates firmware/app/comp_patterns.h (C) and
+# tools/fm1song/comp_patterns_data.py (Python), so the FM-1 and the laptop cannot drift. A bad table is refused with its line number.
+#
+# PATTERN <NAME> steps <3|4> [swing] bpm <default>   steps 4: sixteenths, a 4/4 bar is 16 characters; steps 3: triplet eighths, 12
+# ABOUT <one line>
+# LEVEL <1|2|3> RH <steps> LH <steps> WHAT <what changed, one line>      (one bar, or two: "bar 1 | bar 2")
+# DRUMS <row> <steps> ...      (none: no DRUMS line)
+#
+# Right hand: x chord, o softer, g ghost, - held, . rest.
+# Left hand: R root, T 3rd (a minor chord's is its minor 3rd), F 5th, O octave, A a semitone below the next chord's root,
+#   S the 6th, 7 the flat 7th (of the chord's root; S and 7 are this table's own letters); lower case: softer. - held, . rest.
+# Drum rows: K S R H Y (kick 36, snare 38, rim 37, closed hat 42, ride 51); x (92), o (70), g (34), . silence.
+
+PATTERN BALLAD steps 4 bpm 72
+ABOUT Held chords leave room for a singer.
+LEVEL 1 RH x--------------- LH R--------------- WHAT One chord, held all bar.
+LEVEL 2 RH x-------x------- LH R-------F------- WHAT Two chords a bar; the bass steps to the 5th.
+LEVEL 3 RH x-------x------- LH R.F.O.F.R.F.O.F. WHAT The left hand rolls root, 5th, octave.
+DRUMS K x.......x....... R ....o.......o... H o...o...o...o...
+
+PATTERN POP EIGHTHS steps 4 bpm 104
+ABOUT A chord on every pulse drives the song.
+LEVEL 1 RH x...x...x...x... LH R--------------- WHAT A chord on every beat.
+LEVEL 2 RH x.o.x.o.x.o.x.o. LH R-------R------- WHAT Eighths: the "and"s fill in, softer.
+LEVEL 3 RH x.o.x.o.x.o.x.o. LH R.O.R.O.R.O.R.O. WHAT The left hand bounces octaves in eighths.
+DRUMS K x.......x....... S ....x.......x... H x.x.x.x.x.x.x.x.
+
+PATTERN TRESILLO steps 4 bpm 100
+ABOUT 3 + 3 + 2: almost a triplet, still straight.
+LEVEL 1 RH x-----x-----x--- LH R--------------- WHAT Three hits: 3 + 3 + 2 eighths.
+LEVEL 2 RH x-----x-----x--- LH R-----R-----F--- WHAT The bass plays the tresillo too.
+LEVEL 3 RH x--x--x--x--x-x- LH R-----R-----F--- WHAT Double tresillo: 3+3+3+3+2+2 sixteenths.
+DRUMS K x.....x.....x... S ....x.......x... H x.x.x.x.x.x.x.x.
+
+PATTERN CHARLESTON steps 3 swing bpm 132
+ABOUT Long on 1, short on the "and" of 2.
+LEVEL 1 RH x----x...... LH R.....F..... WHAT The Charleston over a two-feel bass.
+LEVEL 2 RH x----x.....x LH R.....F..... WHAT A push on the "and" of 4, ahead of the bar.
+LEVEL 3 RH x----x...... | ..x---x..... LH R..T..F..A.. WHAT Bar 2 flips it (reverse Charleston); the bass walks.
+DRUMS Y x..x.xx..x.x H ...x.....x..
+
+PATTERN STRIDE steps 4 bpm 112
+ABOUT Oom-pah: bass on 1 and 3, chord on 2 and 4.
+LEVEL 1 RH ....x.......x... LH R.......R....... WHAT The oom-pah, root on 1 and 3.
+LEVEL 2 RH ....x.......x... LH R.......F....... WHAT The bass alternates root and 5th.
+LEVEL 3 RH ....x.......x... LH R.......F.F..... WHAT Oom-oom-pah: an extra bass note.
+DRUMS K x.......x....... S ....x.......x...
+
+PATTERN BOSSA NOVA steps 4 bpm 128
+ABOUT The chords land ahead of the beat.
+LEVEL 1 RH x---x-----x----- LH R-------F------- WHAT Three hits: 1, 2 and the "and" of 3.
+LEVEL 2 RH x-----x-----x--- | ....x-----x----- LH R-----F-F------- WHAT A two-bar pattern; a dotted bass.
+LEVEL 3 RH x-----x-----x--- | ....x-----x---x- LH R-----F-F------- WHAT A push on the "and" of 4 leads home.
+DRUMS K x..xx..xx..xx..x R x..x..x...x..x.. H o.o.o.o.o.o.o.o.
+
+PATTERN REGGAE SKANK steps 4 bpm 76
+ABOUT Short chords off the beat; the beat is the bass's.
+LEVEL 1 RH ....x.......x... LH R-------F------- WHAT Short chops on 2 and 4.
+LEVEL 2 RH ..x...x...x...x. LH R--.....F--..... WHAT Every "and": the skank.
+LEVEL 3 RH ..xo..xo..xo..xo LH R--.....F--..... WHAT Double skank: a soft 16th after each.
+DRUMS K ........x....... R ........x....... H x.x.x.x.x.x.x.x.
+
+PATTERN FUNK STABS steps 4 bpm 100
+ABOUT Short stabs on the sixteenths, lots of space.
+LEVEL 1 RH x.x..x.......... LH R............... WHAT Two eighths and a stab on the "e" of 2.
+LEVEL 2 RH x.x..x..x.x..x.. LH R.....R...O..... WHAT The figure answers itself.
+LEVEL 3 RH x.xg.xg.x.xg.xgg LH R..O..R.R..O.r.. WHAT Ghost notes fill the gaps; the bass syncopates.
+DRUMS K x.....x...x..... S ....x.......x... H x.x.x.x.x.x.x.x.
+
+PATTERN BOOGIE-WOOGIE steps 3 swing bpm 120
+ABOUT The left hand walks up the chord and back.
+LEVEL 1 RH x----------- LH R..T..F..S.. WHAT The walk in quarters: 1, 3, 5, 6.
+LEVEL 2 RH ...x.....x.. LH R.TF.S7.SF.T WHAT Eight to the bar: 1 3 5 6 b7 6 5 3.
+LEVEL 3 RH x.ox.ox.ox.o LH R.TF.S7.SF.T WHAT The right hand shuffles too.
+DRUMS K x.....x..... S ...x.....x.. H x.ox.ox.ox.o
+
+PATTERN ALBERTI steps 4 bpm 96
+ABOUT Low, high, middle, high: Mozart's broken chord.
+LEVEL 1 RH o-------o------- LH R...F...T...F... WHAT The pattern in quarters.
+LEVEL 2 RH o-------o------- LH R.F.T.F.R.F.T.F. WHAT In eighths.
+LEVEL 3 RH o-------o------- LH RFTFRFTFRFTFRFTF WHAT In sixteenths, as in Mozart's K. 545.

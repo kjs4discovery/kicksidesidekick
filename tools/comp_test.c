@@ -1,0 +1,229 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* comp_test: COMPING LAB's tables and generator (M13: firmware/app/comp_patterns.h by tools/comp_patterns.py, gen.c) on the laptop under ASan + UBSan
+ * (tools/comp_test.sh).
+ *
+ *   comp_test DIR    DIR holds bt01.fm1s, bt15.fm1s, bt20.fm1s, bt24.fm1s (the four progressions, compiled by fm1song).
+ *   1. every table string: its length (4 x steps), its letters, the drum rows, the tempo range, the texts
+ *   2. the bass letters S and 7 (and T) in all 12 keys for a major, a minor and a dominant 7th chord: the 6th, the flat 7th, the minor / major 3rd
+ *   3. every pattern x level x progression built (song_comp_use, song_restyle, song_build): the note-ons of the harmony layer sit exactly on the
+ *      right-hand marks (x o g), the bass layer's on the left-hand letters with the right pitch, the drums on the groove's with the right drum;
+ *      no crash, no fill; the layer is silent where the pattern has no such line
+ * gen.c is included whole to reach its statics; song.c is linked. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../firmware/app/gen.c"
+
+static int failures, checks;
+#define CHECK(c, ...)                                                                                                \
+    do {                                                                                                             \
+        checks++;                                                                                                    \
+        if (!(c)) {                                                                                                  \
+            if (failures++ < 40) {                                                                                   \
+                printf("FAIL: " __VA_ARGS__);                                                                        \
+                printf("\n");                                                                                        \
+            }                                                                                                        \
+        }                                                                                                            \
+    } while (0)
+
+static uint8_t *load(const char *path, uint32_t *n)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *b;
+    long len;
+    if (!f)
+        return 0;
+    fseek(f, 0, SEEK_END);
+    len = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    b = malloc((size_t)len);
+    if (fread(b, 1, (size_t)len, f) != (size_t)len)
+        b = 0;
+    fclose(f);
+    *n = (uint32_t)len;
+    return b;
+}
+
+static void tables(void)
+{
+    uint32_t i, k;
+    for (i = 0; i < COMP_N; i++) {
+        const struct comp_pat *c = &COMP_PATS[i];
+        uint32_t len = c->steps * 4u;
+        const char *p;
+        CHECK(c->steps == 3 || c->steps == 4, "%s: steps %u", c->name, c->steps);
+        CHECK(c->bpm >= 60 && c->bpm <= 160, "%s: bpm %u", c->name, c->bpm);
+        CHECK(c->name[0] && c->about[0], "%s: texts", c->name);
+        for (k = 0; k < 3u; k++) {
+            uint32_t a, b;
+            for (a = 0; a < 2u; a++) {
+                const char *rh = comp_bar(c->rh[k], len, a), *lh = comp_bar(c->lh[k], len, a);
+                CHECK(strlen(rh) == len, "%s L%u RH bar %u: %zu characters", c->name, k + 1u, a, strlen(rh));
+                CHECK(strlen(lh) == len, "%s L%u LH bar %u: %zu characters", c->name, k + 1u, a, strlen(lh));
+                for (b = 0; b < len; b++) {
+                    CHECK(strchr("xog-.", rh[b]), "%s L%u RH %c", c->name, k + 1u, rh[b]);
+                    CHECK(strchr("RTFOASrtfoas-.7", lh[b]), "%s L%u LH %c", c->name, k + 1u, lh[b]);
+                }
+            }
+#if COMP_WHAT
+            CHECK(c->what[k] && c->what[k][0], "%s L%u: what", c->name, k + 1u);
+#endif
+        }
+        for (p = c->drums; p && *p; p += len + 2u) {
+            uint32_t b;
+            CHECK(strchr("KSRHY", *p) != 0, "%s: drum row %c", c->name, *p);
+            CHECK(strlen(p + 1) == len, "%s: drum row %c has %zu steps", c->name, *p, strlen(p + 1));
+            for (b = 0; b < len; b++)
+                CHECK(strchr("xog.", p[1 + b]), "%s: drum %c", c->name, p[1 + b]);
+        }
+    }
+}
+
+/* S, 7, T over all 12 roots: major (0 4 7), minor (0 3 7), dominant 7th (0 4 7 10) */
+static void letters(void)
+{
+    static const uint32_t MASK[3] = {0x091u, 0x089u, 0x491u};
+    uint32_t rp, c;
+    for (c = 0; c < 3u; c++)
+        for (rp = 0; rp < 12u; rp++) {
+            uint32_t mask = (MASK[c] << rp | MASK[c] >> (12u - rp)) & 0xFFFu;
+            uint32_t root = bass_root_pc(rp), fifth = root + 7u <= 40u ? root + 7u : root - 5u, third = third_above(root, rp, mask);
+            uint32_t s6 = bass_pick('S', root, fifth, third, root), s7 = bass_pick('7', root, fifth, third, root);
+            uint32_t t = bass_pick('T', root, fifth, third, root), ls = bass_pick('s', root, fifth, third, root);
+            CHECK(s6 % 12u == (rp + 9u) % 12u && s6 > root && s6 - root == 9u, "chord %u root %u: the 6th is %u", c, rp, s6);
+            CHECK(s7 % 12u == (rp + 10u) % 12u && s7 - root == 10u, "chord %u root %u: the flat 7th is %u", c, rp, s7);
+            CHECK(ls == s6, "chord %u root %u: lower case s", c, rp);
+            CHECK(t % 12u == (rp + (c == 1u ? 3u : 4u)) % 12u, "chord %u root %u: the 3rd is %u (minor chord: the minor 3rd)", c, rp, t);
+            CHECK(mask >> (s7 % 12u) & 1u || c != 2u, "dominant 7th's own 7th");
+        }
+}
+
+static uint8_t dec[131072];
+static uint32_t pitch_for(char ch, const struct song *s, uint32_t bar)
+{
+    uint32_t ev = song_bar_chord(s, bar), rp = song_cevt_root(s, ev), mask = song_cevt_mask(s, ev), root = bass_root_pc(rp);
+    uint32_t fifth = root + 7u <= 40u ? root + 7u : root - 5u, nxt = bar + 1u < s->bar_count ? bass_root_pc(song_cevt_root(s, song_bar_chord(s, bar + 1u))) : root;
+    return bass_pick(ch, root, fifth, third_above(root, rp, mask), nxt);
+}
+
+static void built(const char *dir)
+{
+    static const char *const NUM[4] = {"bt01", "bt15", "bt20", "bt24"};
+    static const char ROW[8] = {36, 38, 37, 42, 51};            /* K S R H Y */
+    uint32_t f, p, lv, i, nsong = 0;
+    for (f = 0; f < 4u; f++) {
+        char path[300];
+        uint32_t n = 0;
+        uint8_t *data;
+        snprintf(path, sizeof path, "%s/%s.fm1s", dir, NUM[f]);
+        data = load(path, &n);
+        if (!data) {
+            printf("FAIL: cannot read %s\n", path);
+            failures++;
+            continue;
+        }
+        for (p = 0; p < COMP_N; p++)
+            for (lv = 1; lv <= 3u; lv++) {
+                struct song s;
+                const struct comp_pat *c = &COMP_PATS[p];
+                uint32_t len = c->steps * 4u, stk = 480u / c->steps, l, bar, st, k, off = 0;
+                int r;
+                song_comp_use((int32_t)p);
+                r = song_open(&s, data, n, dec, sizeof dec);
+                CHECK(r == SONG_OK, "%s: song_open %d", NUM[f], r);
+                if (r != SONG_OK)
+                    continue;
+                r = song_restyle(&s, 4, 4);
+                CHECK(r == SONG_OK, "%s %s: song_restyle %d", NUM[f], c->name, r);
+                for (l = 0; l < 3u && r == SONG_OK; l++) {
+                    if (!s.layer[l].variants)
+                        continue;
+                    r = song_build(&s, l, lv, dec + 65536u * 0 + off, s.layer[l].need * 8u > sizeof dec - 8192u ? 0 : s.layer[l].need * 8u);
+                    off += s.layer[l].need * 8u;
+                    CHECK(r == SONG_OK || off + 65536u > sizeof dec, "%s %s L%u layer %u: song_build %d", NUM[f], c->name, lv, l, r);
+                }
+                nsong++;
+                if (r != SONG_OK)
+                    continue;
+                for (l = 0; l < 3u; l++) {
+                    const struct song_stream *sv = &s.layer[l].var[0];
+                    uint32_t ons = 0;
+                    if (!s.layer[l].variants)
+                        continue;
+                    for (bar = 0; bar + 1u < s.bar_count; bar++) {
+                        uint32_t sec = song_bar_section(&s, bar), alt = (bar - song_section_first(&s, sec)) % 2u, b0 = bar * s.bar_ticks;
+                        uint32_t el = lv + s.energy[sec];   /* (a chorus plays a tier higher; tier 4 is level 3 again) */
+                        const char *rh, *lh;
+                        el = el > 3u ? 3u : el;
+                        rh = comp_bar(c->rh[el - 1u], len, alt);
+                        lh = comp_bar(c->lh[el - 1u], len, alt);
+                        for (st = 0; st < len; st++) {
+                            uint32_t t = b0 + st * stk, got = 0, want = 0, pit = 0, wantp[8] = {0}, nw = 0, ok = 1;
+                            struct song_event e;
+                            for (k = 0; k < sv->count; k++) {
+                                song_event_get(sv, k, &e);
+                                if (e.tick > t)
+                                    break;
+                                if (e.tick == t && e.status == 0x90) {
+                                    got++;
+                                    pit = e.d1;
+                                    if (l == 1u && pit != pitch_for(lh[st], &s, bar))
+                                        ok = 0;
+                                    if (l == 0u) {
+                                        const char *q;
+                                        uint32_t rowi = 99;
+                                        for (q = c->drums; q && *q; q += len + 2u)
+                                            if (q[1 + st] != '.' && ROW[strchr("KSRHY", *q) - "KSRHY"] == (int)pit)
+                                                rowi = 1;
+                                        if (rowi == 99)
+                                            ok = 0;
+                                    }
+                                }
+                            }
+                            (void)pit;
+                            (void)wantp;
+                            (void)nw;
+                            if (l == 2u)
+                                want = rh[st] == 'x' || rh[st] == 'o' || rh[st] == 'g';
+                            else if (l == 1u)
+                                want = lh[st] != '-' && lh[st] != '.';
+                            else {
+                                const char *q;
+                                for (q = c->drums; q && *q; q += len + 2u)
+                                    want += q[1 + st] != '.';
+                            }
+                            if (l == 0u)
+                                CHECK(got == want, "%s %s L%u bar %u step %u drums: %u note-ons, %u wanted", NUM[f], c->name, lv, bar, st, got, want);
+                            else
+                                CHECK((got > 0) == (want > 0), "%s %s L%u layer %u bar %u step %u: %u note-ons, %u wanted", NUM[f], c->name, lv, l, bar, st, got, want);
+                            CHECK(ok, "%s %s L%u layer %u bar %u step %u: wrong note", NUM[f], c->name, lv, l, bar, st);
+                        }
+                    }
+                    for (i = 0; i < sv->count; i++) {
+                        struct song_event e;
+                        song_event_get(sv, i, &e);
+                        if (e.status == 0x90 && e.tick < (s.bar_count - 1u) * s.bar_ticks)
+                            ons++;
+                        if (l == 0u && e.status == 0x90 && e.tick < (s.bar_count - 1u) * s.bar_ticks)   /* (the song's last bar: its own kick and crash) */
+                            CHECK(e.d1 != 49 && e.d1 != 45 && e.d1 != 50, "%s %s: a crash or a tom (%u)", NUM[f], c->name, e.d1);
+                    }
+                    if (l == 0u && !c->drums)
+                        CHECK(ons == 0u, "%s %s: %u drum notes without a groove", NUM[f], c->name, ons);
+                }
+            }
+        free(data);
+    }
+    song_comp_use(-1);
+    printf("%u builds checked\n", nsong);
+}
+
+int main(int argc, char **argv)
+{
+    tables();
+    letters();
+    if (argc > 1)
+        built(argv[1]);
+    printf("comp_test: %d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

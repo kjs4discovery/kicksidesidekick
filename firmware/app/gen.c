@@ -12,6 +12,8 @@
  * needs 16 n bytes, and song_open has counted n for every level (struct song_layer need). */
 #include "song.h"
 #include "band_styles.h"            /* M9 (D052): the tier tables of a backtrack (generated: tools/band_styles.py) */
+#define COMP_DEFINE                      /* M13: COMPING LAB's patterns (generated: tools/comp_patterns.py): defined here, drawn by comping.c */
+#include "comp_patterns.h"
 
 #define PPQ 480u
 #define NOTE_REC 16u
@@ -326,11 +328,36 @@ static void harmony(const struct song *s, struct out *o)
 }
 
 /* ---------------------------------------------------------------------------- bass --- */
+static uint32_t bass_root_pc(uint32_t pc)
+{
+    return pc >= 4u ? 24u + pc : 36u + pc;    /* E1..D#2: the bass's real octave */
+}
+
 static uint32_t bass_root(const struct song *s, uint32_t ev)
 {
     const uint8_t *r = song_cevt_chord(s, ev);
-    uint32_t pc = r[9] != SONG_NO_CHORD ? r[9] : r[8];
-    return pc >= 4u ? 24u + pc : 36u + pc;    /* E1..D#2: the bass's real octave */
+    return bass_root_pc(r[9] != SONG_NO_CHORD ? r[9] : r[8]);
+}
+
+/* the chord's 3rd above `root`: the minor 3rd if the chord has it (mask: bit pc), else the major */
+static uint32_t third_above(uint32_t root, uint32_t rootpc, uint32_t mask)
+{
+    return root + ((mask >> ((rootpc + 3u) % 12u) & 1u) ? 3u : 4u);
+}
+
+/* a bass step's note: its letter (either case; '7' the flat 7th, M13) for the chord's root, fifth, third, the next chord's root */
+static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt)
+{
+    switch (ch & ~0x20) {
+    case 'R': return root;
+    case 'F': return fifth;
+    case 'O': return root + 12u;
+    case 'T': return third;
+    case 'N': return nxt;
+    case 'S': return root + 9u;               /* M13 (comp_patterns.txt only): the 6th */
+    case 0x17: return root + 10u;             /* '7': the flat 7th */
+    default: return nxt - 1u;                 /* A: a semitone below the next chord's root */
+    }
 }
 
 static void bass(const struct song *s, struct out *o)
@@ -526,6 +553,47 @@ static void drums(const struct song *s, struct out *o)
  * complexity. Songs of kind SONG never come here. The same rules, in the same order, as tools/fm1song/arrange.py
  * band_* (tools/fm1song's tests compare them for every backtrack, style and tier). Notes are on the table's own grid:
  * never swung. A pattern is indexed by the step, repeated from its start if the bar has more steps than it. */
+/* M13 (COMPING LAB): song_comp_use(p) makes the next builds of a backtrack play pattern p (a table of comp_patterns.h: RH the harmony layer, LH the bass
+ * layer, the drum groove; levels 1..3, tier 4 = 3) instead of the style's tier table; -1: the style's again. No crashes or fills: one groove at every level. */
+static struct band_style comp_tbl;
+static uint8_t comp_on;
+
+void song_comp_use(int32_t pat)
+{
+    const struct comp_pat *c;
+    uint32_t len, t, r, a;
+    const char *p;
+    comp_on = 0;
+    if (pat < 0 || (uint32_t)pat >= COMP_N)
+        return;
+    c = &COMP_PATS[pat];
+    len = c->steps * 4u;
+    comp_tbl.steps = c->steps;
+    comp_tbl.beats = 4;
+    for (t = 0; t < 4u; t++) {
+        struct band_tier *tr = &comp_tbl.tier[t];
+        uint32_t lv = t < 3u ? t : 2u;
+        tr->voicing = BV_CLOSE;
+        for (a = 0; a < 2u; a++) {
+            tr->harm[a] = comp_bar(c->rh[lv], len, a);
+            tr->bass[a] = comp_bar(c->lh[lv], len, a);
+        }
+        for (r = 0; r < 8u; r++)
+            tr->drum[r][0] = tr->drum[r][1] = 0;
+        for (p = c->drums; p && *p; p += len + 2u) {
+            for (r = 0; r < 7u && "KSHORCY"[r] != *p; r++)
+                ;
+            tr->drum[r][0] = tr->drum[r][1] = p + 1;
+        }
+    }
+    comp_on = 1;
+}
+
+static const struct band_style *table_of(const struct song *s)
+{
+    return comp_on ? &comp_tbl : &BAND_STYLES[s->style];
+}
+
 static uint32_t bs_len(const char *p)
 {
     uint32_t n = 0;
@@ -545,7 +613,7 @@ static uint32_t bs_hold(const char *p, uint32_t plen, uint32_t i, uint32_t nstep
 
 static void bt_harmony(const struct song *s, struct out *o)
 {
-    const struct band_style *T = &BAND_STYLES[s->style];
+    const struct band_style *T = table_of(s);
     uint32_t S = T->steps, stk = PPQ / S, bpb = s->beats_per_bar, nsteps = bpb * S, final = s->bar_count - 1u;
     struct cells it;
     struct cell c;
@@ -600,7 +668,7 @@ static void bt_harmony(const struct song *s, struct out *o)
 
 static void bt_bass(const struct song *s, struct out *o)
 {
-    const struct band_style *T = &BAND_STYLES[s->style];
+    const struct band_style *T = table_of(s);
     uint32_t S = T->steps, stk = PPQ / S, bpb = s->beats_per_bar, nsteps = bpb * S, final = s->bar_count - 1u;
     struct cells it, ahead;
     struct cell c, nc;
@@ -617,7 +685,7 @@ static void bt_bass(const struct song *s, struct out *o)
         fifth = root + 7u <= 40u ? root + 7u : root - 5u;
         rootpc = song_cevt_root(s, c.ev);
         mask = song_cevt_mask(s, c.ev);
-        third = root + ((mask >> ((rootpc + 3u) % 12u) & 1u) ? 3u : 4u);
+        third = third_above(root, rootpc, mask);
         nxt = root;                       /* the next chord's (N.C. skipped) */
         ahead = it;
         while (cells_next(&ahead, &nc))
@@ -641,14 +709,7 @@ static void bt_bass(const struct song *s, struct out *o)
                 if (ch == '-' || ch == '.')
                     continue;
                 vel = ch >= 'a' ? 68u : 88u;
-                switch (ch & ~0x20) {
-                case 'R': p = root; break;
-                case 'F': p = fifth; break;
-                case 'O': p = root + 12u; break;
-                case 'T': p = third; break;
-                case 'N': p = nxt; break;
-                default: p = nxt - 1u; break;   /* A: a semitone below the next chord's root */
-                }
+                p = bass_pick(ch, root, fifth, third, nxt);
                 t = bar0 + st * stk;
                 d = bs_hold(pat, plen, st, nsteps) * stk;
                 if (t + d > cend)
@@ -662,7 +723,7 @@ static void bt_bass(const struct song *s, struct out *o)
 static void bt_drums(const struct song *s, struct out *o)
 {
     static const uint8_t DRUM[8] = {36, 38, 42, 46, 37, 39, 51, 45};   /* K S H O R C Y T */
-    const struct band_style *T = &BAND_STYLES[s->style];
+    const struct band_style *T = table_of(s);
     uint32_t S = T->steps, stk = PPQ / S, bpb = s->beats_per_bar, nsteps = bpb * S, final = s->bar_count - 1u, b, lv, r, st;
     for (b = 0; b < s->bar_count; b++) {
         uint32_t t0 = b * bpb * PPQ, sec, first, alt, lastbar;
@@ -680,7 +741,7 @@ static void bt_drums(const struct song *s, struct out *o)
         alt = (b - first) % 2u;
         lastbar = b == first + song_section_bars(s, sec) - 1u && sec + 1u < s->nsect && s->role[sec] != ROLE_ENDING;
         for (lv = 1; lv <= 4u; lv++) {
-            int fill = lv >= 3u && lastbar;
+            int fill = lv >= 3u && lastbar && !comp_on;
             for (r = 0; r < 8u; r++) {
                 const char *pat = T->tier[lv - 1u].drum[r][alt];
                 uint32_t plen;
@@ -696,7 +757,7 @@ static void bt_drums(const struct song *s, struct out *o)
                     raw(o, lv, t0 + st * stk, t0 + (st + 1u) * stk, DRUM[r], ch == 'x' ? 92u : ch == 'o' ? 70u : 34u);
                 }
             }
-            if (lv >= 2u && b == first && s->role[sec] != ROLE_INTRO)   /* a crash (M10: no extra kick; the tier's own) */
+            if (lv >= 2u && b == first && s->role[sec] != ROLE_INTRO && !comp_on)   /* a crash (M10: no extra kick; the tier's own) */
                 raw(o, lv, t0, t0 + stk, CRASH, 92);
             if (fill) {                   /* the last beat: a snare fill, the first 'o', the rest 'x'; tier 4: a tom */
                 for (st = (bpb - 1u) * S; st < nsteps; st++)
