@@ -1802,8 +1802,8 @@ def test_m5p3(all_songs, rep):
           "after the splash: the mode screen (the mascot, LEARN / SYNTH, the cursor on LEARN; m5p3-mode.png)")
     l = run("m5p3-learn", 4700, [])
     check(l["stats"]["ui_view"] == 0 and l["stats"]["mode"] == 1, "PLAY on LEARN: the song list, as before")
-    pick = ["4050:e0:2", f"4200:PLAY", f"4260:PLAY^"]       # SELECT to SYNTH (M8: the third), PLAY
-    m2 = run("m5p3-mode-synth-cursor", 4150, ["4050:e0:2"], mode=None)
+    pick = ["4050:e0:3", f"4200:PLAY", f"4260:PLAY^"]       # SELECT to SYNTH (M8: the third), PLAY
+    m2 = run("m5p3-mode-synth-cursor", 4150, ["4050:e0:3"], mode=None)
     chord = ["5000:C4", "5000:E4", "5000:G4", "6500:C4^", "6500:E4^", "6500:G4^"]
     s1 = run("m5p3-synth", 7000, pick + chord, mode=None)
     ss = s1["stats"]

@@ -385,7 +385,7 @@ def test_m10p6(all_songs, rep):
 
 
 # --------------------------------------------------------------------------------------------- part 7
-SYNTH_PRE = ["4050:e0:2", "4200:PLAY", "4260:PLAY^"]       # the mode screen: SELECT to SYNTH, PLAY
+SYNTH_PRE = ["4050:e0:3", "4200:PLAY", "4260:PLAY^"]       # the mode screen: SELECT to SYNTH, PLAY
 
 
 def synth_run(name, ms, script, **kw):

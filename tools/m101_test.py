@@ -92,14 +92,14 @@ def test_m101p1(all_songs, rep):
     from concurrent.futures import ThreadPoolExecutor
     slugs = [c["slug"] for c in all_songs]
     SONG_I = slugs.index("saints")
-    sy_pre = ["4050:e0:2", "4200:PLAY", "4260:PLAY^"]
+    sy_pre = ["4050:e0:3", "4200:PLAY", "4260:PLAY^"]
     # a flash with one saved preset in slot 30 with a 12-character name (the longest the editor holds)
     flash_long = obj_image(m5.FLASH["songs"], [(30, 1, "WWWWWWWWWWWW", 0xFF)], "p1")
     jobs = {
         "splash": lambda: m5.run("m101p1-splash", 2500, [], mode=None),
         "mode": lambda: m5.run("m101p1-mode", 4700, [], mode=None),
         "mode-bt": lambda: m5.run("m101p1-mode-bt", 5200, ["4050:e0:1", "4400:PLAY", "4460:PLAY^"], mode=None, flash=bt_flash()),
-        "mode-sy": lambda: m5.run("m101p1-mode-sy", 5200, ["4050:e0:2", "4400:PLAY", "4460:PLAY^"], mode=None),
+        "mode-sy": lambda: m5.run("m101p1-mode-sy", 5200, ["4050:e0:3", "4400:PLAY", "4460:PLAY^"], mode=None),
         "mode-learn": lambda: m5.run("m101p1-mode-learn", 5200, ["4400:PLAY", "4460:PLAY^"], mode=None),
         "t-env": lambda: synth_run("m101p1-t-env", 5600, P(5000, "ENV")),
         "t-fx2": lambda: synth_run("m101p1-t-fx2", 5800, P(5000, "FX") + P(5300, "FX"), ),
@@ -378,7 +378,7 @@ def test_m101p2(all_songs, rep):
     fl = m5.OUT / "flash" / "two-presets.bin"
     fl.write_bytes(Path(two).read_bytes())
     n_stock = len(m8.PRESETS)
-    sc = ["4050:e0:1", "4200:PLAY", "4260:PLAY^", f"4500:e5:{n_stock + 1}"] + P(4800, "HOME") + ["5000:e0:2"] + P(5100, "PLAY") + \
+    sc = ["4050:e0:1", "4200:PLAY", "4260:PLAY^", f"4500:e5:{n_stock + 1}"] + P(4800, "HOME") + ["5000:e0:3"] + P(5100, "PLAY") + \
         P(5400, "SAVE") + P(5800, "SAVE") + P(6200, "HOME") + ["6400:e0:1"] + P(6500, "PLAY")
     r = m5.run("m101p2-bt-ref", 7200, sc, mode=None, flash=str(fl))
     rs = r["stats"]

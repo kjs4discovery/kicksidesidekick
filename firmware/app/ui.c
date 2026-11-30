@@ -256,6 +256,7 @@ static void th_key(uint32_t note);
 static void th_input(uint32_t down, uint32_t now);
 static void th_list_input(uint32_t down);
 static void th_frame(uint32_t now);
+static void th_wait_tick(uint32_t now);
 static void draw_th_list(void);
 static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY: "NOT IN THIS STEP") */
 
@@ -4421,6 +4422,8 @@ void app_frame(void)
     if (lm.on)                           /* M10.1: SONG LEARN's melody synth: its voices started (for the tests) */
         player_stats.synth_notes = vsynth_stats()->notes;
     input();
+    if (th.on && ui.view == V_PLAY)      /* M11: THEORY's WAIT step stops and resumes the band (theory.c), pop-up or not */
+        th_wait_tick(now);
     ann_tick(now);
     player_stats.ui_view = (uint32_t)ui.view + (ui.splash ? 16u : 0u);
     if (ui.splash)

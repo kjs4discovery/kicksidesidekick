@@ -24,7 +24,7 @@ import m10_test                      # noqa: E402,F401  (its stats parser: the M
 
 OBJ_LO, OBJ_HI = 0xDE000, 0xE0000
 P = m5.press_raw
-SYNTH_PRE = ["4050:e0:2", "4200:PLAY", "4260:PLAY^"]
+SYNTH_PRE = ["4050:e0:3", "4200:PLAY", "4260:PLAY^"]
 timed, healthy = m51.timed, m51.healthy
 V_SYNTH = 7
 

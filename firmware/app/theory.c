@@ -158,7 +158,7 @@ static void th_list_input(uint32_t down)
         if (e != EN_SELECT)
             (void)plat_enc((uint32_t)e);
     if (d) {
-        th.sel = (uint8_t)clamp((int32_t)th.sel + (d > 0 ? 1 : -1), 0, (int32_t)TH_LESSONS - 1);
+        th.sel = (uint8_t)clamp((int32_t)th.sel + d, 0, (int32_t)TH_LESSONS - 1);
         ui.redraw = 1;
     }
     if (down & (1u << B_PLAY | 1u << B_EDIT))
@@ -169,6 +169,25 @@ static void th_list_input(uint32_t down)
     player_stats.th_on = 1;
     player_stats.th_lesson = th.sel;
     player_stats.th_step = 0;
+}
+
+/* the tests' view of the knobs (also while a pop-up freezes the screen: th_frame does not run then) */
+static void th_stats(void)
+{
+    const struct lib_item *wi = bt_item(bt.w_prog);
+    player_stats.th_on = 1;
+    player_stats.th_lesson = th.lesson;
+    player_stats.th_step = th.step;
+    player_stats.th_phase = th.phase;
+    player_stats.th_lights = th.lights;
+    player_stats.th_knobs = th_step_now()->knobs;
+    player_stats.th_stops = th.stops;
+    player_stats.th_resumes = th.resumes;
+    player_stats.th_timeouts = th.timeouts;
+    player_stats.th_nocount = th.nocount;
+    player_stats.th_prog = wi ? wi->number : 0;
+    player_stats.th_style = bt.w_style;
+    player_stats.th_cplx = bt.w_cplx;
 }
 
 static void th_not_here(void)
@@ -184,9 +203,9 @@ static void th_input(uint32_t down, uint32_t now)
     int st = player_state();
     (void)now;
     (void)plat_enc(EN_PRESET), (void)plat_enc(EN_ALGO);   /* (the key and the structure are the lesson's) */
-    if (sel) {                           /* a step back or on */
-        int32_t n = (int32_t)th.step + (sel > 0 ? 1 : -1);
-        if (n >= 0 && n < (int32_t)th_lesson(th.lesson)->nsteps) {
+    if (sel) {                           /* a step back or on (the ends hold) */
+        int32_t n = clamp((int32_t)th.step + sel, 0, (int32_t)th_lesson(th.lesson)->nsteps - 1);
+        if (n != (int32_t)th.step) {
             th_set_step((uint32_t)n);
             S = th_step_now();
         }
@@ -248,6 +267,7 @@ static void th_input(uint32_t down, uint32_t now)
     }
     bt_live();                           /* the swaps BACKTRACK makes at its boundaries */
     bt_stats();
+    th_stats();
 }
 
 /* ------------------------------------------------------------------ the screens --- */
@@ -299,22 +319,14 @@ static void th_cell_text(const struct song *s, uint32_t a, uint32_t i, char *num
 /* the screen's state in one number (a new one: drawn again) */
 static uint32_t th_mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
-static void th_frame(uint32_t now)
+/* the WAIT step, every frame (also while a pop-up freezes the screen): the band stops at the end of bar N of the loop, once it plays what the
+ * step asks for; no key for TH_WAIT_MS: it goes on; the "home note" line gives way to the step's "after" line */
+static void th_wait_tick(uint32_t now)
 {
-    const struct th_lesson *L = th_lesson(th.lesson);
-    const struct th_step *S = &L->step[th.step];
+    const struct th_step *S = th_step_now();
     const struct song *s = ui.s;
     int st = player_state();
-    uint32_t a = ui.a_bar, nb = ui.b_bar >= ui.a_bar ? ui.b_bar - ui.a_bar + 1u : 1u, rows, i, h = 2166136261u;
-    int32_t tb = player_tick(PL_LEAD_BEAT_MS), cell = -1, count = 0;
-    char caption[112], capbuf[3][40], grid[112] = "", home[40];
-    uint32_t nl, knobs = S->knobs, nk = 0, k;
-    const char *cap;
-    uint16_t capcol = C_WHITE;
-    if (nb > 12u)
-        nb = 12u;
-    rows = (nb + 3u) / 4u;
-    /* the WAIT step: the band stops at the end of bar N of the loop, once it plays what the step asks for */
+    uint32_t a = ui.a_bar;
     if (S->kind == TS_WAIT && th.phase == TP_PLAY && st == PL_PLAYING && !bt_pending() && !bt.sw_pending &&
         bt.prog == th_prog_index(S->progs[0]) && ui.loop == LOOP_BARS) {
         int32_t stop = (int32_t)((a + S->wait_bar) * s->bar_ticks), tk = player_tick(0),
@@ -337,6 +349,23 @@ static void th_frame(uint32_t now)
     }
     if (th.phase == TP_TIMEOUT && now - th.t_ms >= TH_TIMEOUT_LINE_MS)
         th.phase = TP_DONE, ui.redraw = 1;
+}
+
+static void th_frame(uint32_t now)
+{
+    const struct th_lesson *L = th_lesson(th.lesson);
+    const struct th_step *S = &L->step[th.step];
+    const struct song *s = ui.s;
+    int st = player_state();
+    uint32_t a = ui.a_bar, nb = ui.b_bar >= ui.a_bar ? ui.b_bar - ui.a_bar + 1u : 1u, rows, i, h = 2166136261u;
+    int32_t tb = player_tick(PL_LEAD_BEAT_MS), cell = -1, count = 0;
+    char caption[112], capbuf[3][40], grid[112] = "", home[40];
+    uint32_t nl, knobs = S->knobs, nk = 0, k;
+    const char *cap;
+    uint16_t capcol = C_WHITE;
+    if (nb > 12u)
+        nb = 12u;
+    rows = (nb + 3u) / 4u;
     st = player_state();
     if (tb >= 0 && st != PL_STOPPED && s->bar_ticks) {
         int32_t bar = tb / (int32_t)s->bar_ticks;
@@ -403,24 +432,9 @@ static void th_frame(uint32_t now)
     for (k = 0; k < 4u; k++)
         if (knobs >> k & 1u)
             nk++;
-    player_stats.th_on = 1;
-    player_stats.th_lesson = th.lesson;
-    player_stats.th_step = th.step;
-    player_stats.th_phase = th.phase;
-    player_stats.th_lights = th.lights;
-    player_stats.th_knobs = knobs;
-    player_stats.th_stops = th.stops;
-    player_stats.th_resumes = th.resumes;
-    player_stats.th_timeouts = th.timeouts;
-    player_stats.th_nocount = th.nocount;
+    th_stats();
     player_stats.th_cell = (uint32_t)cell;
     player_stats.th_cells = nb;
-    {
-        const struct lib_item *wi = bt_item(bt.w_prog);
-        player_stats.th_prog = wi ? wi->number : 0;
-    }
-    player_stats.th_style = bt.w_style;
-    player_stats.th_cplx = bt.w_cplx;
     vpop_text(player_stats.th_caption, caption, sizeof player_stats.th_caption);
     vpop_text(player_stats.th_grid, grid, sizeof player_stats.th_grid);
     h = th_mix(h, th.lesson * 16u + th.step);

@@ -715,7 +715,8 @@ stats:
             root = keys_of(1u << sy.scl_root);
         }
         player_stats.lit_keys = root;
-        player_stats.mid_keys = scale;
+        player_stats.mid_keys = scale & ~root;
+        player_stats.btn_lit = lit;      /* (for the tests: the buttons' lights) */
         plat_lights(lit, keys | root, synth_jobs() & ~(1u << B_HOME | 1u << B_GLO), 0, 1);
         plat_lights_mid(0, scale & ~(keys | root));
     }
