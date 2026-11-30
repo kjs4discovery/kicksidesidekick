@@ -78,8 +78,8 @@ static void drum_settings_apply(void)
 static void draw_mode(void)
 {
     /* M8 (D050): three choices under the mascot, a row each: SONG LEARN, BACKTRACK, SYNTH */
-    static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "THEORY", "SYNTH"};
-    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "lessons (beta)", "play the synth"};
+    static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "THEORY PLAYGROUND", "SYNTH"};
+    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "3 nuggets", "play the synth"};
     uint32_t i;
     lcd_fill(0, 0, 240, 240, LOGO_BG);
     cv_begin(240, 20, LOGO_BG);          /* M10.3: "KickSide - Your Musical SideKick" across the top, "Kick" bold in both words, the mascot under it */

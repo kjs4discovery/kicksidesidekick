@@ -207,7 +207,7 @@ struct player_stats {
     uint32_t pg_goal, pg_hits, pg_late;   /* the goal counter (BASS: good hits; SAD: bars in MINOR; GAP: gaps filled), the good presses, presses that missed */
     uint32_t pg_cele, pg_song, pg_mood;   /* celebrations started; SAD's song (0 HAPPY BIRTHDAY, 1 SAINTS, 2 OH! SUSANNA); the mood sounding (1 MINOR) */
     uint32_t pg_gaps, pg_gap_now, pg_lit; /* GAP: gaps passed, in a gap now, the key lights (bright) */
-    uint32_t pg_mute, pg_flags, pg_pad;   /* the layers muted now (bit l); bit 0 the goal is reached, bit 1 the celebration is on; spare */
+    uint32_t pg_mute, pg_flags, pg_pad;   /* the layers muted now (bit l); bit 0 the goal is reached, bit 1 the celebration is on; GAP: the loop's first tick (the gaps' origin) */
     char pg_do[112], pg_ctl[112];         /* the DO THIS bar's text and the controls bar's text as drawn (lines joined by "/") */
     /* M12 (player.c): after the texts */
     uint32_t mood_cur, gap_dropped, gap_cuts;   /* the mood the pitched layers are sent in (1 MINOR); note-ons withheld in a gap; gaps whose start cut the notes */

@@ -246,7 +246,16 @@ static struct {
 enum { PH_HOOK, PH_DO, PH_AHA, PH_PLAY };   /* a nugget's phase: the question; the goal; the celebration; free play */
 static struct {
     uint8_t on, sel, nug, phase;         /* on: the mode is running; sel: the list's cursor; nug: the nugget open; phase: PH_* */
-    uint32_t shown;                      /* the screen drawn (a hash) */
+    uint8_t song, mood, snd, goal;       /* SAD: the song (0..2), the mood K2 asks for, the mood sounding (1 MINOR); the goal is reached */
+    uint8_t hits, good, late, spark_n;   /* BASS: good hits; presses that counted / that did not; GAP: sparks made */
+    uint8_t draw_st, pad_[3];
+    int8_t face_from, face_to;           /* SAD: the smile (+100) and the frown (-100), eased over PG_FACE_MS */
+    uint32_t shown, h_do, h_ctl, draw_ms;   /* the screen drawn (a hash); the bars as drawn; the picture's last time */
+    uint32_t cele_t, cele_n, rng;        /* the celebration's start (0: none), how many, its PRNG seed */
+    uint32_t last_bar, face_t, spark_t[8];
+    uint8_t spark_x[8], spark_y[8], spark_c[8];
+    struct pg_mg mg;                     /* SAD's goal */
+    struct pg_gg gg;                     /* GAP's goal */
     struct { uint32_t prog, style, structure, key, cplx, kit, bpm, sound_ref; uint8_t bpm_turned; } sv;   /* BACKTRACK's choices, given back on leaving */
 } pg;
 static void pg_enter(void);              /* (playground.c) */
@@ -257,6 +266,7 @@ static void pg_list_input(uint32_t down);
 static void pg_frame(uint32_t now);
 static void pg_tick(uint32_t now);
 static void draw_pg_list(void);
+static void pg_help(void);
 static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY PLAYGROUND: "NOT IN THIS NUGGET") */
 
 /* M10 (D057): the VALUE POP-UP: a title and a value in a big font over the screen, for BACKTRACK's knobs (and "SAVED U05").
@@ -992,20 +1002,20 @@ static void lights(void)
     int st = player_state();
     if (ui.view == V_PLAY) {
         for (l = 0; l < SONG_LAYERS; l++) {
-            if (!ui.s->layer[l].variants)
+            if (!ui.s->layer[l].variants || pg.on)   /* (M12: a nugget has no layer buttons) */
                 continue;
             dim |= 1u << LAYER_BUTTON[l];
             if (!(ui.muted >> l & 1u))
                 lit |= 1u << LAYER_BUTTON[l];
         }
-        if (bt.on) {                     /* M9: the melody has no layer, but LFO held makes it your part: its light is on */
+        if (bt.on && !pg.on) {           /* M9: the melody has no layer, but LFO held makes it your part: its light is on */
             dim |= 1u << LAYER_BUTTON[L_MELODY];
             lit |= 1u << LAYER_BUTTON[L_MELODY];
         }
-        dim |= 1u << B_ARP | 1u << B_SEQ | 1u << B_HOME;
-        if (player_count_in_of())
+        dim |= pg.on ? 1u << B_SEL | 1u << B_HOME : 1u << B_ARP | 1u << B_SEQ | 1u << B_HOME;
+        if (player_count_in_of() && !pg.on)
             lit |= 1u << B_ARP;
-        if (ui.loop)
+        if (ui.loop && !pg.on)
             lit |= 1u << B_SEQ;
         if (st == PL_PLAYING || st == PL_COUNT_IN) {   /* the beat light: a flash each beat, brighter on beat 1 */
             const struct song *s = ui.s;
@@ -2126,6 +2136,10 @@ static void draw_list(void)
  * what each does here (docs/controls.md). Two bands: the canvas holds 144 rows */
 static void draw_help(void)
 {
+    if (pg.on && ui.back == V_PLAY) {    /* M12: a nugget's own one-screen help */
+        pg_help();
+        return;
+    }
     static const char *const ENC[5][2] = {{"MASTER", "volume"}, {"SELECT", "tempo / zoom"},
                                           {"PRESETS", "key"}, {"ALGORITHM", "start: bar; loop A/B"},
                                           {"OCT- OCT+", "keys' octave"}};
