@@ -73,7 +73,8 @@ static const uint16_t TUNE[5][3] = {{600, 72, 180}, {780, 76, 180}, {960, 79, 18
 enum { V_LIST, V_PLAY, V_HELP, V_SETTINGS, V_VIEWSET, V_HINT_UNUSED, V_MODE, V_SYNTH,   /* (M5: the mode screen, SYNTH; M10.2: V_HINT, the layer-buttons screen, is gone: its slot stays so the other values keep their numbers) */
        V_WIPE,                           /* M5.1: WIPE SONG STORE, asked first */
        V_SETUP,                          /* M8: BACKTRACK's setup (bt.c) */
-       V_RESET };                        /* M10.1: FACTORY RESET DONE - SWITCH OFF AND ON: nothing more is drawn or read */
+       V_RESET,                          /* M10.1: FACTORY RESET DONE - SWITCH OFF AND ON: nothing more is drawn or read */
+       V_TLIST };                        /* M11: THEORY's lesson list (theory.c); its step screen is V_PLAY with th.on */
 #define WIPE_HOLD_MS 2000u               /* PLAY held this long on the WIPE screen: the songs are erased */
 static void wipe_open(int back);
 /* the play screen's views (EDIT); PV_CHORD: the part's main view (the chord, or your part's note or hit) */
@@ -239,6 +240,24 @@ static struct {
     uint32_t ind_sec;                    /* M10: the section indicator: the section it names, blinking, shown (this frame) */
     uint8_t ind_blink, ind_on, ind_loop;   /* ind_loop (M10.1): the structure is LOOP: the indicator says LOOP, never blinks */
 } bt;
+
+/* M11: THEORY's state (theory.c): a thin lesson layer on BACKTRACK's engine (bt.on stays 1 while it runs) */
+enum { TP_PLAY, TP_WAIT, TP_DONE, TP_TIMEOUT };   /* a step's phase: the band plays; stopped asking for the key; the key (or the time) has brought it back; the time did */
+static struct {
+    uint8_t on, lesson, step, phase, pi, style, cplx, lights, sel;   /* pi: which of the step's progressions K1 has chosen; style, cplx, lights: the knobs' values */
+    uint32_t t_ms;                       /* the band stopped at (TP_WAIT), or the "home note" line began at (TP_TIMEOUT) */
+    uint32_t shown;                      /* the screen drawn (a hash) */
+    uint32_t stops, resumes, timeouts, nocount;   /* WAIT stops made, resumes by the right key, by the time, resumes that went without a count-in */
+    struct { uint32_t prog, style, structure, key, cplx, kit, bpm, sound_ref; uint8_t bpm_turned; } sv;   /* BACKTRACK's choices, given back on leaving */
+} th;
+static void th_enter(void);              /* (theory.c) */
+static void th_leave(void);
+static void th_key(uint32_t note);
+static void th_input(uint32_t down, uint32_t now);
+static void th_list_input(uint32_t down);
+static void th_frame(uint32_t now);
+static void draw_th_list(void);
+static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY: "NOT IN THIS STEP") */
 
 /* M10 (D057): the VALUE POP-UP: a title and a value in a big font over the screen, for BACKTRACK's knobs (and "SAVED U05").
  * Separate from D044's NOT IMPLEMENTED pop-up: a press closes it and does its job; it closes by itself 1,500 ms after the
@@ -1531,7 +1550,11 @@ static uint32_t learn_jobs(void)
         j |= 1u << B_PLAY | 1u << B_EDIT;
         j |= 1u << B_HOME;               /* (M10.1: up to the folders; from the folders: the mode screen) */
         return j;
+    case V_TLIST:                        /* M11: THEORY's lesson list: PLAY / EDIT open, HOME: the mode screen */
+        return j | 1u << B_PLAY | 1u << B_EDIT | 1u << B_HOME;
     case V_PLAY:                         /* every button, but the layer buttons of layers the song does not have */
+        if (th.on)                       /* M11: THEORY's step screen: PLAY starts / stops, HOME goes up */
+            return j | 1u << B_PLAY | 1u << B_HOME;
         j = ALL_BUTTONS & ~(1u << B_SAVE);   /* (M10.2: SAVE has no job on the play screen: the controls pop-up) */
         /* (M10.3: BACKTRACK keeps SEQ: it steps the band kit, bt_play_input) */
         for (l = 0; l < SONG_LAYERS; l++)
@@ -1552,6 +1575,7 @@ static void popup_open(uint32_t b)
 {
     if (!SV(S_HINT))                     /* M10.2: Pop-ups OFF: a button with no job does nothing */
         return;
+    popup_msg = 0;
     ui.popup = 1;
     ui.popup_until = plat_ms() + POPUP_MS;
     player_stats.popups++;
@@ -1605,7 +1629,7 @@ static void draw_popup(void)
 {
     cv_begin(200, 64, C_BLACK);
     frame_rect(0, 0, 200, 64, C_AMB);
-    text_in(0, 200, 10, &FONT_B, "NOT IMPLEMENTED", C_WHITE);
+    text_in(0, 200, 10, &FONT_B, popup_msg ? popup_msg : "NOT IMPLEMENTED", C_WHITE);
     text_in(0, 200, 38, &FONT_XS, "any button: close", C_GRAY);
     cv_blit(20, 88);
 }
@@ -1743,6 +1767,8 @@ static void input(void)
             ui.key_note[k] = note;
             ui.key_route[k] = (uint8_t)(bt.on || lm_active());   /* M10.3: SONG LEARN's melody preset plays on the keys too */
             player_stats.key_route = ui.key_route[k];
+            if (th.on)
+                th_key(note);            /* M11: THEORY's WAIT step: the right key brings the band back */
             if (ui.key_route[k])         /* M8: BACKTRACK: the melody sound (the synth, 4 voices) */
                 vsynth_key(note, 1);
             else
@@ -1894,9 +1920,13 @@ static void input(void)
     }
     if (ui.view == V_LIST)
         input_list(down);
+    else if (ui.view == V_TLIST)         /* M11 */
+        th_list_input(down);
     else if (ui.view == V_SETUP)         /* M8 */
         bt_setup_input(down);
-    else {
+    else if (th.on) {                    /* M11: THEORY's step screen (BACKTRACK's play view, its own knobs and screen) */
+        th_input(down, now);
+    } else {
         if (bt.on) {                     /* M9: BACKTRACK's own knobs (K1-K4, PRESETS, ALGO); SEQ and SAVE: the pop-up */
             bt_play_input(down);
             down &= ~(1u << B_SEQ | 1u << B_SAVE);   /* (M10.3: SEQ was taken by bt_play_input: the kit) */
@@ -2122,8 +2152,17 @@ static void draw_help(void)
                                               {"K4", "melody sound"}, {"PLAY", "play / pause"},
                                               {"HOME", "stop, setup"}, {"SEQ", "band kit"}, {"ARP", "count-in"},
                                               {"EDIT", "view"}, {"LFO", "held: melody"}};   /* M10.3: SEQ; ten rows, 15 px apart */
-    const char *const (*e)[2] = ui.back == V_PLAY ? (bt.on ? ENC_BT : ENC) : ui.back == V_SETUP ? ENC_SETUP : ENC_LIST;
-    const char *const (*b)[2] = ui.back == V_PLAY ? (bt.on ? BTN_BT : BTN) : ui.back == V_SETUP ? BTN_SETUP : BTN_LIST;
+    static const char *const ENC_TH[5][2] = {{"SELECT", "step back / next"}, {"PRESETS", "-"}, {"ALGORITHM", "-"},
+                                             {"MASTER", "volume"}, {"OCT- OCT+", "keys' octave"}};   /* M11: THEORY */
+    static const char *const BTN_TH[10][2] = {{"K1", "progression"}, {"K2", "style"}, {"K3", "complexity"}, {"K4", "key lights"},
+                                              {"PLAY", "start / stop"}, {"HOME", "lesson list"}, {"HOME", "held: mode"},
+                                              {"keys", "your part"}, {"", ""}, {"", ""}};
+    static const char *const BTN_TL[10][2] = {{"PLAY", "open"}, {"EDIT", "open"}, {"HOME", "modes"}, {"keys", "play along"},
+                                              {"", ""}, {"", ""}, {"", ""}, {"", ""}, {"", ""}, {"", ""}};
+    const char *const (*e)[2] = ui.back == V_PLAY ? (th.on ? ENC_TH : bt.on ? ENC_BT : ENC) : ui.back == V_SETUP ? ENC_SETUP :
+                                ui.back == V_TLIST ? ENC_TH : ENC_LIST;
+    const char *const (*b)[2] = ui.back == V_PLAY ? (th.on ? BTN_TH : bt.on ? BTN_BT : BTN) : ui.back == V_SETUP ? BTN_SETUP :
+                                ui.back == V_TLIST ? BTN_TL : BTN_LIST;
     uint32_t r, band;
     char t[48] = "CPU ";
     for (band = 0; band < 2u; band++) {  /* rows 0..119, 120..239 */
@@ -2148,7 +2187,7 @@ static void draw_help(void)
         }
         cv_text(116, 184 - y0, &FONT_XS, "GLO", C_GRAY);
         cv_text(152, 184 - y0, &FONT_XS, "again: settings", C_HI);
-        if (bt.on && ui.back == V_PLAY)  /* M9: when the changes take effect */
+        if (bt.on && !th.on && ui.back == V_PLAY)   /* M9: when the changes take effect */
             cv_text(6, 184 - y0, &FONT_XS, "* next phrase", C_DIM);
 
         if (band) {
@@ -4057,6 +4096,7 @@ static void part_info(struct pinfo *pi, int st, int32_t tb, int32_t k, int32_t n
 }
 
 #include "btview.c"
+#include "theory.c"
 
 static void frame_play(uint32_t now)
 {
@@ -4368,7 +4408,11 @@ void app_frame(void)
     if (ui.lib_seen != lib_changes && ui.view != V_MODE && ui.view != V_SYNTH && ui.view != V_WIPE) {   /* songs sent or deleted: back to
                                                                                   * the list, from the top */
         ui.lib_seen = lib_changes;
-        ui.view = bt.on ? V_SETUP : V_LIST;   /* (M8: BACKTRACK: its setup, the list again) */
+        if (th.on) {                     /* M11: THEORY: the lesson list (the band stops) */
+            player_play(0);
+            th.phase = TP_PLAY;
+        }
+        ui.view = th.on ? V_TLIST : bt.on ? V_SETUP : V_LIST;   /* (M8: BACKTRACK: its setup, the list again) */
         if (bt.on)
             bt_list_build();
         ui.sel = ui.top = 0;
@@ -4439,6 +4483,17 @@ void app_frame(void)
         ui.redraw = 0;
         return;
     }
+    if (ui.view == V_TLIST) {            /* M11 */
+        uint32_t key = th.sel * 7u + 1u;
+        if (ui.redraw || key != th.shown) {
+            if (ui.redraw)
+                lcd_fill(0, 0, 240, 240, C_BLACK);
+            draw_th_list();
+            th.shown = key;
+        }
+        ui.redraw = 0;
+        return;
+    }
     if (ui.view == V_LIST) {
         uint32_t key = ui.sel | (now < ui.msg_until) << 16 | ui.fsel << 20 | (uint32_t)(ui.folder + 1) << 26;
         if (ui.redraw || key != ui.sh_list) {
@@ -4453,6 +4508,11 @@ void app_frame(void)
     if (ui.redraw) {
         lcd_fill(0, 0, 240, 240, C_BLACK);
         ui.sh_status = 0xFFFFFFFEu;
+    }
+    if (th.on) {                         /* M11: THEORY's step screen instead of the play screen (the engine and the lights are the same) */
+        th_frame(now);
+        ui.redraw = 0;
+        return;
     }
     frame_play(now);
     ui.redraw = 0;

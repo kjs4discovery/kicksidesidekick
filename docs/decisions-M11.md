@@ -75,3 +75,36 @@ The user was away and said not to stop: each call was decided and recorded here.
   STAB 84: x1.35, x1.51, x1.39, x0.94, x1.03. All under the plan's 2x, so **no change**. (A first version of the measurement lost its keys to the all-off that vsynth_stop leaves
   for the next render and showed x1.00 everywhere: the test now renders one block after vsynth_start.)
 - Size: Part 1 added 4,480 B to the image (554,964 -> 559,444 B; the target was <= 6 KB) and 176 B of RAM (8,368 -> 8,192 B free).
+
+## M11-06 — Part 2: THEORY's structure
+- **Files**: firmware/app/lesson.h / lesson.c (the const table and the pure helpers: Roman numeral of a chord symbol, caption lines, the next allowed style; listed in fm1.toml's o2 units; host-tested by
+  tools/lesson_test.sh) and firmware/app/theory.c (the screens and controls, `#include`d by ui.c after btview.c: it needs ui.c's statics). The table's fields are plain numbers and strings.
+- **BACKTRACK was not touched** for THEORY (bt.c: no new setter or getter): THEORY sets bt.w_prog / w_style / w_cplx / w_structure / w_key and lets bt_live make the seamless swaps, and opens a lesson with bt_load.
+  The plan's "small setter / getter functions" were not needed in the unity build. The one change in btview.c is Part 1's (bt_scale_mask calls vsynth_scale_mask).
+- **The step screen is BACKTRACK's play view** (ui.view == V_PLAY with `th.on`; bt.on stays 1): the count-in, the lights, the keys on E-PIANO (4 voices, `bt_sound(0)`: the first stock preset), the
+  player and the seamless swaps are BACKTRACK's; ui.c's app_frame calls th_frame instead of frame_play and input() calls th_input instead of bt_play_input / input_play. The lesson list is a new view V_TLIST
+  (after V_RESET, so every old view keeps its number). THEORY saves BACKTRACK's choices on entering and gives them back on leaving (a lesson sets the progression, style, complexity, key, tempo, kit and sound).
+- **The mode screen**: four rows of 20 px (was three of 22 + a "modes:" label above them) so that the mascot and the title stay as they were: "modes:" moved to the left of the mascot. THEORY's sub line "lessons (beta)".
+  The order is SONG LEARN, BACKTRACK, THEORY, SYNTH; M_SYNTH is now 3 (player_stats.mode: SYNTH 2, BACKTRACK 3 as ever, THEORY 4; mode_sel 0..3).
+- **Controls**: SELECT: a step back / on (one a click, no wrap); PLAY: start (count-in as set) / stop; K1..K4 as in the plan; PRESETS and ALGO (the key, the structure) are drained and do nothing;
+  EDIT, SEQ, SAVE etc. open the usual NOT IMPLEMENTED pop-up (only PLAY, HOME, GLO and the octave keys have jobs on a step; the list has PLAY, EDIT, HOME, GLO). A K knob the step does not enable shows the
+  same pop-up with the text "NOT IN THIS STEP" (ui.c `popup_msg`; with Pop-ups OFF it does nothing, like every no-job button). K1..K3 show BACKTRACK's value pop-ups (bt_vp), K4 "Key Lights".
+  On entering a step: the step's first progression, the lesson's style, complexity MEDIUM, the step's lights (the lesson's unless the step says); knob changes last until the step changes.
+- **The lights** (K4): OFF; CHORD TONES: the chord's tones bright (the chord at the 100 ms lead, as BACKTRACK); SCALE: the scale guide's PENTATONIC mask (bt_scale_mask with the setting forced to PENTATONIC for
+  the call, so a blues backtrack gives the BLUES scale and prog 1 and prog 15 give the same five notes: C D E G A) bright. **Lesson 3 step 3** marks the blue notes (b3 b5 b7 above the tonic: Eb Gb Bb) bright
+  and the other scale notes at the middle level (the FM-1 has bright / middle / dim: a second brightness exists), so the caption has the "blue notes" line. In a WAIT stop only the one pitch class is lit.
+- **WAIT**: the stop is `player_pause()` 70 ms before the end of bar N (the main loop sees the position a frame late; the last 70 ms of the G chord are cut); the pause is the player's own (sound off, what a pause does).
+  The band comes back with `player_start(start_point(), 0)` (an internal resume: count-in off, from the loop's first bar), not through input_play's pause branch, so D055's count-in-after-pause cannot fire.
+  The right key: any octave (pitch class); a wrong one plays and does nothing; 8 s (TH_WAIT_MS) with no key: the same resume, the caption "That was the home note: C" for 6 s, then the step's "after" line.
+  It stops once a pass of the step, only when BACKTRACK has adopted the step's progression (no change waiting). PLAY or a step change while it is stopped: the band stops / resumes.
+- **Captions changed from the plan** (the plan allows shortening; the meanings are kept):
+  * Lesson 3 step 1: "C, F and G" (the file plays triads: C C C C F F C C G F C G; the plan's "C7, F7 and G7" would be wrong): "12 bars, 3 chords: / C, F and G. / Watch the box move."
+  * Lesson 3 step 2: the SHUFFLE tiers (tools/band_styles.txt): tier 1 -> 2: the bass plays more notes (2 -> 4 a bar) and the chord comping changes, the drums are the same; tier 3: ghost notes in the bass, a ghost
+    snare, a swung comping rhythm; tier 4 (choruses only) adds a crash and wider chords. So "the bass and drums get busier" would be half wrong: the caption is "K3: bass and chords get busier; / BUSY adds ghost snares. / The chord names stay the same."
+  * Lesson 3 step 3: three lines allowed: "Lit keys: the blues scale; the / brightest are the blue notes: / Eb Gb Bb. None sound wrong." (no flat sign: "Eb Gb Bb").
+  * Lesson 1 step 1 names "C, F and G" (prog 7's loop is C F C G C F C G); the loop of prog 7, 30, 1, 2, 15 is the file's first verse: 8 bars (two rows of boxes); prog 20 / 21 / 22: 12 bars (3 x 4). The WAIT stops at the end
+    of bar 4, G, in the middle of the 8-bar loop; the band resumes at bar 1. (tools/lesson_test.sh checks every chord the captions name against the song files.)
+- **The grid's numerals** are computed from the chord symbol and the key (th_numeral: G7 -> V7, Am -> vi, in A minor Am -> i, F -> bVI) rather than read from the numerals string, which is "verse | chorus" and
+  does not map bar for bar (prog 7's verse in the file is 8 bars, its numerals string 4).
+- **Scale lock vs the plan's "same keys for prog 1 and prog 15"**: checked on the masks (vsynth_scale_mask(PENT_MAJ, C) == (PENT_MIN, A); vsynth_test) and on the unit's key lights in m11p3.
+- Size: Part 2 added 9,264 B to the image (559,444 -> 568,708 B; target <= 9 KB: **264 B over the target**, within the budget: app space free 17,020 B, the MUST is 16,384) and 384 B of RAM (7,808 B free).

@@ -195,6 +195,11 @@ struct player_stats {
     uint32_t scl_kind, scl_root, hold;    /* SYNTH: SCALE lock (0 OFF, 1 MAJOR .. 5 BLUES), its root pitch class; HOLD on */
     uint32_t mo_amt, mo_vary, mo_b, mo_new;   /* the MORPH page: AMOUNT, VARY, B (an ordinal among the same-engine presets), NEW's count */
     uint32_t lfo_depth, glide;            /* the sound's LFO DEPTH and GLIDE now */
+    uint32_t th_on, th_lesson, th_step, th_phase, th_lights, th_knobs;   /* THEORY: on, the lesson, the step, its phase (ui.c TP_*), the key lights chosen (0 OFF, 1 SCALE,
+                                           * 2 CHORD TONES), the knobs the step enables (bit k: K(k+1)) */
+    uint32_t th_stops, th_resumes, th_timeouts, th_nocount, th_cell, th_cells;   /* WAIT stops, resumes by the key, by the 8 s, resumes with no count-in (all of them), the box lit, boxes */
+    uint32_t th_prog, th_style, th_cplx;  /* the progression number, the style and the complexity the step has asked for */
+    char th_caption[112], th_grid[112];   /* the caption shown (its lines joined by "/"), the boxes ("I C|IV F|..") */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

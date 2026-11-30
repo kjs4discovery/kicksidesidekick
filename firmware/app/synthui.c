@@ -30,14 +30,14 @@ static uint32_t pg_pos(uint32_t pg)
             return i;
     return 0;
 }
-enum { M_LEARN, M_BACKTRACK, M_SYNTH, MODES };   /* M8: the mode screen's choices, in order */
+enum { M_LEARN, M_BACKTRACK, M_THEORY, M_SYNTH, MODES };   /* M8: the mode screen's choices, in order (M11: THEORY before SYNTH) */
 #define QUICK_MS 1200u                   /* the bottom row shows a quick knob's value this long */
 #define SY_SET_ROWS 3u                   /* SYNTH's settings: drum volume, drum kit, (M11) hold */
 static const uint8_t QUICK[4] = {VP_CUT, VP_RES, VP_REV_MIX, VP_DLY_MIX};
 static const char *const KIT_NAME[KITS] = {"ACOUSTIC", "808", "CHIP"};
 
 static struct {
-    uint32_t mode_sel;                   /* the mode screen's cursor: M_LEARN, M_BACKTRACK, M_SYNTH (M8: on SONG LEARN
+    uint32_t mode_sel;                   /* the mode screen's cursor: M_LEARN, M_BACKTRACK, M_THEORY, M_SYNTH (M8: on SONG LEARN
                                           * whenever the screen opens) */
     uint32_t scr, back;                  /* SY_*; the screen the help / menu returns to */
     uint32_t page;                       /* SY_PAGE: PG_* */
@@ -78,8 +78,8 @@ static void drum_settings_apply(void)
 static void draw_mode(void)
 {
     /* M8 (D050): three choices under the mascot, a row each: SONG LEARN, BACKTRACK, SYNTH */
-    static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "SYNTH"};
-    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "play the synth"};
+    static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "THEORY", "SYNTH"};
+    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "lessons (beta)", "play the synth"};
     uint32_t i;
     lcd_fill(0, 0, 240, 240, LOGO_BG);
     cv_begin(240, 20, LOGO_BG);          /* M10.3: "KickSide - Your Musical SideKick" across the top, "Kick" bold in both words, the mascot under it */
@@ -104,19 +104,19 @@ static void draw_mode(void)
     }
     cv_blit(0, 0);
     draw_logo_s(&ART_MASCOT, 20);
-    cv_begin(120, 14, LOGO_BG);          /* M9: "modes:", in the subtitle colour, just above the first choice */
-    cv_text(10, 0, &FONT_XS, "modes:", RGB(120, 108, 94));
-    cv_blit(0, 158);
+    cv_begin(60, 14, LOGO_BG);           /* M9: "modes:", in the subtitle colour (M11: beside the mascot: four choices need the rows under it) */
+    cv_text(6, 0, &FONT_XS, "modes:", RGB(120, 108, 94));
+    cv_blit(0, 142);
     for (i = 0; i < MODES; i++) {
         int sel = i == sy.mode_sel;
-        cv_begin(232, 22, LOGO_BG);
+        cv_begin(232, 20, LOGO_BG);
         if (sel) {
-            cv_rect(0, 0, 232, 22, C_HI);
-            cv_rect(2, 2, 228, 18, RGB(40, 34, 28));
+            cv_rect(0, 0, 232, 20, C_HI);
+            cv_rect(2, 2, 228, 16, RGB(40, 34, 28));
         }
-        cv_text(10, 3, &FONT_B, NAME[i], sel ? C_WHITE : RGB(60, 50, 40));
+        cv_text(10, 2, &FONT_B, NAME[i], sel ? C_WHITE : RGB(60, 50, 40));
         cv_text(222 - text_w(&FONT_XS, SUB[i]), 4, &FONT_XS, SUB[i], sel ? C_HI : RGB(120, 108, 94));
-        cv_blit(4, 172u + i * 23u);
+        cv_blit(4, 159u + i * 20u);
     }
 }
 
@@ -133,6 +133,10 @@ static void mode_choose(uint32_t m)
     }
     if (m == M_BACKTRACK) {              /* M8: BACKTRACK (bt.c): its setup */
         bt_enter();
+        return;
+    }
+    if (m == M_THEORY) {                 /* M11: THEORY (theory.c): the lesson list, on BACKTRACK's engine */
+        th_enter();
         return;
     }
     player_stats.mode = 2;
@@ -156,6 +160,8 @@ static void mode_leave(void)
 {
     vpop_close(0);                       /* M10: a value pop-up goes with the screen */
     if (bt.on) {                         /* M8: BACKTRACK: the song and the synth */
+        if (th.on)
+            th_leave();                  /* M11: THEORY: BACKTRACK's choices given back */
         bt_leave();
     } else if (vsynth_active()) {
         uint32_t t = plat_ms();
