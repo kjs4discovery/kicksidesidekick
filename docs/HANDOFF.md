@@ -224,3 +224,16 @@ FILL THE GAP (12-bar blues with stop-time gaps on beats 3-4 of even bars; you fi
 M11's THEORY lessons are removed and the new mode is built in the space they free (16,812 B free now; MUST >= 16,384).
 M11's SYNTH work stays. Part 0 tags pre-m12. Version 0.12.0-m12; not for the Hub or website. Judgment calls in
 docs/decisions-M12.md. Never run a device command.
+
+---
+
+## 2026-11-30 (evening) — from the planning chat — Milestone M13 planned: docs/plan-M13.md (a try-it build)
+
+COMPING LAB: a fourth item in THEORY PLAYGROUND. K1 one of 4 progressions (POP, MINOR, JAZZ, BLUES backtrack loops),
+K2 one of 10 comping patterns, K3 SIMPLE / MEDIUM / BUSY, K4 hands (both / right / left), PRESETS key, SELECT tempo,
+SEQ optional drums (one simple groove per pattern, the same at every level). The main screen shows every setting and
+the RH / LH rhythm squares with the playhead. Patterns in a new tools/comp_patterns.txt (draft in the plan) with a
+generator; two new LH letters (S 6th, 7 flat 7th) for that table only; band_styles.txt untouched. New user decisions:
+D079, test only the new section (no regression suites; the full suite before a publish); D080, trial builds may go
+down to 10 KB of free app space (16 KB again before a publish). Version 0.13.0-m13. Judgment calls in
+docs/decisions-M13.md. Never run a device command.
