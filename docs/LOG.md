@@ -1327,3 +1327,15 @@ Learned / measured: before: FM-1_58001006, 3 songs (let-it-be, creep, the-beatle
 Hardware touched: WRITE (firmware install, by the user)
 Questions for the planning chat: none
 Next: commit, tag v0.10.7, GitHub release; website update; Hub "check again".
+
+2026-11-30 09:10 — Step M11 Part 0 (restore point, baseline, audit) —
+Status: partial (the pre-m11 tag is local only: the push needs the user's GitHub login)
+Did:
+- Discarded the three re-rendered docs/step-M10.4 PNGs; committed plan-M11.md and the HANDOFF note (3519426).
+- main = origin/main = v0.10.7 = f47d6a38ca34cf8decfe4c7f1900c65b4493d3f0. Created annotated tag pre-m11 on it. `git push origin pre-m11` failed: no GitHub credentials here ("could not read Username").
+- Baseline dev build: 554,964 B image, 30,764 B app space free, RAM 89,936 B (8,368 B free). Saved as build/step-M11/baseline-0.10.7-dev.fwsc (sha256 00b10bdc83cf7996899504e26f774c77bc1cfaa59fd31b16829b40a752b261c3).
+- Flash timeout audit (read-only): sector erase 500 ms, page program 10 ms (fm1_flash.h); ChoralRoot has 2 s / 50 ms. Details and a recommendation in docs/decisions-M11.md M11-02. No flash code changed.
+Learned / measured: rollback package = the user's release fm1acc-0.10.7-m10.4.fwsc, sha256 ba70e1c0...dfad (LOG 2026-11-23).
+Hardware touched: none
+Questions for the planning chat: raise the flash waits to 2 s / 50 ms later? (M11-02)
+Next: Part 1 (SYNTH fixes and bells).
