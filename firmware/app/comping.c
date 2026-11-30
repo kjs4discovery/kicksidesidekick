@@ -48,7 +48,7 @@ static int comp_open(void)
         }
     }
     if (!n) {
-        vpop_keep("Needs backtracks", "1 15 20 24", "", 0);
+        vpop_keep("Needs backtracks", "", "", 0);
         return 1;
     }
     for (cl.k = 0; cl.cp[cl.k] == 0xFFFFu; cl.k++)
@@ -252,9 +252,10 @@ static void cl_grid(const struct cl_view *v)
         frame_rect(25 + (int32_t)v->step * pitch, 12, sw + 2, 41, C_WHITE);
     if (v->two) {                        /* a two-bar pattern: the bar playing */
         t[0] = (char)('1' + (v->bar & 1u));
+        t[1] = '/';
+        t[2] = '2';
         cv_text(222, 16, &FONT_T, "BAR", C_GRAY);
         cv_text(222, 28, &FONT_T, t, C_WHITE);
-        cv_text(228, 28, &FONT_T, "/2", C_GRAY);
     }
     cv_blit(0, 117);
 }

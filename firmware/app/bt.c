@@ -719,7 +719,8 @@ static void bt_adopt(void)
 static void bt_plan(void)
 {
     const struct song *o = ui.s;
-    uint32_t pend = bt_pending(), phrase = pend & BT_PHRASE_CLASS, barc = pend & BT_BAR_CLASS, bar_t = o->bar_ticks;
+    int cmp = pg.on && pg.nug == 3u;     /* (M13: COMPING LAB: only the progression waits for a phrase; the pattern, level and key change at the next bar) */
+    uint32_t pend = bt_pending(), phrase = pend & (cmp ? 1u : BT_PHRASE_CLASS), barc = pend & (cmp ? 30u : BT_BAR_CLASS), bar_t = o->bar_ticks;
     uint32_t loop_on = ui.loop == LOOP_BARS, lb = ui.b_bar, la = ui.a_bar, bmin, bb, bp = BT_NONE, at_bar, use_phrase;
     uint32_t prog, style, structure, cplx, key, rebuild, ob, nb, nla = 0, nlb = 0;
     int32_t now_tick = player_tick(0), at, to;
@@ -736,7 +737,7 @@ static void bt_plan(void)
         return;
     }
     prog = use_phrase ? bt.w_prog : bt.prog;
-    style = use_phrase ? bt.w_style : bt.style;
+    style = use_phrase || cmp ? bt.w_style : bt.style;
     structure = use_phrase ? bt.w_structure : bt.structure;
     cplx = barc ? bt.w_cplx : bt.cplx;
     key = barc ? bt.w_key : bt.key;

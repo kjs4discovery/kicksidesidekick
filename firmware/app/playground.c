@@ -28,9 +28,9 @@
 #define COL_ME RGB(110, 214, 120)
 #define COL_BLUE RGB(90, 160, 255)
 static const char *const PG_NAME[4] = {"BE THE BASS PLAYER", "MAKE IT SAD", "FILL THE GAP", "COMPING LAB"};
-static const char *const PG_ASK[4] = {"What does the bass do?", "Can two notes make a song sad?", "How does the blues talk?", "How does a pianist comp?"};
+static const char *const PG_ASK[4] = {"What does the bass do?", "Can two notes make a song sad?", "How does the blues talk?", "What is comping?"};
 static const char *const PG_WILL[4] = {"Play the lit key on beat 1.", "Switch a song between major and minor.", "Fill the silence with lit keys.",
-                                       "Change style, level, hands."};
+                                       "Try styles, levels, hands."};
 static const char *const PG_AHA[3][2] = {{"The bass is the floor", "the whole band stands on."}, {"Minor is just a few notes", "moved down one key."},
                                          {"That's call and response:", "the heart of the blues."}};
 static const char *const PG_SAD_TITLE[3] = {"Happy Birthday to You", "When the Saints Go Marching In", "Oh! Susanna"};
