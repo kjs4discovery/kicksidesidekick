@@ -135,8 +135,8 @@ static void mode_choose(uint32_t m)
         bt_enter();
         return;
     }
-    if (m == M_THEORY) {                 /* M11: THEORY (theory.c): the lesson list, on BACKTRACK's engine */
-        th_enter();
+    if (m == M_THEORY) {                 /* M12: THEORY PLAYGROUND (playground.c): its list, on BACKTRACK's engine */
+        pg_enter();
         return;
     }
     player_stats.mode = 2;
@@ -160,8 +160,8 @@ static void mode_leave(void)
 {
     vpop_close(0);                       /* M10: a value pop-up goes with the screen */
     if (bt.on) {                         /* M8: BACKTRACK: the song and the synth */
-        if (th.on)
-            th_leave();                  /* M11: THEORY: BACKTRACK's choices given back */
+        if (pg.on)
+            pg_leave();                  /* M12: THEORY PLAYGROUND: BACKTRACK's choices given back */
         bt_leave();
     } else if (vsynth_active()) {
         uint32_t t = plat_ms();

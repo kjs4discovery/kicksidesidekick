@@ -42,6 +42,12 @@ void player_count_in_bars(uint32_t bars); /* M3: the count-in's length, 1 or 2 b
 void player_count_in_volume(uint32_t cc7);/* M3: the count-in beep's channel volume, 0..127 */
 void player_quiet(uint32_t layers, uint32_t pct);  /* M4: the layers (bit l) play at pct % of their loudness */
 void player_bass_octave(int32_t semis);   /* M5: the bass layer sounds this far up (12: the setting +1 OCTAVE) */
+/* M12 (THEORY PLAYGROUND, playground.h): MINOR on the pitched layers (the key's 3rd and 6th a semitone down), taking effect at the next bar line (at once
+ * while stopped or paused: the sounding notes end there); player_mood_now(): what sounds. Gaps (stop-time): from tick origin, in every even bar
+ * the band is silent on beats 3-4 (the sounding notes cut, no new note-ons). Both off by default. */
+void player_mood(int minor);
+int player_mood_now(void);
+void player_gaps(int on, int32_t origin_tick);
 void player_transpose(int32_t semitones); /* every layer but the percussion channel's, -11..+11; at once (sounding notes
                                            * released) */
 int32_t player_transpose_of(void);
@@ -72,6 +78,7 @@ uint32_t player_swaps_late(void);
 uint32_t player_swap_waiting(void);       /* the interrupt holds a swap (not made, not dropped) */
 
 /* for tools/m1_test.py: in RAM behind a magic word, found in an emulator RAM dump */
+#define PL_NLOG 128u                      /* M12: the note-on log (a power of two) */
 #define PL_STATS_BARS 64u
 #define PL_STATS_CHORDS 256u
 #define PL_STATS_TEMPOS 64u
@@ -195,11 +202,17 @@ struct player_stats {
     uint32_t scl_kind, scl_root, hold;    /* SYNTH: SCALE lock (0 OFF, 1 MAJOR .. 5 BLUES), its root pitch class; HOLD on */
     uint32_t mo_amt, mo_vary, mo_b, mo_new;   /* the MORPH page: AMOUNT, VARY, B (an ordinal among the same-engine presets), NEW's count */
     uint32_t lfo_depth, glide;            /* the sound's LFO DEPTH and GLIDE now */
-    uint32_t th_on, th_lesson, th_step, th_phase, th_lights, th_knobs;   /* THEORY: on, the lesson, the step, its phase (ui.c TP_*), the key lights chosen (0 OFF, 1 SCALE,
-                                           * 2 CHORD TONES), the knobs the step enables (bit k: K(k+1)) */
-    uint32_t th_stops, th_resumes, th_timeouts, th_nocount, th_cell, th_cells;   /* WAIT stops, resumes by the key, by the 8 s, resumes with no count-in (all of them), the box lit, boxes */
-    uint32_t th_prog, th_style, th_cplx;  /* the progression number, the style and the complexity the step has asked for */
-    char th_caption[112], th_grid[112];   /* the caption shown (its lines joined by "/"), the boxes ("I C|IV F|..") */
+    /* M12 (the 15 words and two texts M11's THEORY used; tools/m12_test.py reads them by these names) */
+    uint32_t pg_on, pg_nugget, pg_phase;  /* THEORY PLAYGROUND: on; the nugget open (0 BASS, 1 SAD, 2 GAP; 3: the list); its phase (PH_HOOK, PH_DO, PH_AHA, PH_PLAY) */
+    uint32_t pg_goal, pg_hits, pg_late;   /* the goal counter (BASS: good hits; SAD: bars in MINOR; GAP: gaps filled), the good presses, presses that missed */
+    uint32_t pg_cele, pg_song, pg_mood;   /* celebrations started; SAD's song (0 HAPPY BIRTHDAY, 1 SAINTS, 2 OH! SUSANNA); the mood sounding (1 MINOR) */
+    uint32_t pg_gaps, pg_gap_now, pg_lit; /* GAP: gaps passed, in a gap now, the key lights (bright) */
+    uint32_t pg_mute, pg_flags, pg_pad;   /* the layers muted now (bit l); bit 0 the goal is reached, bit 1 the celebration is on; spare */
+    char pg_do[112], pg_ctl[112];         /* the DO THIS bar's text and the controls bar's text as drawn (lines joined by "/") */
+    /* M12 (player.c): after the texts */
+    uint32_t mood_cur, gap_dropped, gap_cuts;   /* the mood the pitched layers are sent in (1 MINOR); note-ons withheld in a gap; gaps whose start cut the notes */
+    uint32_t nlog_n;                      /* note-ons logged (nlog[(n - 1) % PL_NLOG] is the last) */
+    uint32_t nlog[PL_NLOG];               /* each: the event's tick (20 bits) | the note as sent << 20 | the layer << 27 */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

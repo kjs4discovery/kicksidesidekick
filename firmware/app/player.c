@@ -11,6 +11,7 @@
 #include "synth.h"
 #include "plat.h"
 #include "vsynth.h"
+#include "playground.h"
 
 #define BIAS_BARS 3                       /* the count-in runs below tick 0: positions are kept this far above (M3:
                                            * up to 2 bars of count-in before a pickup) */
@@ -44,6 +45,10 @@ static volatile int32_t start_want;
 static volatile uint32_t mute_want, tempo_want = 120;
 static volatile uint8_t var_want[SONG_LAYERS] = {1, 1, 1, 1};
 static volatile int8_t transpose_want, bass_oct_want;
+/* M12 (THEORY PLAYGROUND, playground.h): the mood remap (applied at a bar line) and the stop-time gaps; both off outside it, so SONG LEARN and BACKTRACK are unchanged */
+static volatile uint8_t mood_want, pub_mood, gap_on;
+static volatile int32_t gap_origin;
+static uint8_t mood_cur;
 static volatile uint8_t hold_want, pub_held;   /* M5: layers held (their streams being rebuilt) */   /* bass_oct: M5, the bass layer this far up (sound only) */
 static volatile int loop_mode_want;
 static volatile uint32_t loop_from_want, loop_to_want;
@@ -136,6 +141,15 @@ void player_pause(void)
     play_cmd = 2;
     __asm__ volatile("" ::: "memory");
     play_req++;
+}
+
+void player_mood(int minor) { mood_want = (uint8_t)(minor != 0); }
+int player_mood_now(void) { return pub_mood; }
+void player_gaps(int on, int32_t origin_tick)
+{
+    gap_origin = origin_tick;
+    __asm__ volatile("" ::: "memory");
+    gap_on = (uint8_t)(on != 0);
 }
 
 uint32_t player_song_bpm(const struct song *s) { return s ? (60000000u + s->tempo_us / 2u) / s->tempo_us : 120u; }
@@ -332,9 +346,12 @@ static void seek_all(int32_t tick)
 /* the note as sent: transposed, except on the percussion channel (its notes are drums, not pitches) */
 static uint32_t pitch(uint32_t l, uint32_t n)
 {
-    int32_t t = (int32_t)n + transpose_cur + (l == 1u ? bass_oct_cur : 0);   /* (layer 1: the bass) */
+    int32_t t;
     if (song->layer[l].channel == CLICK_CH)
         return n;
+    if (mood_cur && l)                    /* M12: MINOR: the key's 3rd and 6th a semitone down (not the drums) */
+        n = pg_mood_note(n, song->key_root, 1);
+    t = (int32_t)n + transpose_cur + (l == 1u ? bass_oct_cur : 0);   /* (layer 1: the bass) */
     return (uint32_t)(t < 0 ? t + 12 * ((11 - t) / 12) : t > 127 ? t - 12 * ((t - 116) / 12) : t);
 }
 
@@ -368,6 +385,11 @@ static void dispatch(uint32_t l, const struct song_event *e)
             player_stats.notes_skipped[l]++;
             return;
         }
+        if (gap_on && pg_in_gap((int32_t)e->tick - gap_origin, song->bar_ticks)) {   /* M12: stop-time: no new notes in the gap */
+            player_stats.gap_dropped++;
+            return;
+        }
+        player_stats.nlog[player_stats.nlog_n++ & (PL_NLOG - 1u)] = (e->tick & 0xFFFFFu) | n << 20 | l << 27;
         if ((quiet_mask >> l & 1u) && quiet_q8) {   /* QUIET (M4, D027) */
             vel = vel * quiet_q8 / 256u;
             vel = vel ? vel : 1u;
@@ -689,6 +711,8 @@ static void requests(uint32_t f0)
         bass_oct_cur = bass_oct_want;
         player_stats.transpose = transpose_cur;
         mute_cur = mute_want;
+        mood_cur = pub_mood = mood_want;
+        player_stats.mood_cur = mood_cur;
         for (l = 0; l < SONG_LAYERS; l++)
             var_cur[l] = var_want[l];
         if (state == PL_PAUSED)           /* a variant chosen while paused: its stream, from where it paused */
@@ -829,6 +853,29 @@ void player_block(uint32_t n)
         pub_tick = end;
         pub_state = PL_STOPPED;
         return;
+    }
+    if (gap_on && from >= 0) {            /* M12: the gap begins inside this block: the sounding notes end there (no tails in the silence) */
+        int32_t gs = pg_gap_start_in(gap_origin, from, to, song->bar_ticks);
+        if (gs >= 0) {
+            uint32_t l;
+            run_events(gs);
+            for (l = 0; l < SONG_LAYERS; l++)
+                if (song->layer[l].variants)
+                    release(l);
+            player_stats.gap_cuts++;
+        }
+    }
+    if (mood_want != mood_cur && from >= 0 && song->bar_ticks) {   /* M12: another mood: at the next bar line, the sounding notes (the old pitches) end */
+        int32_t bt = (int32_t)song->bar_ticks, bl = (from + bt - 1) / bt * bt;
+        if (bl < to) {
+            uint32_t l;
+            run_events(bl);
+            for (l = 1u; l < SONG_LAYERS; l++)
+                if (song->layer[l].variants && song->layer[l].channel != CLICK_CH)
+                    release(l);
+            mood_cur = pub_mood = mood_want;
+            player_stats.mood_cur = mood_cur;
+        }
     }
     run_events(to);
     log_chords(from, to, f0);
