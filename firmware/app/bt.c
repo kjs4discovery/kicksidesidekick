@@ -238,7 +238,7 @@ static uint32_t bt_hash(void)
 static void bt_style_bpm(void)
 {
     if (!bt.bpm_turned)
-        bt.bpm = BT_STYLE_BPM[bt.style];
+        bt.bpm = pg.on && pg.nug == 3u ? COMP_PATS[bt.style].bpm : BT_STYLE_BPM[bt.style];   /* (M13: COMPING LAB: the pattern's) */
 }
 
 /* the melody sound's list index now (M10.1: from its reference; the list may have grown since it was chosen) */
@@ -329,8 +329,9 @@ static int bt_prepare(uint32_t half, uint32_t prog, uint32_t style, uint32_t cpl
     store_yield();
     if (r == SONG_OK && s->kind != SONG_KIND_BACKTRACK)
         r = SONG_E_LAYR;
+    song_comp_use(pg.on && pg.nug == 3u ? (int32_t)style : -1);   /* M13: COMPING LAB: `style` is a pattern (comp_patterns.h), the metre 4/4 */
     if (r == SONG_OK)
-        r = song_restyle(s, BT_STYLE_OF[style], style == BT_WALTZ ? 3u : 4u);
+        r = song_restyle(s, pg.on && pg.nug == 3u ? 4u : BT_STYLE_OF[style], style == BT_WALTZ && !(pg.on && pg.nug == 3u) ? 3u : 4u);
     store_yield();
     for (l = 0; l < SONG_LAYERS && r == SONG_OK; l++) {
         off[l] = at;
@@ -343,6 +344,7 @@ static int bt_prepare(uint32_t half, uint32_t prog, uint32_t style, uint32_t cpl
             r = song_build(s, l, cplx, base + off[l], s->layer[l].need * 8u);
             store_yield();
         }
+    song_comp_use(-1);
     player_stats.bt_prepares++;
     player_stats.bt_prepare_ms = plat_ms() - t0;
     return r;
@@ -487,7 +489,8 @@ static void bt_next_item(char *d, uint32_t which, uint32_t shorter)
         break;
     case 1:
         text_cat(d, "STYLE ");
-        text_cat(d, shorter && bt.w_style == 8u ? "BOSSA" : shorter && bt.w_style == 2u ? "INDIE" : BT_STYLE_NAME[bt.w_style]);
+        text_cat(d, pg.on && pg.nug == 3u ? COMP_PATS[bt.w_style].name :   /* (M13: COMPING LAB: the pattern's name) */
+                    shorter && bt.w_style == 8u ? "BOSSA" : shorter && bt.w_style == 2u ? "INDIE" : BT_STYLE_NAME[bt.w_style]);
         break;
     case 2:
         text_cat(d, "STRUCTURE ");
@@ -905,11 +908,11 @@ static void bt_vp(uint32_t k)
         break;
     case VK_STYLE:
         title = "Style";
-        text_cat(v, BT_STYLE_NAME[style]);
+        text_cat(v, pg.on && pg.nug == 3u ? COMP_PATS[style].name : BT_STYLE_NAME[style]);   /* (M13: COMPING LAB: the pattern's name) */
         sub = pend & 2u ? "at the next phrase" : "";
         break;
     case VK_CPLX:
-        title = "Song Complexity";
+        title = pg.on && pg.nug == 3u ? "Level" : "Song Complexity";
         text_cat(v, BT_CPLX_NAME[cplx]);
         sub = pend & 8u ? "at the next bar" : "";
         break;

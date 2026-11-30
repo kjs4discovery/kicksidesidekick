@@ -13,6 +13,7 @@
  *   on channel 16. REC is not used (held at power-on: the update mode), nothing is held at start-up. */
 #include "synth.h"
 #include "playground.h"
+#include "comp_patterns.h"
 #include "player.h"
 #include "song.h"
 #include "logo_gen.h"
@@ -267,6 +268,10 @@ static void pg_frame(uint32_t now);
 static void pg_tick(uint32_t now);
 static void draw_pg_list(void);
 static void pg_help(void);
+static int comp_open(void);              /* (comping.c: M13 COMPING LAB) */
+static void comp_input(uint32_t down, uint32_t now);
+static void comp_tick(uint32_t now);
+static void comp_frame(uint32_t now);
 static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY PLAYGROUND: "NOT IN THIS NUGGET") */
 
 /* M10 (D057): the VALUE POP-UP: a title and a value in a big font over the screen, for BACKTRACK's knobs (and "SAVED U05").
@@ -1012,7 +1017,7 @@ static void lights(void)
             dim |= 1u << LAYER_BUTTON[L_MELODY];
             lit |= 1u << LAYER_BUTTON[L_MELODY];
         }
-        dim |= pg.on ? 1u << B_SEL | 1u << B_HOME : 1u << B_ARP | 1u << B_SEQ | 1u << B_HOME;
+        dim |= pg.on ? 1u << B_SEL | 1u << B_HOME | (pg.nug == 3u ? 1u << B_SEQ : 0u) : 1u << B_ARP | 1u << B_SEQ | 1u << B_HOME;
         if (player_count_in_of() && !pg.on)
             lit |= 1u << B_ARP;
         if (ui.loop && !pg.on)
@@ -1563,8 +1568,8 @@ static uint32_t learn_jobs(void)
     case V_TLIST:                        /* M12: THEORY PLAYGROUND's list: PLAY / SELECT / EDIT open, HOME: the mode screen */
         return j | 1u << B_PLAY | 1u << B_EDIT | 1u << B_SEL | 1u << B_HOME;
     case V_PLAY:                         /* every button, but the layer buttons of layers the song does not have */
-        if (pg.on)                       /* M12: a nugget: PLAY starts / stops, SELECT restarts, HOME goes up */
-            return j | 1u << B_PLAY | 1u << B_SEL | 1u << B_HOME;
+        if (pg.on)                       /* M12: a nugget: PLAY starts / stops, SELECT restarts, HOME goes up (M13: COMPING LAB: SEQ drums) */
+            return j | 1u << B_PLAY | 1u << B_SEL | 1u << B_HOME | (pg.nug == 3u ? 1u << B_SEQ : 0u);
         j = ALL_BUTTONS & ~(1u << B_SAVE);   /* (M10.2: SAVE has no job on the play screen: the controls pop-up) */
         /* (M10.3: BACKTRACK keeps SEQ: it steps the band kit, bt_play_input) */
         for (l = 0; l < SONG_LAYERS; l++)
@@ -4108,6 +4113,7 @@ static void part_info(struct pinfo *pi, int st, int32_t tb, int32_t k, int32_t n
 
 #include "btview.c"
 #include "playground.c"
+#include "comping.c"
 
 static void frame_play(uint32_t now)
 {

@@ -7,9 +7,9 @@
  * string holds bar 1, a NUL, then bar 2 (a one-bar string: the NUL and an empty second bar: use comp_bar). drums: per row a letter, its steps
  * and a NUL; an empty row ends them (0: none). See tools/comp_patterns.txt for the characters. */
 #ifndef COMP_WHAT
-#define COMP_WHAT 1                      /* the per-level "what changed" lines (the budget's first drop: plan M13) */
+#define COMP_WHAT 0                      /* the per-level "what changed" lines in the firmware: 0 = dropped (the budget's first drop, plan M13; M13-04) */
 #endif
-#define COMP_N 10u
+#define COMP_N 8u
 struct comp_pat {
     const char *name, *about;
     const char *rh[3], *lh[3];
@@ -54,13 +54,6 @@ const struct comp_pat COMP_PATS[COMP_N] = {
       {"The Charleston over a two-feel bass.", "A push on the \"and\" of 4, ahead of the bar.", "Bar 2 flips it (reverse Charleston); the bass walks."},
 #endif
       "Yx..x.xx..x.x\000H...x.....x..\000", 3, 1, 132 },
-    { "STRIDE", "Oom-pah: bass on 1 and 3, chord on 2 and 4.",
-      {"....x.......x...\000", "....x.......x...\000", "....x.......x...\000"},
-      {"R.......R.......\000", "R.......F.......\000", "R.......F.F.....\000"},
-#if COMP_WHAT
-      {"The oom-pah, root on 1 and 3.", "The bass alternates root and 5th.", "Oom-oom-pah: an extra bass note."},
-#endif
-      "Kx.......x.......\000S....x.......x...\000", 4, 0, 112 },
     { "BOSSA NOVA", "The chords land ahead of the beat.",
       {"x---x-----x-----\000", "x-----x-----x---\000....x-----x-----", "x-----x-----x---\000....x-----x---x-"},
       {"R-------F-------\000", "R-----F-F-------\000", "R-----F-F-------\000"},
@@ -89,12 +82,5 @@ const struct comp_pat COMP_PATS[COMP_N] = {
       {"The walk in quarters: 1, 3, 5, 6.", "Eight to the bar: 1 3 5 6 b7 6 5 3.", "The right hand shuffles too."},
 #endif
       "Kx.....x.....\000S...x.....x..\000Hx.ox.ox.ox.o\000", 3, 1, 120 },
-    { "ALBERTI", "Low, high, middle, high: Mozart's broken chord.",
-      {"o-------o-------\000", "o-------o-------\000", "o-------o-------\000"},
-      {"R...F...T...F...\000", "R.F.T.F.R.F.T.F.\000", "RFTFRFTFRFTFRFTF\000"},
-#if COMP_WHAT
-      {"The pattern in quarters.", "In eighths.", "In sixteenths, as in Mozart's K. 545."},
-#endif
-      0, 4, 0, 96 },
 };
 #endif

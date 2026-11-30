@@ -27,9 +27,10 @@
 #define COL_CH RGB(70, 170, 240)
 #define COL_ME RGB(110, 214, 120)
 #define COL_BLUE RGB(90, 160, 255)
-static const char *const PG_NAME[3] = {"BE THE BASS PLAYER", "MAKE IT SAD", "FILL THE GAP"};
-static const char *const PG_ASK[3] = {"What does the bass do?", "Can two notes make a song sad?", "How does the blues talk?"};
-static const char *const PG_WILL[3] = {"Play the lit key on beat 1.", "Switch a song between major and minor.", "Fill the silence with lit keys."};
+static const char *const PG_NAME[4] = {"BE THE BASS PLAYER", "MAKE IT SAD", "FILL THE GAP", "COMPING LAB"};
+static const char *const PG_ASK[4] = {"What does the bass do?", "Can two notes make a song sad?", "How does the blues talk?", "How does a pianist comp?"};
+static const char *const PG_WILL[4] = {"Play the lit key on beat 1.", "Switch a song between major and minor.", "Fill the silence with lit keys.",
+                                       "Change style, level, hands."};
 static const char *const PG_AHA[3][2] = {{"The bass is the floor", "the whole band stands on."}, {"Minor is just a few notes", "moved down one key."},
                                          {"That's call and response:", "the heart of the blues."}};
 static const char *const PG_SAD_TITLE[3] = {"Happy Birthday to You", "When the Saints Go Marching In", "Oh! Susanna"};
@@ -59,6 +60,7 @@ __attribute__((noinline)) static void pg_halt(void)
     player_play(0);
     player_gaps(0, 0);
     player_mood(0);
+    player_quiet(0, 50);
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
 }
 
@@ -153,6 +155,11 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
             return;
         }
         player_gaps(1, (int32_t)(ui.a_bar * ui.s->bar_ticks));
+    } else if (n == 3u) {                /* M13: COMPING LAB (comping.c) */
+        if (comp_open()) {
+            pg_to_list();
+            return;
+        }
     } else if (pg_load_song(n)) {
         pg_to_list();
         return;
@@ -217,7 +224,10 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
 {
     int32_t d[NE], any = 0, e;
     int st = player_state();
-    (void)now;
+    if (pg.nug == 3u) {                  /* M13: COMPING LAB's own controls */
+        comp_input(down, now);
+        return;
+    }
     for (e = 0; e < (int32_t)NE; e++)
         d[e] = plat_enc((uint32_t)e);
     if (pg.nug == 1u && d[EN_K1]) {            /* K1: the song (the same place, no count-in, if it was playing) */
@@ -266,7 +276,7 @@ __attribute__((noinline)) static void pg_list_input(uint32_t down)
         if (e != EN_SELECT)
             (void)plat_enc((uint32_t)e);
     if (d) {
-        pg.sel = (uint8_t)clamp((int32_t)pg.sel + d, 0, 2);
+        pg.sel = (uint8_t)clamp((int32_t)pg.sel + d, 0, 3);
         ui.redraw = 1;
     }
     if (down & (1u << B_PLAY | 1u << B_EDIT | 1u << B_SEL))
@@ -343,11 +353,16 @@ __attribute__((noinline)) static uint32_t pg_split(const char *t, const felucca_
 static const char *pg_ctl1(void)
 {
     int stp = player_state() == PL_STOPPED || player_state() == PL_PAUSED;
+    if (pg.nug == 3u)
+        return "K1 prog|K2 style|K3 level|K4 hands|PLAY";
     if (pg.nug == 1u)
         return stp ? "K1 song|K2 major/minor|PLAY start" : "K1 song|K2 major/minor|PLAY stop";
     return stp ? "OCT-/OCT+ octave|PLAY start" : "OCT-/OCT+ octave|PLAY stop";
 }
-#define PG_CTL2 "SELECT restart|GLO help|HOME back"
+static const char *pg_ctl2(void)
+{
+    return pg.nug == 3u ? "SEL tempo|PRESETS key|SEQ drums|HOME" : "SELECT restart|GLO help|HOME back";
+}
 
 /* the DO THIS bar's text (plain words that change with the state); *flash: the text blinks */
 static const char *pg_do_text(int *flash)
@@ -406,7 +421,7 @@ __attribute__((noinline)) static void pg_dobar(const char *t, uint16_t bg, uint1
 __attribute__((noinline)) static void pg_ctlbar(const char *t)
 {
     draw_legend(188, t);
-    draw_legend(Y_LEGEND, PG_CTL2);
+    draw_legend(Y_LEGEND, pg_ctl2());
 }
 
 __attribute__((noinline)) static void pg_hook(int help)
@@ -424,7 +439,7 @@ __attribute__((noinline)) static void pg_hook(int help)
         text_in(0, 240, 104 + (int32_t)i * 18, &FONT_S, L[i], C_AMB);
     cv_blit(0, 0);
     draw_legend(158, pg_ctl1());       /* (the controls that work here: the button names amber) */
-    draw_legend(184, PG_CTL2);
+    draw_legend(184, pg_ctl2());
     if (!help) {                         /* (GLO: this screen again, without the start line: the question, what to do, the controls) */
         cv_begin(240, 30, C_BLACK);
         text_in(0, 240, 2, &FONT_M, "PLAY to start", C_HI);
@@ -621,6 +636,10 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
     const struct song *s = ui.s;
     int st = player_state();
     int32_t tk = player_tick(0);
+    if (pg.nug == 3u) {                  /* M13: COMPING LAB (comping.c) */
+        comp_tick(now);
+        return;
+    }
     if (pg.cele_t && now - pg.cele_t >= PG_CELE_MS) {
         pg.cele_t = 0;
         pg.phase = PH_PLAY;
@@ -653,7 +672,8 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
         vpop_text(player_stats.pg_do, d, sizeof player_stats.pg_do);
         char c[112] = "";
         text_cat(c, pg_ctl1());
-        text_cat(c, "|" PG_CTL2);
+        text_cat(c, "|");
+        text_cat(c, pg_ctl2());
         vpop_text(player_stats.pg_ctl, c, sizeof player_stats.pg_ctl);
     }
     pg_stats();
@@ -664,6 +684,10 @@ __attribute__((noinline)) static void pg_frame(uint32_t now)
     uint32_t h, ph;
     const char *d, *c;
     int fl, st = player_state();
+    if (pg.nug == 3u) {                  /* M13: COMPING LAB (comping.c) */
+        comp_frame(now);
+        return;
+    }
     if (pg.cele_t) {                     /* the celebration covers the screen (about 3 s) */
         if (ui.redraw || now - pg.draw_ms >= 60u) {
             pg_cele_draw(now);
@@ -718,16 +742,16 @@ __attribute__((noinline)) static void pg_help(void)
 __attribute__((noinline)) static void draw_pg_list(void)
 {
     uint32_t i;
-    cv_begin(240, 150, C_BLACK);
-    cv_text(6, 4, &FONT_B, "THEORY PLAYGROUND", C_HI);
-    cv_rect(0, 31, 240, 1, C_LINE);
-    for (i = 0; i < 3u; i++) {
+    cv_begin(240, 150, C_BLACK);         /* (M13: four rows of 30) */
+    cv_text(6, 2, &FONT_B, "THEORY PLAYGROUND", C_HI);
+    cv_rect(0, 27, 240, 1, C_LINE);
+    for (i = 0; i < 4u; i++) {
         int sel = i == pg.sel;
-        int32_t y = 36 + (int32_t)i * 38;
+        int32_t y = 30 + (int32_t)i * 30;
         if (sel)
-            cv_rect(2, y, 236, 36, C_LINE);
-        cv_text(10, y + 2, &FONT_B, PG_NAME[i], sel ? C_WHITE : C_GRAY);
-        cv_text(10, y + 19, &FONT_XS, PG_ASK[i], sel ? C_HI : C_DIM);
+            cv_rect(2, y, 236, 30, C_LINE);
+        cv_text(10, y, &FONT_B, PG_NAME[i], sel ? C_WHITE : C_GRAY);
+        cv_text(10, y + 15, &FONT_XS, PG_ASK[i], sel ? C_HI : C_DIM);
     }
     cv_blit(0, 0);
     draw_legend(Y_LEGEND, "SELECT choose|PLAY open|GLO help|HOME modes");

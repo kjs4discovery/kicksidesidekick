@@ -139,7 +139,7 @@ def c_text(pats):
            " * string holds bar 1, a NUL, then bar 2 (a one-bar string: the NUL and an empty second bar: use comp_bar). drums: per row a letter, its steps",
            " * and a NUL; an empty row ends them (0: none). See tools/comp_patterns.txt for the characters. */",
            "#ifndef COMP_WHAT",
-           "#define COMP_WHAT 1                      /* the per-level \"what changed\" lines (the budget's first drop: plan M13) */",
+           "#define COMP_WHAT 0                      /* the per-level \"what changed\" lines in the firmware: 0 = dropped (the budget's first drop, plan M13; M13-04) */",
            "#endif",
            f"#define COMP_N {len(pats)}u",
            "struct comp_pat {",
