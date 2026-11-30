@@ -211,3 +211,16 @@ band stops and waits for you to play the home note). Budget: >= 16 KB app space 
 now), CPU <= 60 %; a drop order if over. One trimmed test run incl. a rollback check (0.10.7 boots on 0.11.0's
 flash). Version 0.11.0-m11; not for the Hub or website. Judgment calls in docs/decisions-M11.md. Never run a device
 command.
+
+---
+
+## 2026-11-30 (later) — from the planning chat — Milestone M12 planned: docs/plan-M12.md (a try-it build)
+
+The user installed M11 and found THEORY's design and lessons dull. In a Q&A they chose a new set: THEORY PLAYGROUND,
+three playful, interactive "nuggets" (60-90 s each, no scores, one big visual each, mascot + randomized fireworks +
+key-light sweep when you succeed): BE THE BASS PLAYER (you play the lit root on beat 1; the band builds up from drums
+to the full band), MAKE IT SAD (K1 song, K2 mood in four notches lowering the 3rd, 6th, 7th; a face that frowns),
+FILL THE GAP (12-bar blues with stop-time gaps on beats 3-4 of even bars; you fill 4 gaps with lit blues keys).
+M11's THEORY lessons are removed and the new mode is built in the space they free (16,812 B free now; MUST >= 16,384).
+M11's SYNTH work stays. Part 0 tags pre-m12. Version 0.12.0-m12; not for the Hub or website. Judgment calls in
+docs/decisions-M12.md. Never run a device command.
