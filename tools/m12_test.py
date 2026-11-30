@@ -94,7 +94,9 @@ def bass_presses(n, off=0, t0=T):
 
 
 def bits(notes):
-    return m5.key_bits(notes)
+    """the FM-1's key bits (F3 = key 0, 27 keys) of every key whose note has the pitch class of one of `notes` (ui.c keys_of: all octaves)"""
+    pcs = {n % 12 for n in notes}
+    return sum(1 << k for k in range(27) if (KEY_LOW + k) % 12 in pcs)
 
 
 # --------------------------------------------------------------------------------------------- m12p1
@@ -134,7 +136,7 @@ def test_m12p2(rep):
     full = bass_presses(8)
     jobs = {
         "b3": lambda: pg_run("m12p2-b3", T + BAR0 * 4 - 500, P(T, "PLAY") + full, 0),
-        "b4": lambda: pg_run("m12p2-b4", T + BAR0 * 4 + 1500, P(T, "PLAY") + full, 0),
+        "b4": lambda: pg_run("m12p2-b4", T + BAR0 * 4 + 3000, P(T, "PLAY") + bass_presses(4), 0),
         "b7": lambda: pg_run("m12p2-b7", T + BAR0 * 7 + 1200, P(T, "PLAY") + full, 0),
         "b8": lambda: pg_run("m12p2-b8", T + BAR0 * 8 + 1000, P(T, "PLAY") + full, 0),
         "b8b": lambda: pg_run("m12p2-b8b", T + BAR0 * 8 + 1700, P(T, "PLAY") + full, 0),
@@ -208,9 +210,9 @@ def test_m12p3(rep):
     jobs["pre"] = lambda: sad_run("m12p3-pre", k2t + 60, P(T3, "PLAY") + [f"{k2t}:{K2}:1"])
     jobs["post"] = lambda: sad_run("m12p3-post", k2t + int(bar * 1.3), P(T3, "PLAY") + [f"{k2t}:{K2}:1"])
     jobs["short"] = lambda: sad_run("m12p3-short", int(k2t + bar * 3.5), P(T3, "PLAY") + [f"{k2t}:{K2}:1", f"{int(k2t + bar * 2)}:{K2}:-1"])
-    jobs["goal"] = lambda: sad_run("m12p3-goal", int(k2t + bar * 7.5), goal)
-    jobs["goalb"] = lambda: sad_run("m12p3-goalb", int(k2t + bar * 8.6), goal)
-    jobs["goalc"] = lambda: sad_run("m12p3-goalc", int(k2t + bar * 11), goal)
+    jobs["goal"] = lambda: sad_run("m12p3-goal", int(k2t + bar * 5.2), goal)
+    jobs["goalb"] = lambda: sad_run("m12p3-goalb", int(k2t + bar * 6.3), goal)
+    jobs["goalc"] = lambda: sad_run("m12p3-goalc", int(k2t + bar * 8.8), goal)
     jobs["rand"] = lambda: sad_run("m12p3-rand", 19800, P(T3, "PLAY") + [f"{t}:{K2}:{d}" for t, d in rnd] + P(17400, "PLAY"))
     jobs["lit-maj"] = lambda: sad_run("m12p3-lit-maj", T3 + 4500, P(T3, "PLAY"))
     jobs["lit-min"] = lambda: sad_run("m12p3-lit-min", T3 + 4500, P(T3, "PLAY"), 0, True)
@@ -277,10 +279,10 @@ def test_m12p4(rep):
     jobs = {
         "run": lambda: pg_run("m12p4-run", int(T + GBAR * 11), P(T, "PLAY") + full, 2),
         "nokey": lambda: pg_run("m12p4-nokey", int(T + GBAR * 9), P(T, "PLAY"), 2),
-        "gap1": lambda: pg_run("m12p4-gap1", int(T + GBAR * 2 + 0.4 * GBAR), P(T, "PLAY") + gap_presses(1), 2),
-        "gap2": lambda: pg_run("m12p4-gap2", int(T + GBAR * 4 + 0.4 * GBAR), P(T, "PLAY") + gap_presses(2), 2),
-        "cele": lambda: pg_run("m12p4-cele", int(T + GBAR * 8.6), P(T, "PLAY") + gap_presses(4), 2),
-        "cele2": lambda: pg_run("m12p4-cele2", int(T + GBAR * 8.75), P(T, "PLAY") + gap_presses(4), 2),
+        "gap1": lambda: pg_run("m12p4-gap1", int(T + GBAR * 2.9), P(T, "PLAY") + gap_presses(1), 2),
+        "gap2": lambda: pg_run("m12p4-gap2", int(T + GBAR * 4.9), P(T, "PLAY") + gap_presses(2), 2),
+        "cele": lambda: pg_run("m12p4-cele", int(T + GBAR * 9.0), P(T, "PLAY") + gap_presses(4), 2),
+        "cele2": lambda: pg_run("m12p4-cele2", int(T + GBAR * 9.4), P(T, "PLAY") + gap_presses(4), 2),
         "after": lambda: pg_run("m12p4-after", int(T + GBAR * 11.2), P(T, "PLAY") + gap_presses(4), 2),
         "listen": lambda: pg_run("m12p4-listen", int(T + GBAR + 0.3 * GBAR), P(T, "PLAY"), 2),
         "ready": lambda: pg_run("m12p4-ready", int(T + GBAR + 1.3 * GBAR), P(T, "PLAY"), 2),
@@ -397,7 +399,7 @@ def test_m12p6(rep):
         "gap-ready": lambda: pg_run("m12p6-gap-ready", int(gt + 1.3 * GBAR), P(T, "PLAY"), 2),
         "gap-in": lambda: pg_run("m12p6-gap-in", int(gt + 1.85 * GBAR), P(T, "PLAY") + keys(int(gt + 1.7 * GBAR), ["C4", "E4"]) + keys(int(gt + 1.75 * GBAR), ["F4"]), 2),
         "gap-in2": lambda: pg_run("m12p6-gap-in2", int(gt + 3.85 * GBAR), P(T, "PLAY") + gap_presses(2), 2),
-        "gap-cele": lambda: pg_run("m12p6-gap-cele", int(T + GBAR * 8.75), P(T, "PLAY") + gap_presses(4), 2),
+        "gap-cele": lambda: pg_run("m12p6-gap-cele", int(T + GBAR * 9.15), P(T, "PLAY") + gap_presses(4), 2),
         "gap-play": lambda: pg_run("m12p6-gap-play", int(T + GBAR * 11.4), P(T, "PLAY") + gap_presses(4), 2),
         "gap-stop": lambda: pg_run("m12p6-gap-stop", int(gt + 1.0 * GBAR), P(T, "PLAY") + P(T + 3000, "PLAY"), 2),
     }
