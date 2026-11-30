@@ -194,3 +194,20 @@ M10.3 was correctly built from the first version. The note above describes the r
 lives in M10.4: the built-in starter library, the trimmed test run (covering M10.3 too: it was never run in the
 emulator), the knock-knock comment removed, and the kit pop-up back to "Band Kit". M10.3's package is never
 installed; M10.4 installs over M10.2. Coder Sonnet; judgment calls in docs/decisions-M10.4.md.
+
+---
+
+## 2026-11-30 — from the planning chat — Milestone M11 planned: docs/plan-M11.md (a try-it build)
+
+The user wants a restore point first, then the SYNTH changes from the vault's 2026-11-25 brainstorm and a sample
+THEORY mode with three lessons, to install and try. Part 0: discard the three re-rendered docs/step-M10.4 PNGs,
+confirm main = origin/main = v0.10.7, push the tag `pre-m11`; a read-only report of the flash timeouts (no flash
+change). Part 1, SYNTH: the chorus fix at DEPTH >= 90; LFO + GLIDE (a page on the LFO button; four new preset values
+in the record's pad bytes, 0 = off, record version stays 1 so 0.10.7 can still read saved presets); MORPH + VARY (the
+last page); SCALE lock on SCL; HOLD as a session setting; measure the voice-steal click and fix only if needed. REC
+stays unused (D021). Part 2, THEORY: a fourth mode on the BACKTRACK engine (BACKTRACK's behaviour unchanged), three
+lessons in a const table (HOME AND AWAY, SAME CHORDS NEW HOME, THE 12-BAR BLUES) with one new interaction (WAIT: the
+band stops and waits for you to play the home note). Budget: >= 16 KB app space and >= 4 KB RAM left (30.7 KB free
+now), CPU <= 60 %; a drop order if over. One trimmed test run incl. a rollback check (0.10.7 boots on 0.11.0's
+flash). Version 0.11.0-m11; not for the Hub or website. Judgment calls in docs/decisions-M11.md. Never run a device
+command.
