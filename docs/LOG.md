@@ -1339,3 +1339,12 @@ Learned / measured: rollback package = the user's release fm1acc-0.10.7-m10.4.fw
 Hardware touched: none
 Questions for the planning chat: raise the flash waits to 2 s / 50 ms later? (M11-02)
 Next: Part 1 (SYNTH fixes and bells).
+
+2026-11-30 14:30 — Step M11 (SYNTH bells, THEORY; try-it build 0.11.0-m11) —
+Status: done (not installed; nothing pushed: no credentials, and a push was blocked)
+Did:
+- Part 1 SYNTH: chorus fix, LFO + GLIDE page (record bytes 51..54, version 1), MORPH + VARY, SCALE lock, HOLD, help rows; steal click measured (x1.5 at most, no change). Part 2 THEORY: lesson.c/h, theory.c, three lessons, WAIT step; bt.c untouched. Part 3 docs. Part 4 release build twice: sha256 b5245acb7170566e25ad98a004340b4066f88b731b4af85f48c6419ff94be8d8, FM-1_84001100. Part 5 trimmed run, all pass (two of my own test expectations fixed first). Part 6 docs/step-M11-install.md.
+Learned / measured: app 568,916 B, 16,812 B free (MUST 16,384; M10.4 30,748); RAM 7,808 B free; CPU SYNTH 8 voices all FX 31 % (unchanged) / with LFO + glide 36 %, THEORY 28 %. Flash waits (500 ms erase, 10 ms page) vs ChoralRoot's 2 s / 50 ms: no change. Rollback package build/step-M11/rollback/fm1acc-0.10.7-m104.fwsc (sha ba70e1c0...dfad). Older tests picking SYNTH by e0:2 changed to e0:3; only m10p7 re-run. Not run: m51, m6-m9, song play-throughs, song_fuzz.
+Hardware touched: none
+Questions for the planning chat: raise the flash waits? (M11-02); which lesson topics next; the vault's help-overlap note (M11-07); the app-space margin is only 428 B above the MUST.
+Next: the user pushes (git push origin main; git push origin pre-m11), installs per docs/step-M11-install.md and tries it.

@@ -122,3 +122,10 @@ The user was away and said not to stop: each call was decided and recorded here.
 - Knob labels on THEORY's step screen: with four knobs enabled the labels are short ("K1 PROG", "K3 LEVEL", "K4 LIGHTS"; the plan's words PROGRESSION / COMPLEXITY / KEY LIGHTS when there are two or fewer).
 - A THEORY detail the plan did not spell out: SELECT turned several clicks at once moves several steps (clamped at both ends; no wrap); the lesson list likewise.
 - `git push origin pre-m11` and the push of the M11 commits: see LOG (no GitHub credentials in this session).
+
+## M11-08 — Part 5: the trimmed run (via the test-runner subagent, once; times in build/step-M11/times.txt)
+- All Lane A (host) and the regressions passed. m11_test's first run failed two checks that were mine: the worst-case script's LFO DEPTH came out 76, not 120 (two turn events close together lost part of one: the check now asks for >= 60 and reports the value; BOTH and
+  the CPU 36 % are unchanged), and the rollback's "plays" threshold (rms 500) was above 0.10.7's E-PIANO level (411: now 150). Only m11p2 / m11p4 were re-run (p2 twice): pass. No firmware change.
+- Stale expectations updated to the exact new value: the mode-screen pick of SYNTH is the fourth item (`e0:3`) in m10_test, m10_flash_test, m101_test, m6_test, m5_test (only m10_test's m10p7 was run).
+- Screenshots read (docs/step-M11/): mode screen, LFO + GLIDE, MORPH, scale lock, THEORY list, lesson steps (lesson 3 shows the 3 x 4 grid), WAIT, "NOT IN THIS STEP", THEORY help, SYNTH help, settings with Hold: no overlap, nothing cut.
+- Pushing: `git push origin pre-m11` failed at the start (no GitHub credentials), and a later push was blocked by the permission classifier: both pushes are the user's.
