@@ -2,7 +2,7 @@
 <!-- Copyright: The KickSide author -->
 # KickSide - Your Musical SideKick: controls reference
 
-**For firmware 0.11.0 (0.11.0-m11, a try-it build). controls.md is the history.** Written from the firmware's code (the help tables,
+**For firmware 0.12.0 (0.12.0-m12, a try-it build). controls.md is the history.** Written from the firmware's code (the help tables,
 `learn_jobs`, the legends, the settings rows, the pop-up texts), not from controls.md. Every control is named as printed on the
 panel. No screenshots.
 
@@ -31,7 +31,7 @@ The first screen after the splash (the logo for 4 s, with the firmware version a
 
 | Control | Does |
 |---|---|
-| SELECT | move the cursor: SONG LEARN ("Play with a song"), BACKTRACK ("jam over a band"), THEORY ("lessons (beta)"), SYNTH ("play the synth") |
+| SELECT | move the cursor: SONG LEARN ("Play with a song"), BACKTRACK ("jam over a band"), THEORY PLAYGROUND ("3 nuggets"), SYNTH ("play the synth") |
 | PLAY or EDIT | start the mode |
 | other encoders | nothing (their turns are dropped) |
 
@@ -172,40 +172,28 @@ The settings are the same rows as in SONG LEARN.
 
 "NO BACKTRACKS / Please visit our website / to download songs." (the BACKTRACK screen); PLAY does nothing.
 
-## THEORY (beta, a sample of three lessons)
+## THEORY PLAYGROUND (for firmware 0.12.0, a try-it build)
 
-"Show first, then tell": the band plays, one thing changes at a time, a short caption says what you hear, and the FM-1's key lights show it on keys you can press. It runs on BACKTRACK's band; BACKTRACK's own
-choices are kept and given back when you leave. The keys play E-PIANO (four voices); the melody is yours. The lessons: HOME AND AWAY (96 BPM), SAME CHORDS, NEW HOME (100 BPM), THE 12-BAR BLUES (92 BPM), five steps each.
+Three "nuggets" of 60-90 seconds each: you play or turn something with a goal, nothing is scored, and a miss costs nothing. Each has four steps: a HOOK (the question, what you will do, the controls), the DO (the goal as one big picture filling up), the AHA (the KickSide mascot, fireworks and a sweep of the key lights, about 3 s, the music goes on, one line of explanation) and PLAY WITH IT (the loop goes on until PLAY or HOME). It runs on BACKTRACK's engine; BACKTRACK's choices are kept and given back when you leave. Two bars are always on screen: DO THIS at the top (what to do now) and the controls at the bottom (what works now).
 
-### The lesson list
+**The list:** SELECT chooses, PLAY or SELECT (the press) opens, GLO the help, HOME the mode screen.
 
-| Control | Does |
-|---|---|
-| SELECT | choose a lesson |
-| PLAY or EDIT | open it (at step 1, stopped) |
-| HOME | the mode screen |
-| GLO | the help |
-
-### A step
-
-The top line has the lesson and the step ("3/5") and LISTEN, TRY IT or PLAY IT; then the chord grid (a box a bar of the loop: the Roman numeral over the chord, the bar playing boxed; 4 boxes a row), the knobs
-this step enables with their values, and the caption (at most three lines).
+| Nugget | Music, keys' sound | The goal |
+|---|---|---|
+| BE THE BASS PLAYER | Four Chord Tune (100 BPM), the bass layer muted: you are the bass (DRIVE BASS) | play the lit key (the chord's root, any octave) within 150 ms of beat 1; 4 good hits bring the chords in, 4 more the melody |
+| MAKE IT SAD | Happy Birthday (G), Saints (F) or Oh! Susanna (D) in their own keys (E-PIANO) | K2 MAJOR/MINOR: MINOR lowers the key's 3rd and 6th by a semitone on bass, harmony and melody (never the drums), at the next bar. Hear 4 bars of MINOR, then back to MAJOR |
+| FILL THE GAP | 12-bar blues (backtrack 20), SHUFFLE, MEDIUM, 92 BPM (E-GUITAR) | in every even bar the band is silent on beats 3-4: play lit keys (the C blues scale; the blue notes are brighter). Fill 4 gaps |
 
 | Control | Does |
 |---|---|
-| SELECT | the step back / on (the band changes at its next phrase or bar line, as in BACKTRACK) |
-| PLAY | start (with BACKTRACK's count-in setting) / stop |
-| K1 | the progression, from the step's own list ("NOT IN THIS STEP" where the step has none) |
-| K2 | the style, from the step's list |
-| K3 | complexity: SIMPLE, MEDIUM, BUSY |
-| K4 | the key lights: OFF, SCALE (the pentatonic scale of the key, the blues scale on a blues), CHORD TONES |
-| PRESETS, ALGORITHM | nothing: the key (C major / A minor as the files are), the tempo and the LOOP structure belong to the lesson |
-| HOME, a tap | stop, back to the lesson list |
-| HOME, held 2 s | the mode screen |
-| other buttons | no job (the NOT IMPLEMENTED box) |
-
-**A WAIT step** (lesson 1 step 3, lesson 2 step 4): at the end of bar 4 (G) the band stops and holds; the keys of one note light and the caption asks for it. That note (any octave) brings the band back from bar 1,
-with no count-in; any other key just plays; with no key for 8 seconds the band goes on and the caption says "That was the home note: C".
+| PLAY | start (the count-in as set) / stop |
+| SELECT (press) | restart the nugget from its HOOK |
+| HOME, a tap | the list; held 2 s: the mode screen |
+| GLO | the help (the HOOK screen again) |
+| OCT- / OCT+ | the keys' octave |
+| K1 | MAKE IT SAD: the song (the other nuggets: "NOT IN THIS NUGGET") |
+| K2 | MAKE IT SAD: MAJOR / MINOR |
+| other knobs and buttons | no job (the NOT IMPLEMENTED box) |
 
 ## SYNTH
 

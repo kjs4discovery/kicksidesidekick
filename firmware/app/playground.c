@@ -34,10 +34,7 @@ static const char *const PG_AHA[3][2] = {{"The bass is the floor", "the whole ba
                                          {"That's call and response:", "the heart of the blues."}};
 static const char *const PG_SAD_TITLE[3] = {"Happy Birthday to You", "When the Saints Go Marching In", "Oh! Susanna"};
 static const char *const PG_SAD_NAME[3] = {"HAPPY BIRTHDAY", "SAINTS", "OH! SUSANNA"};
-static const char *const PG_TIP[3] = {"Any octave counts. A miss costs nothing.", "MINOR lowers the 3rd and 6th. Lit keys: the notes that move.",
-                                      "Lit keys: the C blues scale; blue notes are special."};
-
-__attribute__((noinline)) static uint32_t pg_rnd(uint32_t x)       /* a small hash: the fireworks' positions and colours */
+static uint32_t pg_rnd(uint32_t x)       /* a small hash: the fireworks' positions and colours */
 {
     x ^= x << 13;
     x ^= x >> 17;
@@ -378,10 +375,10 @@ static const char *pg_do_text(int *flash)
 /* ---------------------------------------------------------------- drawing --- */
 __attribute__((noinline)) static void pg_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
 {
-    int32_t dy, dx = r;
+    int32_t dy, dx;
     for (dy = -r; dy <= r; dy++) {
-        while (dx > 0 && dx * dx + dy * dy > r * r)
-            dx--;
+        for (dx = r; dx > 0 && dx * dx + dy * dy > r * r; dx--)
+            ;
         cv_rect(cx - dx, cy + dy, 2 * dx + 1, 1, c);
     }
 }
@@ -421,22 +418,18 @@ __attribute__((noinline)) static void pg_hook(int help)
     n = pg_split(PG_ASK[pg.nug], &FONT_M, 230, L);
     for (i = 0; i < n; i++)
         text_in(0, 240, 28 + (int32_t)i * 26, &FONT_M, L[i], C_WHITE);
-    text_in(0, 240, 88, &FONT_XS, "What you'll do:", C_GRAY);
+    text_in(0, 240, 88, &FONT_XS, help ? "What you'll do (any button: back):" : "What you'll do:", C_GRAY);
     n = pg_split(PG_WILL[pg.nug], &FONT_S, 230, L);
     for (i = 0; i < n; i++)
         text_in(0, 240, 104 + (int32_t)i * 18, &FONT_S, L[i], C_AMB);
     cv_blit(0, 0);
     draw_legend(158, pg_ctl1());       /* (the controls that work here: the button names amber) */
     draw_legend(184, PG_CTL2);
-    cv_begin(240, 30, C_BLACK);
-    if (help) {
-        n = pg_split(PG_TIP[pg.nug], &FONT_XS, 230, L);
-        for (i = 0; i < n; i++)
-            text_in(0, 240, (int32_t)i * 15, &FONT_XS, L[i], C_WHITE);
-    } else {
+    if (!help) {                         /* (GLO: this screen again, without the start line: the question, what to do, the controls) */
+        cv_begin(240, 30, C_BLACK);
         text_in(0, 240, 2, &FONT_M, "PLAY to start", C_HI);
+        cv_blit(0, 210);
     }
-    cv_blit(0, 210);
 }
 
 /* BASS: the band as a stack of blocks, DRUMS at the bottom; the circle is lit while a press on beat 1 counts */
@@ -497,6 +490,7 @@ __attribute__((noinline)) static void pg_vis_sad(uint32_t now)
     cv_text(124, 6, &FONT_L, "MAJOR", pg.snd ? C_DIM : C_HI);
     cv_rect(114, 52, 4, 36, pg.snd ? COL_MINOR : C_DIM);
     cv_text(124, 50, &FONT_L, "MINOR", pg.snd ? COL_MINOR : C_DIM);
+    text_cat(t, "3rd, 6th:  ");
     for (x = 0; x < 2; x++) {            /* the notes that moved, in this song's key: B to Bb, E to Eb */
         uint32_t m = r + (x ? 9u : 4u);
         text_cat(t, SHARP[m % 12u]);
@@ -556,9 +550,9 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
             uint32_t h = pg_rnd(pg.rng + (uint32_t)k * 40503u);
             if (a < 0 || a > 1100)
                 continue;
-            bx = 24 + (int32_t)(h % 192u);
-            by = 30 + (int32_t)((h >> 9) % 110u);
-            sz = a < 500 ? 3 : a < 800 ? 2 : 1;
+            bx = (h & 1u ? 24 : 176) + (int32_t)((h >> 1) % 40u);   /* (beside the mascot) */
+            by = 40 + (int32_t)((h >> 9) % 150u);
+            sz = a < 500 ? 4 : a < 800 ? 3 : 2;
             for (i = 0; i < 12; i++) {
                 int32_t x = bx + D[i][0] * a / 1000, y = by + D[i][1] * a / 1000 + a * a / 30000 - band * 48;
                 if (y >= -3 && y < 48)

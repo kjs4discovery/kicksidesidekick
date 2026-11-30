@@ -1253,3 +1253,13 @@ A try-it build: installed over 0.10.7 on one FM-1 to try. Not published (no Firm
 - **The WAIT step** (lesson 1 step 3, lesson 2 step 4): the band stops at the end of bar 4 on G, one pitch class lights, the caption asks for it. The right key brings the band back from bar 1 with no count-in; another key
   plays and does nothing else; after 8 s the band goes on and the caption says "That was the home note: C" (A in lesson 2).
 - BACKTRACK's own choices are kept and given back when you leave THEORY.
+
+
+## M12 (0.12.0-m12: THEORY PLAYGROUND; docs/plan-M12.md; decisions docs/decisions-M12.md)
+
+M11's THEORY lessons are gone; the third mode is now **THEORY PLAYGROUND** (a try-it build): three interactive nuggets, no scores. See docs/reference.md, "THEORY PLAYGROUND", for each nugget's goal.
+
+- **The mode screen** shows THEORY PLAYGROUND in one row (sub line "3 nuggets"). The list: SELECT chooses, PLAY / SELECT press / EDIT open, HOME the mode screen.
+- **A nugget:** HOOK (PLAY starts), then DO THIS bar (top) and controls bar (bottom) around one picture. PLAY start / stop, SELECT (press) restart from the HOOK, GLO help (the HOOK screen again), HOME the list (held 2 s: the mode screen), OCT- / OCT+ the keys' octave. MAKE IT SAD: K1 the song, K2 MAJOR / MINOR. Every other knob or button shows the NOT IMPLEMENTED box ("NOT IN THIS NUGGET" for a knob).
+- **The celebration** (the goal reached): mascot, fireworks, a key-light sweep and one line, about 3 s; the music goes on.
+- SYNTH, SONG LEARN and BACKTRACK behave as in 0.11.0 (the audio is sample for sample the same).
