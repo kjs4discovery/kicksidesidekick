@@ -1348,3 +1348,16 @@ Learned / measured: app 568,916 B, 16,812 B free (MUST 16,384; M10.4 30,748); RA
 Hardware touched: none
 Questions for the planning chat: raise the flash waits? (M11-02); which lesson topics next; the vault's help-overlap note (M11-07); the app-space margin is only 428 B above the MUST.
 Next: the user pushes (git push origin main; git push origin pre-m11), installs per docs/step-M11-install.md and tries it.
+
+2026-11-30 22:30 — Step M12 (THEORY PLAYGROUND; try-it build 0.12.0-m12) —
+Status: done (not installed; nothing pushed: no credentials)
+Did:
+- Part 0: committed plan and HANDOFF note, tag pre-m12 (b07d70f, local only; push failed: no credentials). Part 1: M11's THEORY removed (lesson.c/h, theory.c, lesson_test). Parts 2-3: playground.c (list, nugget frame, celebration with mascot, fireworks, key sweep; BASS, SAD, GAP), playground.h (pure logic), player.c hooks (mood remap at a bar line, stop-time gaps, note-on log; off by default), tools/playground_test.c, tools/m12_test.py. Part 4: docs, release build twice. Part 5: one final run via test-runner, all pass. Part 6: docs/step-M12-install.md. Judgment calls: docs/decisions-M12.md (M12-01..10).
+Learned / measured:
+- Dev baseline 568,900 B image (16,828 B free), RAM 90,496 B. After Part 1: 561,556 B (7,344 B freed). Release: image 569,252 B = 16,476 B free (MUST 16,384), RAM 91,072 B = 7,232 B free, CPU 20-24 %. Package build/step-M12/fm1acc-0.12.0-m12.fwsc, sha256 dad51f28...7b83f, FM-1_84001200.
+- Budget needed code trimming (help = the HOOK screen again, draw_legend for the controls bar, noinline screen functions); no drop-order item dropped.
+- Not run, and why: m51, m5-m10 full suites, every-song play-throughs: no store, song or USB change. The audio of SONG LEARN (Four Chord Tune) and BACKTRACK (No. 20 SHUFFLE) is sample-identical to 0.11.0.
+- The test run regenerated docs/step-M10.4/list-footer.png; I restored it.
+Hardware touched: none
+Questions for the planning chat: which nugget ideas next; is the 92 B app-space margin acceptable for the next milestone (it is a MUST of 16,384 B).
+Next: the user pushes, installs per docs/step-M12-install.md and tries it.
