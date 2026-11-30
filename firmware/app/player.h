@@ -191,7 +191,10 @@ struct player_stats {
     uint32_t builtins;                    /* built-in songs in the list (the store's songs of the same slug replace theirs) */
     uint32_t open_src;                    /* the last file opened (SONG LEARN or BACKTRACK): 0 none yet, 1 the store, 2 a built-in */
     uint32_t key_route, keys_prog, big_sub;   /* M10.3's checks: the last key pressed went to 0 EAS / 1 vsynth (key_route); the last program sent on
-                                           * the keys' channel (keys_prog, 0xFF none yet); the last pop-up's sub line was the big section name */
+                                           * the keys' channel (keys_prog, 0xFF none yet); the last pop-up's sub line was the big section name */    /* M11 (tools/m11_test.py): after the M10.4 words */
+    uint32_t scl_kind, scl_root, hold;    /* SYNTH: SCALE lock (0 OFF, 1 MAJOR .. 5 BLUES), its root pitch class; HOLD on */
+    uint32_t mo_amt, mo_vary, mo_b, mo_new;   /* the MORPH page: AMOUNT, VARY, B (an ordinal among the same-engine presets), NEW's count */
+    uint32_t lfo_depth, glide;            /* the sound's LFO DEPTH and GLIDE now */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

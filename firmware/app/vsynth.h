@@ -31,9 +31,15 @@ enum {
     VP_DLY_TIME, VP_DLY_FB, VP_DLY_MIX, VP_FUZZ,          /* FX 3 */
     VP_REV_SIZE, VP_REV_DAMP, VP_REV_MIX, VP_LEVEL,       /* FX 4 */
     VP_ARP_ON,                                            /* no page: the ARP button */
+    VP_LFO_RATE, VP_LFO_DEPTH, VP_LFO_DEST, VP_GLIDE,     /* M11: LFO + GLIDE (the record's old pad bytes: 0 = off / as before) */
     VP_N
 };
-enum { PG_ENV, PG_FILTER, PG_SOUND_A, PG_SOUND_B, PG_ARP, PG_FX1, PG_FX2, PG_FX3, PG_FX4, VS_PAGES, PG_NONE = 0xFF };
+#define VP_N_V1 37u                       /* M11: the values 0.10.7 knows (VP_ARP_ON is the last of them) */
+/* M11: the pages. PG_LFO and PG_MORPH come after the old ones so their numbers stay; the order the buttons step through
+ * them is synthui.c's (LFO after ARP, MORPH last). PG_MORPH has no parameters of its own. */
+enum { PG_ENV, PG_FILTER, PG_SOUND_A, PG_SOUND_B, PG_ARP, PG_FX1, PG_FX2, PG_FX3, PG_FX4, PG_LFO, PG_MORPH, VS_PAGES,
+       PG_NONE = 0xFF };
+enum { LFO_PITCH, LFO_FILTER, LFO_BOTH, LFO_DESTS };   /* VP_LFO_DEST */
 enum { SHOW_NUM, SHOW_BIP, SHOW_NAMES, SHOW_PLUS1 };   /* 0..hi; v - 64; names[v]; v + 1 */
 struct vs_param {
     const char *name;
@@ -64,6 +70,18 @@ struct vs_stats {
     uint32_t drum_hits, drum_voices, drum_voices_max;   /* the synthesized kits' */
 };
 
+/* M11: SCALE lock (SYNTH's SCL button; BACKTRACK's scale guide uses the same masks). Pure functions. */
+enum { VSC_MAJOR, VSC_MINOR, VSC_MIXO, VSC_PENT_MAJ, VSC_PENT_MIN, VSC_BLUES, VSC_N };
+uint32_t vsynth_scale_mask(uint32_t kind, uint32_t tonic);   /* bit pc: the pitch classes of the scale on that tonic (0..11) */
+uint32_t vsynth_snap(uint32_t note, uint32_t mask);          /* a note outside the scale: the nearest scale note below it */
+
+/* M11: MORPH (pure, host-tested). dst = a at amount 0 (bit-identical), b at 127; numeric values interpolate, named / switch
+ * values take b's from 64. A and B must have the same engine (else dst = a). VARY: each numeric value offset by up to
+ * +-(vary / 127 x 25 %) of its range, from *rng; never LEVEL, FUZZ, CRUSH, the ARP, LFO and GLIDE values, the engine or the name;
+ * no FX mix up by more than 16. */
+void vsynth_morph(struct vs_preset *dst, const struct vs_preset *a, const struct vs_preset *b, uint32_t amount);
+void vsynth_vary(struct vs_preset *dst, const struct vs_preset *base, uint32_t vary, uint32_t *rng);
+
 /* the stock presets and the parameters */
 uint32_t vsynth_presets(void);
 const struct vs_preset *vsynth_stock(uint32_t i);
@@ -84,6 +102,8 @@ void vsynth_stop(void);                   /* EAS renders again; the memory is fr
 void vsynth_load(const struct vs_preset *p);   /* the sound now: a copy into RAM */
 const struct vs_preset *vsynth_now(void); /* the RAM copy (what plays) */
 int32_t vsynth_get(uint32_t p);
+void vsynth_hold(int on);                 /* M11: HOLD (latch): released keys keep sounding; the next key after all are up starts a new
+                                           * chord; off: everything released. Session only (not in the record) */
 void vsynth_set(uint32_t p, int32_t v);   /* clamped to its range */
 void vsynth_tempo(uint32_t bpm);          /* 60..200: the arp, the delay and the drums */
 void vsynth_key(uint32_t note, int on);   /* a key: played, or given to the arpeggiator */

@@ -19,9 +19,20 @@
 #include "vsynth.h"
 
 enum { SY_MAIN, SY_PAGE, SY_MENU, SY_HELP, SY_SET, SY_SAVE };   /* (M10: SY_SAVE) */
+/* M11: the order the EDIT / ALGO buttons step through the pages: LFO + GLIDE after ARP, MORPH last (the PG_* numbers stay) */
+static const uint8_t PG_ORDER[VS_PAGES] = {PG_ENV, PG_FILTER, PG_SOUND_A, PG_SOUND_B, PG_ARP, PG_LFO, PG_FX1, PG_FX2, PG_FX3, PG_FX4,
+                                           PG_MORPH};
+static uint32_t pg_pos(uint32_t pg)
+{
+    uint32_t i;
+    for (i = 0; i < VS_PAGES; i++)
+        if (PG_ORDER[i] == pg)
+            return i;
+    return 0;
+}
 enum { M_LEARN, M_BACKTRACK, M_SYNTH, MODES };   /* M8: the mode screen's choices, in order */
 #define QUICK_MS 1200u                   /* the bottom row shows a quick knob's value this long */
-#define SY_SET_ROWS 2u                   /* SYNTH's settings: drum volume, drum kit */
+#define SY_SET_ROWS 3u                   /* SYNTH's settings: drum volume, drum kit, (M11) hold */
 static const uint8_t QUICK[4] = {VP_CUT, VP_RES, VP_REV_MIX, VP_DLY_MIX};
 static const char *const KIT_NAME[KITS] = {"ACOUSTIC", "808", "CHIP"};
 
@@ -40,9 +51,15 @@ static struct {
     uint32_t say_until;
     uint32_t sv_slot, sv_cursor, sv_confirm, sv_back;   /* M10: the SAVE screen: the slot, the name's cursor, the REPLACE question */
     char sv_name[VS_NAME + 1];
+    /* M11 */
+    uint8_t scl_kind, scl_root, scl_wait, hold;   /* SCALE lock: 0 OFF, 1 + VSC_*; its root pitch class; the root key is awaited (the pop-up is open); HOLD */
+    uint32_t swallow;                    /* keys whose press set the root: not played, their release not sent */
+    struct vs_preset mo_a;               /* MORPH: A, the sound as it was when the page was entered */
+    uint32_t mo_b, mo_amt, mo_vary, mo_rng, mo_new;   /* B (a list index), AMOUNT, VARY, the PRNG, NEW's count */
 } sy = {.bpm = 120};
 
 static void synth_load(uint32_t i);
+static uint32_t keys_of(uint32_t mask);   /* (btview.c, M8: the keys whose notes are in a pitch-class mask) */
 static void bt_enter(void);              /* (bt.c, M8) */
 static void bt_leave(void);
 static void draw_legend(int32_t y, const char *t);   /* (ui.c, below) */
@@ -121,6 +138,8 @@ static void mode_choose(uint32_t m)
     player_stats.mode = 2;
     lib_release();                       /* (nothing open yet; the synth takes the song buffer) */
     vsynth_start(dec, sizeof dec);
+    sy.scl_kind = sy.scl_root = sy.scl_wait = sy.hold = 0;   /* M11: SCALE lock and HOLD are off each time SYNTH is entered */
+    sy.swallow = 0;
     sy.scr = SY_MAIN;
     sy.bpm = 120;
     vsynth_tempo(sy.bpm);
@@ -151,6 +170,9 @@ static void mode_leave(void)
         keys_program(0);                 /* M10.3: the keys' default program again */
     }
     sy.mode_sel = M_LEARN;               /* (M8: the cursor on SONG LEARN, as at power-on) */
+    sy.scl_kind = sy.scl_wait = sy.hold = 0;   /* M11 */
+    sy.swallow = 0;
+    plat_lights_mid(0, 0);               /* (SCALE lock's key lights) */
     synth_panic();
     ui.loop_step = 0;
     player_stats.mode = 0;
@@ -205,8 +227,8 @@ static uint32_t synth_jobs(void)
         return oct | 1u << B_PLAY | 1u << B_EDIT | 1u << B_GLO | 1u << B_HOME;
     case SY_SAVE:                        /* M10: SAVE saves (twice if the slot is taken), HOME goes back */
         return oct | 1u << B_SAVE | 1u << B_HOME;
-    default:                             /* the main screen and the pages: all but LFO, SCL, REC (M10: SAVE has its job) */
-        return ALL_BUTTONS & ~(1u << B_LFO | 1u << B_SEL | 1u << B_REC);
+    default:                             /* the main screen and the pages: all but REC (M10: SAVE has its job; M11: LFO and SCL have theirs) */
+        return ALL_BUTTONS & ~(1u << B_REC);
     }
 }
 
@@ -226,12 +248,123 @@ static void param_turn(uint32_t p, int32_t d, int32_t *acc)
     vsynth_set(p, vsynth_get(p) + d);
 }
 
+static void morph_enter(void);
+
 static void synth_page(uint32_t scr, uint32_t page)
 {
+    if (scr == SY_PAGE && page == PG_MORPH && !(sy.scr == SY_PAGE && sy.page == PG_MORPH))
+        morph_enter();                   /* M11: A = the sound as it is now */
     sy.scr = scr;
     sy.page = page;
     sy.acc[0] = sy.acc[1] = sy.acc[2] = sy.acc[3] = 0;
     sy.quick_until = 0;
+}
+
+/* ------------------------------------------------------------------ M11: MORPH --- */
+/* A is the sound when the page was entered; B a preset of the same engine (ANALOG's and PHASE's parameters mean other things); AMOUNT
+ * mixes them (vsynth_morph), VARY and NEW add a variation of the mix (vsynth_vary). The result is the RAM sound: nothing is written. */
+static uint32_t mo_cands(void)
+{
+    uint32_t i, n = pl_count(), c = 0;
+    for (i = 0; i < n; i++)
+        if (pl_get(i)->engine == sy.mo_a.engine)
+            c++;
+    return c;
+}
+
+static uint32_t mo_list_index(uint32_t k)   /* the list index of the k-th preset with A's engine */
+{
+    uint32_t i, n = pl_count();
+    for (i = 0; i < n; i++)
+        if (pl_get(i)->engine == sy.mo_a.engine && k-- == 0)
+            return i;
+    return 0;
+}
+
+static void morph_apply(int vary)
+{
+    struct vs_preset r, b, t;
+    if (!mo_cands())
+        return;
+    b = *pl_get(mo_list_index(sy.mo_b));
+    vsynth_morph(&r, &sy.mo_a, &b, sy.mo_amt);
+    if (vary) {
+        t = r;
+        vsynth_vary(&r, &t, sy.mo_vary, &sy.mo_rng);
+    }
+    vsynth_load(&r);
+}
+
+static void morph_enter(void)
+{
+    uint32_t k, nc;
+    sy.mo_a = *vsynth_now();
+    sy.mo_amt = 0;
+    sy.mo_vary = 40;
+    if (!sy.mo_rng)
+        sy.mo_rng = 0x2F6E2B1u;          /* (the PRNG goes on from where it was: each NEW is another variation) */
+    nc = mo_cands();
+    sy.mo_b = 0;
+    for (k = 0; k < nc; k++)             /* B: the first with A's engine that is not the preset being edited */
+        if (mo_list_index(k) != sy.preset) {
+            sy.mo_b = k;
+            break;
+        }
+}
+
+static void morph_turn(uint32_t k, int32_t d)
+{
+    uint32_t nc = mo_cands();
+    if (k == 0 && nc) {                  /* B */
+        sy.mo_b = (uint32_t)(((int32_t)sy.mo_b + d) % (int32_t)nc + (int32_t)nc) % nc;
+        morph_apply(0);
+    } else if (k == 1) {                 /* AMOUNT */
+        sy.mo_amt = (uint32_t)clamp((int32_t)sy.mo_amt + 2 * d, 0, 127);
+        morph_apply(0);
+    } else if (k == 2) {                 /* VARY: how far a variation may go (heard with NEW) */
+        sy.mo_vary = (uint32_t)clamp((int32_t)sy.mo_vary + 2 * d, 0, 127);
+    } else if (k == 3 && nc) {           /* NEW: each detent a new variation of the current mix */
+        sy.mo_new++;
+        morph_apply(1);
+    }
+}
+
+/* ------------------------------------------------------------------ M11: SCALE lock --- */
+static const uint8_t SCL_VSC[5] = {VSC_MAJOR, VSC_MINOR, VSC_PENT_MAJ, VSC_PENT_MIN, VSC_BLUES};   /* SCL's presses after OFF */
+static const char *const SCL_NAME[6] = {"OFF", "MAJOR", "MINOR", "MAJ PENTA", "MIN PENTA", "BLUES"};
+static const char *const PC_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+
+static uint32_t scl_mask(void) { return sy.scl_kind ? vsynth_scale_mask(SCL_VSC[sy.scl_kind - 1u], sy.scl_root) : 0; }
+
+static void scl_text(char *d)            /* "C MAJOR", or "OFF" */
+{
+    d[0] = 0;
+    if (sy.scl_kind) {
+        text_cat(d, PC_NAME[sy.scl_root % 12u]);
+        text_cat(d, " ");
+    }
+    text_cat(d, SCL_NAME[sy.scl_kind]);
+}
+
+static int scl_waiting(void)             /* the pop-up "Scale lock" is open: the next key sets the root */
+{
+    const char *t = "Scale lock";
+    uint32_t i;
+    if (!sy.scl_wait || !vpop.open)
+        return 0;
+    for (i = 0; t[i]; i++)
+        if (vpop.title[i] != t[i])
+            return 0;
+    return !vpop.title[i];
+}
+
+static void scl_press(void)              /* SCL: OFF > MAJOR > MINOR > MAJ PENTA > MIN PENTA > BLUES > OFF */
+{
+    char v[24];
+    sy.scl_kind = (uint8_t)((sy.scl_kind + 1u) % 6u);
+    scl_text(v);
+    sy.scl_wait = sy.scl_kind != 0;
+    vpop_keep("Scale lock", v, sy.scl_kind ? "(press a key to set the root)" : "", 0);   /* (always: the root is set while it is open) */
 }
 
 /* ------------------------------------------------------------------ M10 (D062): SAVE --- */
@@ -345,11 +478,24 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
     for (k = 0; k < NKEYS; k++) {        /* the keys play on every SYNTH screen (and with the pop-up open) */
         uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
-            sy.key_note[k] = (uint8_t)clamp(KEY_LOW + (int32_t)k + 12 * ui.oct, 0, 127);
+            uint32_t raw = (uint32_t)clamp(KEY_LOW + (int32_t)k + 12 * ui.oct, 0, 127);
+            if (scl_waiting()) {         /* M11: SCALE lock: the key pressed with the pop-up open sets the root; it is not played */
+                char v[24];
+                sy.scl_root = (uint8_t)(raw % 12u);
+                sy.scl_wait = 0;
+                sy.swallow |= bit;
+                scl_text(v);
+                vpop_keep("Scale lock", v, "root set", 0);
+                continue;
+            }
+            sy.key_note[k] = (uint8_t)(sy.scl_kind ? vsynth_snap(raw, scl_mask()) : raw);   /* (outside the scale: the nearest note below) */
             vsynth_key(sy.key_note[k], 1);
             player_stats.key_note_last = sy.key_note[k];
         } else if (!(keys & bit) && (ui.keys & bit)) {
-            vsynth_key(sy.key_note[k], 0);
+            if (sy.swallow & bit)
+                sy.swallow &= ~bit;
+            else
+                vsynth_key(sy.key_note[k], 0);
         }
     }
     if (popup_input(down, ALL_BUTTONS & ~synth_jobs(), now))
@@ -379,7 +525,10 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         d = plat_enc(EN_ALGO);
         if (down & (1u << B_PLAY | 1u << B_EDIT))
             d = 1;
-        if (d) {
+        if (d && sy.set_row == 2u) {     /* M11: HOLD (this session only: not in the settings record) */
+            sy.hold = !sy.hold;
+            vsynth_hold(sy.hold);
+        } else if (d) {
             if (sy.set_row == 0)
                 ui.set.synth[0] = (uint8_t)clamp((int32_t)drum_vol_set() + d, 0, 10);
             else
@@ -437,27 +586,33 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
     }
     d = plat_enc(EN_ALGO);
     if (d) {                             /* the pages forward / back, through the main screen */
-        int32_t p = sy.scr == SY_MAIN ? (d > 0 ? 0 : (int32_t)VS_PAGES - 1) : (int32_t)sy.page + (d > 0 ? 1 : -1);
+        int32_t p = sy.scr == SY_MAIN ? (d > 0 ? 0 : (int32_t)VS_PAGES - 1) : (int32_t)pg_pos(sy.page) + (d > 0 ? 1 : -1);
         if (p < 0 || p >= (int32_t)VS_PAGES)
             synth_page(SY_MAIN, 0);
         else
-            synth_page(SY_PAGE, (uint32_t)p);
+            synth_page(SY_PAGE, PG_ORDER[p]);   /* (M11: in PG_ORDER's order) */
     }
     if (down & 1u << B_EDIT)             /* the next page; after the last: the main screen */
-        synth_page(sy.scr == SY_MAIN ? SY_PAGE : sy.page + 1u < VS_PAGES ? SY_PAGE : SY_MAIN,
-                   sy.scr == SY_MAIN ? 0 : sy.page + 1u < VS_PAGES ? sy.page + 1u : 0);
+        synth_page(sy.scr == SY_MAIN ? SY_PAGE : pg_pos(sy.page) + 1u < VS_PAGES ? SY_PAGE : SY_MAIN,
+                   sy.scr == SY_MAIN ? PG_ORDER[0] : pg_pos(sy.page) + 1u < VS_PAGES ? PG_ORDER[pg_pos(sy.page) + 1u] : 0);
     if (down & 1u << B_ENV)              /* the ENVELOPE page; on it: the main screen */
         sy.scr == SY_PAGE && sy.page == PG_ENV ? synth_page(SY_MAIN, 0) : synth_page(SY_PAGE, PG_ENV);
     if (down & 1u << B_FX)               /* the first FX page; on an FX page: the next, after FX 4 the main screen */
-        sy.scr == SY_PAGE && sy.page >= PG_FX1 ? (sy.page < PG_FX4 ? synth_page(SY_PAGE, sy.page + 1u)
-                                                                    : synth_page(SY_MAIN, 0))
-                                               : synth_page(SY_PAGE, PG_FX1);
+        sy.scr == SY_PAGE && sy.page >= PG_FX1 && sy.page <= PG_FX4 ? (sy.page < PG_FX4 ? synth_page(SY_PAGE, sy.page + 1u)
+                                                                                         : synth_page(SY_MAIN, 0))
+                                                                    : synth_page(SY_PAGE, PG_FX1);
+    if (down & 1u << B_LFO)              /* M11: the LFO + GLIDE page (from the main screen or any page); on it: the main screen */
+        sy.scr == SY_PAGE && sy.page == PG_LFO ? synth_page(SY_MAIN, 0) : synth_page(SY_PAGE, PG_LFO);
+    if (down & 1u << B_SEL)              /* M11: SCALE lock */
+        scl_press();
     if (down & 1u << B_HOME) {           /* a tap: the main screen; from it the mode screen (held 2 s: the mode screen at once, ui.c) */
         if (sy.scr == SY_MAIN) {         /* M10.1: from the main screen a tap goes to the mode screen (released: a hold goes there too) */
             mode_leave();
             return;
         }
         synth_page(SY_MAIN, 0), sy.say_until = 0;
+        if (sy.hold)
+            vsynth_all_off();            /* M11: HOME lets a held chord go */
     }
     for (k = 0; k < 4u; k++) {           /* K1..K4: the main screen's quick four, or the page's */
         d = plat_enc(KENC[k]);
@@ -472,6 +627,8 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
                 vsynth_value_text(pv, QUICK[k], vsynth_get(QUICK[k]));
                 vpop_show(vsynth_param(QUICK[k])->name, pv, "", 0);
             }
+        } else if (sy.page == PG_MORPH) {   /* M11 */
+            morph_turn(k, d);
         } else {
             uint32_t p, i = 0;
             for (p = 0; p < VP_N; p++)
@@ -521,6 +678,15 @@ stats:
         player_stats.preset_sel = sy.preset;
         player_stats.save_screen = sy.scr == SY_SAVE ? 1u + sy.sv_confirm : 0;
         player_stats.save_slot = sy.sv_slot;
+        player_stats.scl_kind = sy.scl_kind;   /* M11 */
+        player_stats.scl_root = sy.scl_root;
+        player_stats.hold = sy.hold;
+        player_stats.mo_amt = sy.mo_amt;
+        player_stats.mo_vary = sy.mo_vary;
+        player_stats.mo_b = sy.mo_b;
+        player_stats.mo_new = sy.mo_new;
+        player_stats.lfo_depth = (uint32_t)vsynth_get(VP_LFO_DEPTH);
+        player_stats.glide = (uint32_t)vsynth_get(VP_GLIDE);
         {
             char lab[24];
             pl_label(sy.preset, lab);
@@ -533,7 +699,20 @@ stats:
         lit |= 1u << B_ARP;
     if (synth_drums_on())
         lit |= 1u << B_PLAY;
-    plat_lights(lit, keys, synth_jobs() & ~(1u << B_HOME | 1u << B_GLO), 0, 1);
+    if (vsynth_get(VP_LFO_DEPTH))        /* M11: the LFO button's light follows DEPTH */
+        lit |= 1u << B_LFO;
+    {
+        uint32_t root = 0, scale = 0;
+        if (sy.scl_kind) {               /* M11: SCALE lock: the SCL light; the scale's keys at the middle level, the root's bright */
+            lit |= 1u << B_SEL;
+            scale = keys_of(scl_mask());
+            root = keys_of(1u << sy.scl_root);
+        }
+        player_stats.lit_keys = root;
+        player_stats.mid_keys = scale;
+        plat_lights(lit, keys | root, synth_jobs() & ~(1u << B_HOME | 1u << B_GLO), 0, 1);
+        plat_lights_mid(0, scale & ~(keys | root));
+    }
 }
 
 static uint32_t synth_hash(uint32_t now)
@@ -543,6 +722,7 @@ static uint32_t synth_hash(uint32_t now)
     for (k = 0; k < VP_N; k++)
         h = h * 31u + r->v[k];
     h = h * 31u + sy.bpm * 1031u + (uint32_t)(ui.oct + 8) * 65537u + sy.menu_sel * 17u + sy.set_row * 3u;
+    h = h * 31u + sy.scl_kind * 5u + sy.scl_root * 7u + sy.hold * 3u + sy.mo_b * 11u + sy.mo_amt * 13u + sy.mo_vary * 17u + sy.mo_new * 19u;   /* M11 */
     h = h * 31u + (uint32_t)synth_drums_on() * 5u + synth_drum_pattern_of() * 257u + synth_drum_beat() * 11u;
     h = h * 31u + drum_vol_set() * 13u + drum_kit_set() * 101u + (now < sy.quick_until ? sy.quick + 1u : 0) * 999u +
         (now < sy.quick_until && !SV(S_HINT) ? vsynth_get(QUICK[sy.quick]) * 77u : 0);   /* (M10.2: OFF: the value is in the bottom row) */
@@ -584,22 +764,28 @@ static void synth_top(const char *title, const char *right)
 }
 
 /* a parameter in one of the four K1..K4 places (2 x 2): its name, its value, a bar */
-static void synth_cell(uint32_t k, uint32_t p, int hi)
+static void synth_cell_txt(uint32_t k, const char *name, const char *t, int32_t w, int hi)   /* w: the bar's length 0..104 */
 {
-    const struct vs_param *q = vsynth_param(p);
-    char t[16] = "", name[16] = "";
-    int32_t v = vsynth_get(p), w;
-    text_cat(name, q->name);
-    vsynth_value_text(t, p, v);
-    w = q->hi > q->lo ? 104 * (v - q->lo) / (q->hi - q->lo) : 0;
+    const felucca_font_t *f = text_w(&FONT_B, t) <= 100 ? &FONT_B : &FONT_XS;   /* (M11: a long value one font smaller) */
     cv_begin(116, 64, C_BLACK);
     cv_rect(0, 0, 116, 64, hi ? C_LINE : C_BLACK);
     cv_text(6, 4, &FONT_XS, name, C_GRAY);
-    cv_text(110 - text_w(&FONT_B, t), 22, &FONT_B, t, C_WHITE);
+    cv_text(110 - text_w(f, t), f == &FONT_B ? 22 : 26, f, t, C_WHITE);
     cv_rect(6, 46, 104, 6, RGB(60, 60, 66));
     cv_rect(6, 46, w, 6, C_HI);
     cv_text(6, 22, &FONT_T, k == 0 ? "K1" : k == 1 ? "K2" : k == 2 ? "K3" : "K4", C_DIM);
     cv_blit(2u + (k & 1u) * 120u, 40u + (k >> 1) * 70u);
+}
+
+/* a parameter in one of the four K1..K4 places (2 x 2): its name, its value, a bar */
+static void synth_cell(uint32_t k, uint32_t p, int hi)
+{
+    const struct vs_param *q = vsynth_param(p);
+    char t[16] = "", name[16] = "";
+    int32_t v = vsynth_get(p);
+    text_cat(name, q->name);
+    vsynth_value_text(t, p, v);
+    synth_cell_txt(k, name, t, q->hi > q->lo ? 104 * (v - q->lo) / (q->hi - q->lo) : 0, hi);
 }
 
 /* the message line (an action's answer), or the drums: the pattern, its beats, on / off */
@@ -658,6 +844,18 @@ static void draw_synth_main(uint32_t now)
         snum_cat(t, ui.oct);
     }
     text_in(0, 240, 76, &FONT_XS, t, C_GRAY);
+    if (sy.scl_kind || sy.hold) {        /* M11: SCALE lock and HOLD, when on */
+        t[0] = 0;
+        if (sy.scl_kind) {
+            char v[24];
+            text_cat(t, "SCALE ");
+            scl_text(v);
+            text_cat(t, v);
+        }
+        if (sy.hold)
+            text_cat(t, sy.scl_kind ? "   HOLD" : "HOLD");
+        text_in(0, 240, 92, &FONT_XS, t, C_AMB);
+    }
     cv_blit(0, 40);
     synth_drum_line(now, 170);
     if (!SV(S_HINT) && now < sy.quick_until) {   /* M10.2: Pop-ups OFF: the turned value in the bottom row again (as before M10.1) */
@@ -670,7 +868,7 @@ static void draw_synth_main(uint32_t now)
         draw_legend(Y_LEGEND, t);
     } else {
         draw_legend(Y_LEGEND, (now / HINT_PAGE_MS) & 1u ? "PRESET sound|SELECT tempo|EDIT pages" :
-                              "K1-K4 quick|PLAY drums|SEQ pattern|GLO help");
+                              "K1-K4 quick|PLAY drums|SEQ pattern|GLO help");   /* (M11: the pages' row below names MORPH) */
     }
 }
 
@@ -678,7 +876,7 @@ static void draw_synth_page(uint32_t now)
 {
     char t[16] = "";
     uint32_t p, k = 0;
-    num_cat(t, sy.page + 1u);
+    num_cat(t, pg_pos(sy.page) + 1u);    /* (M11: the position in the EDIT / ALGO order) */
     text_cat(t, "/");
     num_cat(t, VS_PAGES);
     {                                    /* M10.1: the title names the preset being edited: "FX 2 - POTATO", "ENVELOPE - U05 ZUNJET" */
@@ -689,7 +887,31 @@ static void draw_synth_page(uint32_t now)
         text_cat(ti, lab);
         synth_top(ti, t);
     }
-    {
+    if (sy.page == PG_MORPH) {           /* M11: B, AMOUNT, VARY, NEW */
+        char b[24] = "NONE", amt[8] = "", vr[8] = "", nw[12] = "", cells[48] = "";
+        uint32_t nc = mo_cands();
+        if (nc)
+            pl_label(mo_list_index(sy.mo_b), b);
+        num_cat(amt, sy.mo_amt);
+        num_cat(vr, sy.mo_vary);
+        text_cat(nw, "#");
+        num_cat(nw, sy.mo_new);
+        synth_cell_txt(0, "B PRESET", b, 0, 0);
+        synth_cell_txt(1, "AMOUNT A>B", amt, (int32_t)(104u * sy.mo_amt / 127u), 0);
+        synth_cell_txt(2, "VARY", vr, (int32_t)(104u * sy.mo_vary / 127u), 0);
+        synth_cell_txt(3, "NEW (turn)", nw, 0, 0);
+        text_cat(cells, b);
+        text_cat(cells, " ");
+        text_cat(cells, amt);
+        text_cat(cells, " ");
+        text_cat(cells, vr);
+        vpop_text(player_stats.cells_now, cells, sizeof player_stats.cells_now);
+        if (!nc) {                       /* (the K1 cell's place is above; this line is the reason) */
+            cv_begin(240, 24, C_BLACK);
+            text_in(0, 240, 4, &FONT_XS, "NO PRESET WITH THE SAME ENGINE", C_AMB);
+            cv_blit(0, 160);
+        }
+    } else {
         char cells[48] = "", v[16];
         for (p = 0; p < VP_N && k < 4u; p++)
             if (vsynth_param(p)->page == sy.page) {
@@ -703,7 +925,7 @@ static void draw_synth_page(uint32_t now)
         vpop_text(player_stats.cells_now, cells, sizeof player_stats.cells_now);   /* (for the tests) */
     }
     synth_drum_line(now, 184);
-    draw_legend(Y_LEGEND, "K1-K4 set|EDIT next|ALGO pages|HOME main");
+    draw_legend(Y_LEGEND, sy.page == PG_MORPH ? "MORPH K1 B|K2 mix|K3 vary|K4 new" : "K1-K4 set|EDIT next|ALGO pages|HOME main");
 }
 
 static void draw_synth_menu(void)
@@ -730,10 +952,10 @@ static void draw_synth_help(void)
     static const char *const L[7][2] = {{"PRESETS", "the sound"}, {"SELECT", "tempo"}, {"ALGO", "pages"},
                                         {"K1-K4", "quick / page"}, {"OCT- OCT+", "keys' octave"}, {"MASTER", "volume"},
                                         {"keys", "play"}};
-    static const char *const R[10][2] = {{"EDIT", "next page"}, {"ENV", "envelope"}, {"FX", "effect pages"},
+    static const char *const R[11][2] = {{"EDIT", "next page"}, {"ENV", "envelope"}, {"FX", "effect pages"},
                                          {"ARP", "arp on/off"}, {"PLAY", "drums"}, {"SEQ", "pattern"},
                                          {"HOME", "main / mode"}, {"GLO", "again: settings"},
-                                         {"SAVE", "save sound"}, {"LFO SCL REC", "not yet"}};
+                                         {"SAVE", "save sound"}, {"LFO", "lfo + glide"}, {"SCL", "scale lock"}};
     uint32_t r, band;
     char t[32] = "CPU ";
     synth_top("SYNTH CONTROLS", "any button: back");
@@ -745,9 +967,9 @@ static void draw_synth_help(void)
             cv_text(6, 2 + (int32_t)r * 25 - y0, &FONT_XS, L[r][0], C_GRAY);
             cv_text(6, 14 + (int32_t)r * 25 - y0, &FONT_T, L[r][1], C_HI);
         }
-        for (r = 0; r < 10u; r++) {
-            cv_text(108, 2 + (int32_t)r * 17 - y0, &FONT_XS, R[r][0], C_GRAY);
-            cv_text(160, 2 + (int32_t)r * 17 - y0, &FONT_XS, R[r][1], C_HI);
+        for (r = 0; r < 11u; r++) {
+            cv_text(108, 2 + (int32_t)r * 16 - y0, &FONT_XS, R[r][0], C_GRAY);
+            cv_text(160, 2 + (int32_t)r * 16 - y0, &FONT_XS, R[r][1], C_HI);
         }
         cv_blit(0, 34u + (uint32_t)y0);
     }
@@ -766,15 +988,15 @@ static void draw_synth_set(void)
     num_cat(v, drum_vol_set());
     for (i = 0; i < SY_SET_ROWS; i++) {
         int sel = i == sy.set_row;
-        const char *val = i ? KIT_NAME[drum_kit_set()] : v;
+        const char *val = i == 2u ? (sy.hold ? "ON" : "OFF") : i ? KIT_NAME[drum_kit_set()] : v;
         cv_begin(240, SET_ROW_H, C_BLACK);
         if (sel)
             cv_rect(2, 1, 236, SET_ROW_H - 2, C_LINE);
-        cv_text(10, (SET_ROW_H - 16) / 2, &FONT_B, i ? "Drum kit" : "Drum volume", sel ? C_WHITE : C_GRAY);
+        cv_text(10, (SET_ROW_H - 16) / 2, &FONT_B, i == 2u ? "Hold" : i ? "Drum kit" : "Drum volume", sel ? C_WHITE : C_GRAY);
         cv_text(230 - text_w(&FONT_B, val), (SET_ROW_H - 16) / 2, &FONT_B, val, sel ? C_HI : C_AMB);
         cv_blit(0, 32 + i * SET_ROW_H);
     }
-    draw_legend(Y_LEGEND, "SELECT row|ALGO change|GLO back");
+    draw_legend(Y_LEGEND, sy.set_row == 2u ? "HOLD: keys stay on|ALGO change|GLO back" : "SELECT row|ALGO change|GLO back");
 }
 
 /* the SAVE screen (M10): five slots around the chosen one, the name with its cursor, or the REPLACE question */

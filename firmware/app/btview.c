@@ -33,20 +33,17 @@ static const char *bt_scale_name(void)
 
 static uint32_t bt_scale_mask(void)       /* bit pc: in the scale shown (CHORD TONES: none) */
 {
-    /* intervals from the tonic, bit k = k semitones */
-    static const uint16_t PENT_MAJ = 0x295, PENT_MIN = 0x4A9, BLUES = 0x4E9, MAJOR = 0xAB5, MINOR = 0x5AD,
-                          MIXO = 0x6B5;
     uint32_t minor = ui.s && ui.s->key_mode == 1u, blues = ui.s && ui.s->scale == SONG_SCALE_BLUES, m;
     switch (SV(S_SCALE)) {
     case SG_FULL:
-        m = minor ? MINOR : blues ? MIXO : MAJOR;
+        m = minor ? VSC_MINOR : blues ? VSC_MIXO : VSC_MAJOR;
         break;
     case SG_CHORD:
         return 0;
     default:
-        m = blues ? BLUES : minor ? PENT_MIN : PENT_MAJ;
+        m = blues ? VSC_BLUES : minor ? VSC_PENT_MIN : VSC_PENT_MAJ;
     }
-    return rot(m, bt_tonic());
+    return vsynth_scale_mask(m, bt_tonic());   /* M11: the intervals moved to vsynth.c (SYNTH's SCALE lock uses them too) */
 }
 
 static uint32_t chord_pcs(int32_t k)      /* chord event k's pitch classes, sounding; -1: none */

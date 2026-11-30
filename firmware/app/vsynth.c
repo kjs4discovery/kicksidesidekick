@@ -33,8 +33,9 @@ static const char *const N_ARP[] = {"UP", "DOWN", "UP-DOWN", "RANDOM"};
 static const char *const N_RATE[] = {"1/4", "1/8", "1/8T", "1/16"};
 static const char *const N_DLY[] = {"1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2"};
 static const char *const N_OFFON[] = {"OFF", "ON"};
+static const char *const N_LFOD[] = {"PITCH", "FILTER", "BOTH"};
 static const char *const PAGE_NAME[VS_PAGES] = {"ENVELOPE", "FILTER", "SOUND A", "SOUND B", "ARP",
-                                                "FX 1", "FX 2", "FX 3", "FX 4"};
+                                                "FX 1", "FX 2", "FX 3", "FX 4", "LFO + GLIDE", "MORPH"};
 #define NUM(n, pg) {n, pg, 0, 127, SHOW_NUM, 0}
 static const struct vs_param VS_PARAMS[VP_N] = {
     NUM("ATTACK", PG_ENV), NUM("DECAY", PG_ENV), NUM("SUSTAIN", PG_ENV), NUM("RELEASE", PG_ENV),
@@ -51,6 +52,8 @@ static const struct vs_param VS_PARAMS[VP_N] = {
     NUM("REVERB SIZE", PG_FX4), NUM("DAMPING", PG_FX4), NUM("REVERB MIX", PG_FX4),
     NUM("LEVEL", PG_FX4),                 /* (100: as made; half a dB a step) */
     {"ARP", PG_NONE, 0, 1, SHOW_NAMES, N_OFFON},
+    NUM("LFO RATE", PG_LFO), NUM("LFO DEPTH", PG_LFO), {"LFO TARGET", PG_LFO, 0, LFO_DESTS - 1u, SHOW_NAMES, N_LFOD},   /* M11: 0 = off / as before */
+    NUM("GLIDE", PG_LFO),
 };
 typedef char vs_rec_size[sizeof(struct vs_preset) == VS_REC_BYTES ? 1 : -1];
 
@@ -85,7 +88,7 @@ static const param_desc_t *slot_desc(uint32_t e, uint32_t k, const track_t *t)
 static void defaults(struct vs_preset *r, uint32_t e)
 {
     static const uint8_t D[VP_N] = {2, 64, 100, 40, 90, 20, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, RATE_8, 0, 64,
-                                    64, 0, 40, 0, 40, 64, 0, 0, 3, 64, 0, 0, 64, 64, 0, 100, 0};
+                                    64, 0, 40, 0, 40, 64, 0, 0, 3, 64, 0, 0, 64, 64, 0, 100, 0, 0, 0, 0, 0};
     uint32_t k;
     for (k = 0; k < sizeof *r; k++)
         ((uint8_t *)r)[k] = 0;
@@ -212,6 +215,12 @@ static volatile uint32_t want_seq, want_bpm = 120;
 #define QLEN 64u
 static volatile uint16_t q[QLEN];        /* note | on << 8 */
 static volatile uint32_t q_head, q_tail, off_req;
+static volatile uint8_t hold_on;          /* M11: HOLD */
+/* M11 GLIDE / LFO state (see voice_start) */
+static int32_t last_p16 = -1;             /* the last note started, x 65536; -1 none yet */
+static int32_t gl_step[NVOICE];
+static uint32_t mod_ph;                   /* the LFO's phase */
+
 static struct vs_stats st;
 
 static int16_t *dl_l, *dl_r, *ch_buf;    /* the delay's lines, the chorus's (in the caller's memory) */
@@ -274,6 +283,77 @@ void vsynth_value_text(char *d, uint32_t p, int32_t v)
     d[k] = 0;
 }
 
+/* ------------------------------------------------------------ M11: scales, MORPH, VARY --- */
+uint32_t vsynth_scale_mask(uint32_t kind, uint32_t tonic)
+{
+    /* intervals from the tonic, bit k = k semitones: MAJOR, NATURAL MINOR, MIXOLYDIAN, MAJOR PENTATONIC, MINOR PENTATONIC, BLUES
+     * (moved here from btview.c: BACKTRACK's scale guide calls it) */
+    static const uint16_t IV[VSC_N] = {0xAB5, 0x5AD, 0x6B5, 0x295, 0x4A9, 0x4E9};
+    uint32_t m = IV[kind < VSC_N ? kind : 0], by = tonic % 12u;
+    return ((m << by) | (m >> (12u - by))) & 0xFFFu;
+}
+
+uint32_t vsynth_snap(uint32_t note, uint32_t mask)
+{
+    uint32_t i;
+    if (!(mask & 0xFFFu))
+        return note;
+    for (i = 0; i < 12u && i <= note; i++)
+        if (mask >> ((note - i) % 12u) & 1u)
+            return note - i;
+    return note;
+}
+
+static int is_named(uint32_t e, uint32_t k)   /* a name / switch value (SHOW_NAMES, or a SOUND slot the engine names) */
+{
+    if (VS_PARAMS[k].page == PG_SOUND_A || VS_PARAMS[k].page == PG_SOUND_B) {
+        const param_desc_t *d = slot_desc(e, k - VP_S0, 0);
+        return d->fmt == F_ENUM && d->names;
+    }
+    return VS_PARAMS[k].show == SHOW_NAMES;
+}
+
+void vsynth_morph(struct vs_preset *dst, const struct vs_preset *a, const struct vs_preset *b, uint32_t amount)
+{
+    uint32_t k, e = a->engine < VS_ENGINES ? a->engine : VS_ANALOG;
+    int32_t m = (int32_t)(amount > 127u ? 127u : amount);
+    *dst = *a;
+    if (b->engine != a->engine)
+        return;
+    for (k = 0; k < VP_N; k++) {
+        int32_t av = a->v[k], bv = b->v[k];
+        dst->v[k] = (uint8_t)(is_named(e, k) ? (m >= 64 ? bv : av) : (av * (127 - m) + bv * m + 63) / 127);
+    }
+}
+
+void vsynth_vary(struct vs_preset *dst, const struct vs_preset *base, uint32_t vary, uint32_t *rng)
+{
+    uint32_t k, e = base->engine < VS_ENGINES ? base->engine : VS_ANALOG;
+    int32_t v = (int32_t)(vary > 127u ? 127u : vary), lv = base->v[VP_LEVEL];
+    if (lv > 112)                         /* a preset already near the top of LEVEL (and VARY may not lower it) varies less: 119 by a third, 127 by three quarters */
+        v = v * (20 - (lv - 112)) / 20;
+    *dst = *base;
+    for (k = 0; k < VP_N; k++) {
+        int32_t lo = VS_PARAMS[k].lo, hi = VS_PARAMS[k].hi, mx, r, d, old = base->v[k], nv;
+        uint32_t pg = VS_PARAMS[k].page;
+        if (is_named(e, k) || k == VP_LEVEL || k == VP_FUZZ || k == VP_CRUSH || pg == PG_ARP || pg == PG_LFO || pg == PG_NONE)
+            continue;
+        if (pg == PG_SOUND_A || pg == PG_SOUND_B) {
+            const param_desc_t *sd = slot_desc(e, k - VP_S0, 0);
+            lo = sd->min;
+            hi = sd->max;
+        }
+        *rng = *rng * 1664525u + 1013904223u;             /* (drawn for every value: a value's offset does not depend on its neighbours') */
+        mx = v * (hi - lo) * 25 / 127;                    /* the largest offset, in hundredths of a step */
+        r = (int32_t)((*rng >> 8) % (uint32_t)(2 * mx + 1)) - mx;
+        d = (r + (r >= 0 ? 50 : -50)) / 100;
+        nv = old + d;
+        if ((k == VP_CHO_MIX || k == VP_PHA_MIX || k == VP_DLY_MIX || k == VP_REV_MIX) && nv > old + 16)
+            nv = old + 16;                                /* an FX mix rises by 16 at most */
+        dst->v[k] = (uint8_t)(nv < lo ? lo : nv > hi ? hi : nv);
+    }
+}
+
 void vsynth_start(void *mem, uint32_t bytes)
 {
     uint32_t i;
@@ -287,6 +367,8 @@ void vsynth_start(void *mem, uint32_t bytes)
     for (i = 0; i < 2u * dmax + CMAX + VS_REVERB_LEN; i++)
         dl_l[i] = 0;
     n_voices = NVOICE;
+    hold_on = 0;
+    last_p16 = -1;
     vsynth_load(&PRESETS[0]);
     __asm__ volatile("" ::: "memory");
     active = 1;
@@ -299,6 +381,7 @@ void vsynth_voices(uint32_t n) { n_voices = n < 1u ? 1u : n > NVOICE ? NVOICE : 
 void vsynth_stop(void)
 {
     off_req++;                            /* (the voices: silent when it starts again) */
+    hold_on = 0;
     __asm__ volatile("" ::: "memory");
     active = 0;
 }
@@ -342,6 +425,12 @@ void vsynth_key(uint32_t note, int on)
 }
 
 void vsynth_all_off(void) { off_req++; }
+void vsynth_hold(int on)
+{
+    if (!on && hold_on)
+        off_req++;                        /* off: everything held is released */
+    hold_on = on ? 1 : 0;
+}
 static volatile uint32_t ext_gain = 256u;
 void vsynth_gain(uint32_t q8) { ext_gain = q8 > 256u ? 256u : q8; }
 const struct vs_stats *vsynth_stats(void) { return &st; }
@@ -368,7 +457,7 @@ static void voices_kill(void)
 {
     uint32_t i;
     for (i = 0; i < NVOICE; i++)
-        trk[0].v[i].active = 0, trk[0].v[i].stage = 0;
+        trk[0].v[i].active = 0, trk[0].v[i].stage = 0, gl_step[i] = 0;
 }
 
 static void sound_update(void)
@@ -402,6 +491,17 @@ static void sound_update(void)
     env_r = 65536 / ticks_of(cv[VP_REL] / 2 + 8);
 }
 
+/* M11 GLIDE / LFO: a voice's pitch_cur is in 1/65536 semitone (the note x 65536 when it starts); with GLIDE it starts at the last
+ * note played and moves to the note at gl_step[] a control tick; each tick pitch16 (1/16 semitone, what the engines read) is
+ * pitch_cur + the LFO's pitch offset, and the rest (below 1/16 semitone) goes into the phase increment as a factor */
+
+/* GLIDE 1..127 -> control ticks: 0 .. 1 s, quadratic */
+static int32_t glide_ticks(int32_t g)
+{
+    int32_t ms = g * g * 1000 / 16129, t = ms * 1378 / 1000;
+    return t < 1 ? 1 : t;
+}
+
 /* voices: start (the free one, else the oldest releasing, else the oldest) and stop */
 static void voice_start(uint32_t note)
 {
@@ -423,7 +523,20 @@ static void voice_start(uint32_t note)
         v->gate = 1;
         v->stage = 1;
         v->age = ++vage;
-        v->pitch16 = v->pitch_cur = (int32_t)note * 16;
+        {
+            int32_t tgt = (int32_t)note * 65536, g = cv[VP_GLIDE];
+            if (g && last_p16 >= 0 && last_p16 != tgt) {
+                int32_t ticks = glide_ticks(g), d = tgt - last_p16;
+                gl_step[best] = (d + (d > 0 ? ticks - 1 : 1 - ticks)) / ticks;   /* (rounded away from 0: there within the time) */
+                v->pitch_cur = last_p16;
+                v->pitch16 = last_p16 >> 12;
+            } else {
+                gl_step[best] = 0;
+                v->pitch_cur = tgt;
+                v->pitch16 = (int32_t)note * 16;
+            }
+            last_p16 = tgt;
+        }
         v->fine = 0;
         if (!sounding) {
             v->env = 0;
@@ -586,31 +699,53 @@ static void arp_tick(void)
     arp_gate_left = g ? g : 1u;
 }
 
+static uint32_t keys_down;                /* M11: the keys physically down (HOLD: a new chord starts when none were) */
+static uint8_t latched;                   /* M11: HOLD keeps notes sounding that no key holds */
+
+static void release_all(void)             /* every voice into its release; the keys and the arpeggio forgotten */
+{
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++)
+        if (trk[0].v[i].active)
+            trk[0].v[i].gate = 0, trk[0].v[i].stage = 3;
+    nheld = 0;
+    arp_note = -1;
+    latched = 0;
+}
+
 static void keys_in(void)
 {
-    uint32_t t, i, arp = cv[VP_ARP_ON];
+    uint32_t t, arp = cv[VP_ARP_ON];
     if (off_req != off_seen) {
         off_seen = off_req;
-        for (i = 0; i < NVOICE; i++)
-            if (trk[0].v[i].active)
-                trk[0].v[i].gate = 0, trk[0].v[i].stage = 3;
-        nheld = 0;
-        arp_note = -1;
+        release_all();
+        keys_down = 0;
         q_tail = q_head;
         vsynth_drums_off();               /* (M7: the drum voices too) */
     }
     for (t = q_tail; t != q_head; t++) {
         uint32_t m = q[t % QLEN], note = m & 0xFFu;
         if (m & 0x100u) {
+            if (hold_on && latched && !keys_down)
+                release_all();            /* M11: HOLD: the first key after all were up starts a new chord */
+            keys_down++;
             held_add(note);
+            if (hold_on)
+                latched = 1;
             if (!arp)
                 voice_start(note);
             else if (nheld == 1u)
                 arp_left = 0, arp_i = cv[VP_ARP_PAT] == ARP_DOWN ? 0 : 0xFFFFFFFFu, arp_dir = 1;   /* from the start */
         } else {
-            held_del(note);
-            if (!arp)
-                voice_stop(note);
+            if (keys_down)
+                keys_down--;
+            if (hold_on)
+                latched = 1;              /* (keys that began before HOLD went on: held now too) */
+            else {
+                held_del(note);
+                if (!arp)
+                    voice_stop(note);
+            }
         }
     }
     q_tail = t;
@@ -632,7 +767,10 @@ static int32_t dly_quiet = 1, rev_quiet = 1;   /* the line has gone silent (skip
  * DEPTH 64 sweeps +-2.5 ms (M6's) */
 static int32_t chorus_tap(int32_t tri, uint32_t w, int32_t depth)
 {
-    uint32_t d = (uint32_t)(154 * 256 + tri * 220 * depth / 64);   /* Q8 samples: 154 +- 110 at 64 */
+    /* M11: the sweep is 154 +- 110 samples at DEPTH 64 and grows with it, unchanged up to 89 (+-153: the low end of the triangle
+     * 1.01 samples); DEPTH 90..127 (cho_depth, vsynth_render) now stops at 89: the delay used to go below zero there, and the
+     * unsigned position read the far end of the ring */
+    uint32_t d = (uint32_t)(154 * 256 + tri * 220 * depth / 64);   /* Q8 samples */
     uint32_t pos = (w << 8) - d, i = (pos >> 8) & (CMAX - 1u), f = pos & 255u;
     int32_t a = ch_buf[i], b = ch_buf[(i + 1u) & (CMAX - 1u)];
     return a + (((b - a) * (int32_t)f) >> 8);
@@ -902,6 +1040,7 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     uint32_t b, i, k, voices = 0, fx = 0, dvoices = 0;
     int32_t cho_mix, cho_depth, send, dfb, dlen, rev, crush, cr_bits, cr_every, level, dpk = 0, rpk = 0;
     int32_t fuzz, fz_gain, fz_tone, tdepth, pmix, tr_g0;
+    int32_t lfo_p, lfo_c, ldepth, lrate, ldest;
     if (!active || !dl_l) {
         for (i = 0; i < 2u * n; i++)
             lr[i] = 0;
@@ -910,8 +1049,13 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
     sound_update();
     keys_in();
+    ldepth = cv[VP_LFO_DEPTH];
+    lrate = cv[VP_LFO_RATE];
+    ldest = cv[VP_LFO_DEST];
     cho_mix = cv[VP_CHO_MIX];
     cho_depth = cv[VP_CHO_DEPTH];
+    if (cho_depth > 89)                                      /* M11: the sweep stops growing at 89 (see chorus_tap) */
+        cho_depth = 89;
     send = cv[VP_DLY_MIX];
     dfb = 20 + cv[VP_DLY_FB] * 84 / 127;                    /* the loop's gain each way, Q7: 64 -> 62 (a round trip
                                                               * of 0.23, M6's 0.25), 127 -> 104 (0.66) */
@@ -959,6 +1103,17 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lfo_ph += (uint32_t)cv[VP_S6] * 4096u;              /* ~0.04 .. 5 Hz at the control rate (ANALOG: LFO RATE) */
         lfo = (int32_t)(lfo_ph >> 16) - 32768;
         lfo = (lfo < 0 ? -lfo : lfo) * 2 - 32768;            /* a triangle, Q15 */
+        lfo_p = lfo_c = 0;
+        if (ldepth) {                                        /* M11: the preset's LFO (0.1 .. 10 Hz): pitch +-1 semitone, cutoff +-2 octaves at 127 */
+            int32_t tri;
+            mod_ph += (uint32_t)(100 + lrate * lrate * 9900 / 16129) * 3117u;
+            tri = (int32_t)(mod_ph >> 16) - 32768;
+            tri = ((tri < 0 ? -tri : tri) * 2 - 32768) * ldepth / 127;   /* a triangle, Q15, scaled */
+            if (ldest != LFO_FILTER)
+                lfo_p = tri * 2;                             /* 1/65536 semitone: +-65536 */
+            if (ldest != LFO_PITCH)
+                lfo_c = tri * 3 >> 4;                        /* cutoff, Q8 steps: +-6144 = 24 steps, about 2 octaves */
+        }
         for (i = 0; i < CTL; i++)
             mix[i] = dmix[i] = 0;
         for (k = 0; k < ndq; k++)                            /* M7: the drum hits due at this control tick */
@@ -969,7 +1124,7 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         for (k = 0; k < NVOICE; k++) {
             voice_t *v = &trk[0].v[k];
             vmod_t m;
-            int32_t e;
+            int32_t e, fine;
             if (!v->active)
                 continue;
             env_tick(v);
@@ -977,15 +1132,31 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 continue;
             voices++;
             e = v->env >> 9;                                 /* Q15 */
+            fine = 0;
+            if (gl_step[k]) {                                /* M11: GLIDE */
+                int32_t tg = (int32_t)v->note * 65536, pc = v->pitch_cur + gl_step[k];
+                if (gl_step[k] > 0 ? pc >= tg : pc <= tg)
+                    pc = tg, gl_step[k] = 0;
+                v->pitch_cur = pc;
+                v->pitch16 = -1;                             /* (recomputed below, also on the last step) */
+            }
+            if (ldepth || v->pitch16 != (v->pitch_cur >> 12)) {   /* (else pitch16 is the note's: as before M11) */
+                int32_t pp = v->pitch_cur + lfo_p;
+                pp = pp < 0 ? 0 : pp;
+                v->pitch16 = pp >> 12;
+                fine = (pp & 4095) >> 8;                     /* 0..15 of 1/4096: the 1/16 semitone is 14.8 */
+            }
             m.inc = pitch_inc((uint32_t)clamp(v->pitch16, 0, 2047));
+            if (fine)
+                m.inc += (m.inc >> 12) * (uint32_t)fine;
             m.pitch16 = v->pitch16;
             m.amp0 = v->env_out;
             m.amp1 = e * v->vel / 127;
             v->env_out = m.amp1;
-            m.cutoff = ((cv[VP_FENV] - 64) * e) >> 6;
+            m.cutoff = (((cv[VP_FENV] - 64) * e) >> 6) + lfo_c;
             m.shape = (64 << 8) + ((lfo * cv[VP_S7]) >> 9);   /* (ANALOG: PWM DEPTH) */
             m.envq15 = e;
-            m.fine = 0;
+            m.fine = fine;
             if (c_engine == VS_PHASE) {                      /* M7: PHASE, then our filter (the FILTER page) */
                 static int32_t vb[CTL];
                 int32_t cut = (cv[VP_CUT] << 8) + m.cutoff, kd = ANALOG_K(cv[VP_RES]);

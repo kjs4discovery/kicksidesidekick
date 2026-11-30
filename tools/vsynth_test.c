@@ -138,12 +138,15 @@ static int cmp_d(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
+static uint8_t mem_main[VS_MEM_BYTES];
+static double steal_ratio[5];
+
 int main(void)
 {
-    static uint8_t mem[VS_MEM_BYTES];
+    uint8_t *mem = mem_main;
     uint32_t p;
     const char *dir = getenv("WAV");
-    vsynth_start(mem, sizeof mem);
+    vsynth_start(mem, sizeof mem_main);
     vsynth_tempo(120);
     {                                     /* M7: the presets' loudness (LEVELS=1: and each one's LEVEL to match) */
         static double ld[64], sorted[64];
@@ -306,6 +309,350 @@ int main(void)
                 check(pk2 <= 2000 && vsynth_stats()->drum_voices == 0, "a drum sound that does not end");
             }
         check(vsynth_stats()->drum_voices_max <= VS_DRUM_VOICES, "more drum voices than its own");
+    }
+    /* ----------------------------------------------------------------------------------------- M11 */
+    {                                     /* the new values of every stock preset are 0 (no stock sound changes in M11) */
+        uint32_t k;
+        for (p = 0; p < vsynth_presets(); p++)
+            for (k = VP_N_V1; k < VP_N; k++)
+                check(vsynth_stock(p)->v[k] == 0, "a stock preset has a new LFO / GLIDE value");
+        printf("M11: every stock preset has LFO RATE / DEPTH / TARGET and GLIDE at 0\n");
+    }
+    {                                     /* SCALE lock: every scale and root, and the maps of C */
+        static const uint8_t C_MAJ[12] = {0, 0, 2, 2, 4, 5, 5, 7, 7, 9, 9, 11};     /* C#, D#, F#, G#, A# fall one */
+        static const uint8_t C_PENT[12] = {0, 0, 2, 2, 4, 4, 4, 7, 7, 9, 9, 9};     /* C D E G A: F falls to E, B to A */
+        static const uint8_t C_BLUES[12] = {0, 0, 0, 3, 3, 5, 6, 7, 7, 7, 10, 10};  /* C Eb F Gb G Bb: C# D to C, E to Eb, G# A to G, B to Bb */
+        uint32_t kind, root, n, i, bad = 0;
+        for (kind = 0; kind < VSC_N; kind++)
+            for (root = 0; root < 12; root++) {
+                uint32_t mask = vsynth_scale_mask(kind, root);
+                for (n = 36; n < 100; n++) {
+                    uint32_t r = vsynth_snap(n, mask), j;
+                    if (!(mask >> (r % 12u) & 1u) || r > n || n - r > 3u)
+                        bad++;
+                    for (j = r + 1u; j < n; j++)  /* nearest below: no scale note between */
+                        if (mask >> (j % 12u) & 1u)
+                            bad++;
+                    if ((mask >> (n % 12u) & 1u) && r != n)
+                        bad++;
+                }
+            }
+        for (i = 0; i < 12; i++) {
+            check(vsynth_snap(60u + i, vsynth_scale_mask(VSC_MAJOR, 0)) == 60u + C_MAJ[i], "C MAJOR mapping");
+            check(vsynth_snap(60u + i, vsynth_scale_mask(VSC_PENT_MAJ, 0)) == 60u + C_PENT[i], "C MAJ PENTA mapping");
+            check(vsynth_snap(60u + i, vsynth_scale_mask(VSC_BLUES, 0)) == 60u + C_BLUES[i], "C BLUES mapping");
+        }
+        check(vsynth_scale_mask(VSC_MAJOR, 0) == 0xAB5u && vsynth_scale_mask(VSC_MINOR, 9) == vsynth_scale_mask(VSC_MAJOR, 0),
+              "A MINOR has the notes of C MAJOR");
+        check(vsynth_scale_mask(VSC_PENT_MIN, 9) == vsynth_scale_mask(VSC_PENT_MAJ, 0), "A MIN PENTA has the notes of C MAJ PENTA");
+        check(!bad, "SCALE lock: a note snapped wrongly");
+        printf("M11 SCALE lock: %u scales x 12 roots x 64 notes, every note in the scale or the nearest below it: %u wrong; the maps of C MAJOR, MAJ PENTA, BLUES as specified\n",
+               VSC_N, bad);
+    }
+    {                                     /* MORPH: AMOUNT 0 is A bit for bit, 127 is B's values; another engine: A */
+        uint32_t i, j, k, bad0 = 0, bad1 = 0, badn = 0, pairs = 0;
+        struct vs_preset m;
+        for (i = 0; i < vsynth_presets(); i++)
+            for (j = 0; j < vsynth_presets(); j++) {
+                const struct vs_preset *a = vsynth_stock(i), *b = vsynth_stock(j);
+                if (a->engine != b->engine) {
+                    vsynth_morph(&m, a, b, 127);
+                    if (memcmp(&m, a, sizeof m))
+                        badn++;
+                    continue;
+                }
+                pairs++;
+                vsynth_morph(&m, a, b, 0);
+                if (memcmp(&m, a, sizeof m))
+                    bad0++;
+                vsynth_morph(&m, a, b, 127);
+                for (k = 0; k < VP_N; k++)
+                    if (m.v[k] != b->v[k])
+                        bad1++;
+                if (memcmp(m.name, a->name, VS_NAME) || m.engine != a->engine)
+                    bad1++;
+            }
+        check(!bad0 && !bad1 && !badn, "MORPH ends");
+        printf("M11 MORPH: %u same-engine pairs: AMOUNT 0 == A bit for bit (%u wrong), 127 == B's values (%u wrong); another engine: A (%u wrong)\n",
+               pairs, bad0, bad1, badn);
+    }
+    {                                     /* VARY's rules */
+        uint32_t i, k, v, rng = 12345u, bad = 0, nv = 0, moved = 0;
+        for (i = 0; i < vsynth_presets(); i++) {
+            const struct vs_preset *a = vsynth_stock(i);
+            vsynth_load(a);                /* (vsynth_param: the engine's names and ranges) */
+            for (v = 0; v < 50; v++) {
+                struct vs_preset m;
+                vsynth_vary(&m, a, 127, &rng);
+                nv++;
+                if (m.engine != a->engine || memcmp(m.name, a->name, VS_NAME) || m.v[VP_LEVEL] != a->v[VP_LEVEL] ||
+                    m.v[VP_FUZZ] != a->v[VP_FUZZ] || m.v[VP_CRUSH] != a->v[VP_CRUSH] || m.version != a->version)
+                    bad++;
+                for (k = 0; k < VP_N; k++) {
+                    const struct vs_param *q = vsynth_param(k);
+                    if (m.v[k] < q->lo || m.v[k] > q->hi)
+                        bad++;
+                    if ((k == VP_CHO_MIX || k == VP_PHA_MIX || k == VP_DLY_MIX || k == VP_REV_MIX) && m.v[k] > a->v[k] + 16)
+                        bad++;
+                    if ((q->show == SHOW_NAMES || (k >= VP_ARP_PAT && k <= VP_ARP_GATE) || k >= VP_ARP_ON) && m.v[k] != a->v[k])
+                        bad++;
+                    if (m.v[k] != a->v[k])
+                        moved++;
+                }
+                vsynth_vary(&m, a, 0, &rng);   /* VARY 0: no change */
+                if (memcmp(&m, a, sizeof m))
+                    bad++;
+            }
+        }
+        check(!bad && moved > nv * 5u, "VARY broke a rule (or moved nothing)");
+        printf("M11 VARY: %u variations at VARY 127: LEVEL, FUZZ, CRUSH, engine, name, named / ARP / LFO / GLIDE values kept, all in range, FX mixes +16 at most: %u wrong; %u values moved\n",
+               nv, bad, moved);
+    }
+    {                                     /* VARY's loudness: 50 variations of every stock preset: the peak <= the loudest stock preset's + 1 dB */
+        static uint8_t vmem[VS_MEM_BYTES];
+        uint32_t i, v, worst = 0, loud = 0, rng = 777u, wi = 0;
+        struct vs_preset wm;
+        double r;
+        for (v = 0; v < 2u; v++)           /* pass 0: the stock presets; pass 1: their variations */
+            for (i = 0; i < vsynth_presets(); i++) {
+                uint32_t k;
+                for (k = 0; k < (v ? 50u : 1u); k++) {
+                    struct vs_preset m = *vsynth_stock(i);
+                    uint32_t pk;
+                    if (v)
+                        vsynth_vary(&m, vsynth_stock(i), 127, &rng);
+                    m.v[VP_ARP_ON] = 0;
+                    vsynth_stop();
+                    vsynth_start(vmem, sizeof vmem);   /* (the effects' lines clear) */
+                    vsynth_load(vsynth_stock(m.engine == VS_ANALOG ? 0 : 7));   /* (another engine for a block: the voices are killed) */
+                    run(0.01, &r, &pk, 0);
+                    vsynth_load(&m);
+                    chord(1);
+                    run(1.2, &r, &pk, 0);
+                    chord(0);
+                    if (!v)
+                        loud = pk > loud ? pk : loud;
+                    else {
+                        if (pk > worst) {
+                            worst = pk;
+                            wi = i;
+                            wm = m;
+                        }
+                    }
+                }
+            }
+        printf("M11 VARY loudness: the loudest stock preset's peak %u, the loudest of %u variations %u (%+.2f dB)\n", loud,
+               vsynth_presets() * 50u, worst, 20.0 * log10((double)worst / loud));
+        if ((double)worst > loud * 1.122) {   /* (what the loudest variation changed) */
+            uint32_t k;
+            printf("   the loudest: a variation of %.12s:", vsynth_stock(wi)->name);
+            for (k = 0; k < VP_N; k++)
+                if (wm.v[k] != vsynth_stock(wi)->v[k])
+                    printf(" [%u] %u->%u", k, vsynth_stock(wi)->v[k], wm.v[k]);
+            printf("\n");
+        }
+        check((double)worst <= loud * 1.122, "a variation is more than 1 dB louder than the loudest stock preset");
+        vsynth_stop();
+        vsynth_start(mem_main, sizeof mem_main);
+        vsynth_tempo(120);
+    }
+    {                                     /* LFO, GLIDE: the pitch and the cutoff measured; the steal click */
+        static uint8_t xmem[VS_MEM_BYTES];
+        struct vs_preset t;
+        uint32_t k;
+        double r, fmin = 1e9, fmax = 0, f;
+        uint32_t pk;
+        vsynth_stop();
+        vsynth_start(xmem, sizeof xmem);
+        run(0.01, &r, &pk, 0);            /* (a block: the stop's all-off is seen before any key) */
+        /* a sine on ANALOG, the filter open, every effect off: the frequency from zero crossings (interpolated) in 40 ms windows */
+        t = *named("E-GUITAR");
+        t.v[VP_S0] = 3;                   /* SIN */
+        t.v[VP_S1] = 0, t.v[VP_S2] = 0, t.v[VP_S3] = 0, t.v[VP_S4] = 0, t.v[VP_CUT] = 127, t.v[VP_RES] = 0, t.v[VP_FENV] = 64;
+        t.v[VP_ATK] = 0, t.v[VP_SUS] = 127, t.v[VP_ARP_ON] = 0, t.v[VP_REL] = 20, t.v[VP_S6] = 0, t.v[VP_S7] = 0;
+        for (k = VP_CHO_DEPTH; k <= VP_FUZZ; k++)
+            if (k == VP_CHO_MIX || k == VP_TREM_DEPTH || k == VP_PHA_MIX || k == VP_CRUSH || k == VP_DLY_MIX || k == VP_FUZZ)
+                t.v[k] = 0;
+        t.v[VP_REV_MIX] = 0;
+        t.v[VP_LFO_RATE] = 64, t.v[VP_LFO_DEPTH] = 127, t.v[VP_LFO_DEST] = LFO_PITCH;
+        vsynth_load(&t);
+        vsynth_key(81, 1);                /* A5, 880 Hz */
+        run(0.3, &r, &pk, 0);
+        {
+            uint32_t w;
+            for (w = 0; w < 40u; w++) {   /* 40 windows of 40 ms: 1.6 s (the LFO at 2.6 Hz: four periods) */
+                uint32_t i, nc = 0;
+                double tf = 0, tl = 0;
+                run(0.04, &r, &pk, 0);
+                for (i = 1; i < ncap; i++)
+                    if (cap[i - 1] < 0 && cap[i] >= 0) {
+                        double x = i - 1 + (double)(-cap[i - 1]) / (cap[i] - cap[i - 1]);
+                        if (!nc)
+                            tf = x;
+                        tl = x, nc++;
+                    }
+                if (nc >= 5) {
+                    f = (nc - 1) * 44100.0 / (tl - tf);
+                    fmin = f < fmin ? f : fmin;
+                    fmax = f > fmax ? f : fmax;
+                }
+            }
+        }
+        printf("M11 LFO PITCH depth 127: 880 Hz sine swings %.1f .. %.1f Hz (%.2f semitones each way; want about 1)\n", fmin, fmax,
+               12.0 * log2(fmax / fmin) / 2.0);
+        check(12.0 * log2(fmax / fmin) / 2.0 > 0.85 && 12.0 * log2(fmax / fmin) / 2.0 < 1.15, "LFO PITCH at depth 127 is not about +-1 semitone");
+        vsynth_key(81, 0);
+        run(0.5, &r, &pk, 0);
+        {                                 /* depth 0: the pitch holds (no LFO), and the sound is the 0.10.7 sound */
+            double a, b;
+            t.v[VP_LFO_DEPTH] = 0;
+            vsynth_load(&t);
+            vsynth_key(81, 1);
+            run(0.3, &r, &pk, 0);
+            fmin = 1e9, fmax = 0;
+            for (k = 0; k < 20u; k++) {
+                uint32_t i, nc = 0;
+                double tf = 0, tl = 0;
+                run(0.04, &r, &pk, 0);
+                for (i = 1; i < ncap; i++)
+                    if (cap[i - 1] < 0 && cap[i] >= 0) {
+                        double x = i - 1 + (double)(-cap[i - 1]) / (cap[i] - cap[i - 1]);
+                        if (!nc)
+                            tf = x;
+                        tl = x, nc++;
+                    }
+                f = (nc - 1) * 44100.0 / (tl - tf);
+                fmin = f < fmin ? f : fmin;
+                fmax = f > fmax ? f : fmax;
+            }
+            a = fmin, b = fmax;
+            printf("M11 LFO depth 0: %.1f .. %.1f Hz (steady)\n", a, b);
+            check(b / a < 1.01, "LFO depth 0 moved the pitch");
+            vsynth_key(81, 0);
+            run(0.5, &r, &pk, 0);
+        }
+        {                                 /* FILTER: the cutoff moves (a saw through a low cutoff: the level swings), PITCH-only does not */
+            double lo = 1e18, hi = 0, lo0 = 1e18, hi0 = 0;
+            uint32_t pass;
+            for (pass = 0; pass < 2u; pass++) {
+                t.v[VP_S0] = 0;           /* SAW */
+                t.v[VP_CUT] = 52, t.v[VP_RES] = 30;
+                t.v[VP_LFO_DEPTH] = pass ? 0 : 127, t.v[VP_LFO_DEST] = LFO_FILTER, t.v[VP_LFO_RATE] = 64;
+                vsynth_load(&t);
+                vsynth_key(45, 1);
+                run(0.3, &r, &pk, 0);
+                for (k = 0; k < 40u; k++) {
+                    uint32_t i;
+                    double sum = 0;
+                    run(0.04, &r, &pk, 0);
+                    for (i = 0; i < ncap; i++)
+                        sum += (double)cap[i] * cap[i];
+                    sum = sqrt(sum / ncap);
+                    if (pass)
+                        lo0 = sum < lo0 ? sum : lo0, hi0 = sum > hi0 ? sum : hi0;
+                    else
+                        lo = sum < lo ? sum : lo, hi = sum > hi ? sum : hi;
+                }
+                vsynth_key(45, 0);
+                run(0.5, &r, &pk, 0);
+            }
+            printf("M11 LFO FILTER depth 127: a saw's level swings %.0f .. %.0f (x%.2f); depth 0: x%.3f\n", lo, hi, hi / lo, hi0 / lo0);
+            check(hi / lo > 1.5 && hi0 / lo0 < 1.1, "LFO FILTER does not move the cutoff");
+        }
+        {                                 /* GLIDE: the new note's pitch slides from the last note, reaching it within the time */
+            uint32_t g;
+            for (g = 0; g < 3u; g++) {
+                static const uint32_t GL[3] = {40, 64, 100};   /* ~99, 254, 620 ms */
+                double ms = GL[g] * GL[g] * 1000.0 / 16129.0, f0 = 0, fe = 0, fh = 0;
+                uint32_t i, nc;
+                double tf, tl;
+                t.v[VP_S0] = 3, t.v[VP_CUT] = 127, t.v[VP_RES] = 0, t.v[VP_LFO_DEPTH] = 0, t.v[VP_GLIDE] = (uint8_t)GL[g];
+                vsynth_load(&t);
+                vsynth_key(60, 1);        /* C4, then C5 an octave up */
+                run(0.3, &r, &pk, 0);
+                vsynth_key(60, 0);
+                run(0.4, &r, &pk, 0);
+                vsynth_key(72, 1);
+                run(0.012, &r, &pk, 0);   /* the first 12 ms: still near C4 */
+                nc = 0, tf = tl = 0;
+                for (i = 1; i < ncap; i++)
+                    if (cap[i - 1] < 0 && cap[i] >= 0) {
+                        double x = i - 1 + (double)(-cap[i - 1]) / (cap[i] - cap[i - 1]);
+                        if (!nc)
+                            tf = x;
+                        tl = x, nc++;
+                    }
+                f0 = nc > 1 ? (nc - 1) * 44100.0 / (tl - tf) : 0;
+                run(ms / 1000.0 / 2.0 - 0.012, &r, &pk, 0);
+                run(0.03, &r, &pk, 0);     /* about half way */
+                nc = 0, tf = tl = 0;
+                for (i = 1; i < ncap; i++)
+                    if (cap[i - 1] < 0 && cap[i] >= 0) {
+                        double x = i - 1 + (double)(-cap[i - 1]) / (cap[i] - cap[i - 1]);
+                        if (!nc)
+                            tf = x;
+                        tl = x, nc++;
+                    }
+                fh = nc > 1 ? (nc - 1) * 44100.0 / (tl - tf) : 0;
+                run(ms / 1000.0 / 2.0 + 0.1, &r, &pk, 0);   /* past the time */
+                run(0.04, &r, &pk, 0);
+                nc = 0, tf = tl = 0;
+                for (i = 1; i < ncap; i++)
+                    if (cap[i - 1] < 0 && cap[i] >= 0) {
+                        double x = i - 1 + (double)(-cap[i - 1]) / (cap[i] - cap[i - 1]);
+                        if (!nc)
+                            tf = x;
+                        tl = x, nc++;
+                    }
+                fe = nc > 1 ? (nc - 1) * 44100.0 / (tl - tf) : 0;
+                printf("M11 GLIDE %3u (%.0f ms): C4 -> C5: %.1f Hz at 12 ms, %.1f Hz half way, %.1f Hz after the time (C5 523.3)\n", GL[g], ms,
+                       f0, fh, fe);
+                check(f0 > 255 && f0 < 340 && fh > 330 && fh < 500 && fe > 520 && fe < 527, "GLIDE");
+                vsynth_key(72, 0);
+                run(0.5, &r, &pk, 0);
+            }
+            t.v[VP_GLIDE] = 0;
+        }
+        {                                 /* the voice-steal click: the largest sample-to-sample jump in 20 ms after a steal, vs a normal note-on */
+            static const char *const PADS[5] = {"NEON PAD", "DUSK STRINGS", "E-PIANO", "SAW STRINGS", "STAB 84"};
+            uint32_t pd;
+            for (pd = 0; pd < 5u; pd++) {
+                double jump[2];
+                uint32_t mode;
+                for (mode = 0; mode < 2u; mode++) {   /* 0: a normal note-on (7 voices held, the 8th is free); 1: a steal (8 held, a 9th) */
+                    uint32_t i, j, n_held = mode ? 8u : 7u;
+                    int32_t last = 0, mx = 0;
+                    vsynth_stop();
+                    vsynth_start(xmem, sizeof xmem);
+                    run(0.01, &r, &pk, 0);
+                    t = *named(PADS[pd]);
+                    t.v[VP_ARP_ON] = 0;
+                    vsynth_load(&t);
+                    for (i = 0; i < n_held; i++)
+                        vsynth_key(48 + 4 * i, 1);
+                    run(3.0, &r, &pk, 0);
+                    vsynth_key(48 + 4 * n_held, 1);
+                    run(0.05, &r, &pk, 0);
+                    for (j = 0; j < (uint32_t)(0.02 * 44100); j++) {   /* (the first 20 ms after the note-on) */
+                        int32_t d;
+                        if (j == 0)
+                            last = cap[0];
+                        d = cap[j] - last;
+                        d = d < 0 ? -d : d;
+                        mx = d > mx ? d : mx;
+                        last = cap[j];
+                    }
+                    jump[mode] = mx;
+                }
+                printf("M11 steal click, %-12s: largest sample-to-sample jump in 20 ms: normal note-on %.0f, steal %.0f (x%.2f)\n", PADS[pd],
+                       jump[0], jump[1], jump[1] / (jump[0] + 1));
+                steal_ratio[pd] = jump[1] / (jump[0] + 1);
+                check(steal_ratio[pd] <= 2.0, "a voice steal clicks more than twice a normal note-on");
+            }
+        }
+        vsynth_stop();
+        vsynth_start(mem_main, sizeof mem_main);
+        vsynth_tempo(120);
     }
     printf("voices at most %u, notes %u: %s\n", vsynth_stats()->voices_max, vsynth_stats()->notes,
            fails ? "FAILURES" : "ALL PASS");

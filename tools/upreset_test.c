@@ -209,6 +209,26 @@ int main(void)
         CHECK("3. a save cut at every flash operation, three rounds (both copies): old or new, never mixed", bad == 0 && n_cuts > 6);
         printf("   (%d cuts; a save is %ld operations)\n", n_cuts, total);
     }
+    /* M11: the record's four new values live in what were pad bytes (VP_N 37 -> 41; the container does not look inside a record) */
+    {
+        struct vs_preset old = mk("M10 RECORD", 5), nw = mk("M11 RECORD", 6);
+        uint32_t k;
+        int same_old, same_new, zero_old;
+        for (k = VP_N_V1; k < VP_N; k++)
+            old.v[k] = 0;                          /* an M10 record: its pad bytes are 0 */
+        for (k = VP_N_V1; k < VP_N; k++)
+            nw.v[k] = (uint8_t)(20 + k);
+        memset(nor, 0xFF, sizeof nor);
+        upreset_save(1, &old);
+        upreset_save(2, &nw);
+        upreset_boot();
+        same_old = !memcmp(slots[1], &old, UP_REC);
+        same_new = !memcmp(slots[2], &nw, UP_REC);
+        zero_old = slots[1][2 + 12 + 37] == 0 && slots[1][2 + 12 + 38] == 0 && slots[1][2 + 12 + 39] == 0 && slots[1][2 + 12 + 40] == 0;
+        CHECK("M11. an M10 record (new values 0) and an M11 record (new values set) are stored and read back byte for byte",
+              same_old && same_new && zero_old && VP_N == 41 && sizeof(struct vs_preset) == UP_REC);
+        CHECK("M11. the container's layout is unchanged (8 + 30 x 64 = 1,928 bytes)", UP_BYTES == 1928u && UP_REC == 64u);
+    }
     /* 5: nothing outside the object (checked in every erase / program above) */
     CHECK("5. no flash operation outside 0xDE000..0xDFFFF", fails == 0);
     printf(fails ? "upreset_test: FAILED (%d)\n" : "upreset_test: all ok\n", fails);
