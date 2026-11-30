@@ -1263,3 +1263,13 @@ M11's THEORY lessons are gone; the third mode is now **THEORY PLAYGROUND** (a tr
 - **A nugget:** HOOK (PLAY starts), then DO THIS bar (top) and controls bar (bottom) around one picture. PLAY start / stop, SELECT (press) restart from the HOOK, GLO help (the HOOK screen again), HOME the list (held 2 s: the mode screen), OCT- / OCT+ the keys' octave. MAKE IT SAD: K1 the song, K2 MAJOR / MINOR. Every other knob or button shows the NOT IMPLEMENTED box ("NOT IN THIS NUGGET" for a knob).
 - **The celebration** (the goal reached): mascot, fireworks, a key-light sweep and one line, about 3 s; the music goes on.
 - SYNTH, SONG LEARN and BACKTRACK behave as in 0.11.0 (the audio is sample for sample the same).
+
+## M13 (0.13.0-m13: COMPING LAB; docs/plan-M13.md; decisions docs/decisions-M13.md)
+
+THEORY PLAYGROUND's list has a fourth item, **COMPING LAB** (a try-it build, not for the Hub or the website); the three nuggets behave as in 0.12.0. See docs/reference.md, "COMPING LAB".
+
+- **The music:** one of four backtracks' verse loops (K1: POP, MINOR, JAZZ, BLUES). The right hand is the band's harmony layer and the left hand its bass layer, both GM Acoustic Grand, played from the pattern (K2) at a level (K3); drums optional (SEQ); the melody is silent. K4 chooses both hands, the right only or the left only; PRESETS the key; SELECT the tempo (60-160).
+- **Timing:** the pattern, level, key and the hands / drums take effect at the next bar line, the progression at the next phrase (BACKTRACK's swap, "NEXT: ..." under the squares).
+- **The screen:** DO THIS bar, settings, chord strip, RH / LH rhythm squares with a playhead (the left hand's with their degrees), the pattern's about line, the controls bar.
+- **Patterns:** `tools/comp_patterns.txt` (edit by ear) -> `tools/comp_patterns.py` -> `firmware/app/comp_patterns.h` and `tools/fm1song/comp_patterns_data.py`. Eight patterns of ten fit; ALBERTI and STRIDE are commented out.
+- SONG LEARN, BACKTRACK, SYNTH and the three nuggets behave as in 0.12.0.

@@ -17,7 +17,7 @@ It also shows the parts as ukulele and bass tab, and it has a SYNTH mode with pr
   melody) and the screen shows that part as chords, keys, ukulele or tab. Each part has levels from simple to
   detailed.
 - **BACKTRACK**: jam over a band; chord loops in many styles to play or sing over.
-- **THEORY PLAYGROUND** (beta): three playful nuggets - be the bass player, make a song sad, fill the gap in the blues - each with a goal, no scores.
+- **THEORY PLAYGROUND** (beta): three playful nuggets - be the bass player, make a song sad, fill the gap in the blues - each with a goal, no scores; and a COMPING LAB to hear and see how a pianist plays behind a band (patterns, levels, hands).
 - **SYNTH**: play the FM-1 as a synthesizer, with presets, an arpeggiator, effects, an LFO with glide, preset morphing and a scale lock.
 - **Built-in starter library**: 15 songs and 42 backtracks are inside the firmware, so a new unit has something to play
   at once. Songs are public-domain tunes with the project's own arrangements.

@@ -2,7 +2,7 @@
 <!-- Copyright: The KickSide author -->
 # KickSide - Your Musical SideKick: controls reference
 
-**For firmware 0.12.0 (0.12.0-m12, a try-it build). controls.md is the history.** Written from the firmware's code (the help tables,
+**For firmware 0.13.0 (0.13.0-m13, a try-it build). controls.md is the history.** Written from the firmware's code (the help tables,
 `learn_jobs`, the legends, the settings rows, the pop-up texts), not from controls.md. Every control is named as printed on the
 panel. No screenshots.
 
@@ -172,7 +172,7 @@ The settings are the same rows as in SONG LEARN.
 
 "NO BACKTRACKS / Please visit our website / to download songs." (the BACKTRACK screen); PLAY does nothing.
 
-## THEORY PLAYGROUND (for firmware 0.12.0, a try-it build)
+## THEORY PLAYGROUND (for firmware 0.13.0, a try-it build)
 
 Three "nuggets" of 60-90 seconds each: you play or turn something with a goal, nothing is scored, and a miss costs nothing. Each has four steps: a HOOK (the question, what you will do, the controls), the DO (the goal as one big picture filling up), the AHA (the KickSide mascot, fireworks and a sweep of the key lights, about 3 s, the music goes on, one line of explanation) and PLAY WITH IT (the loop goes on until PLAY or HOME). It runs on BACKTRACK's engine; BACKTRACK's choices are kept and given back when you leave. Two bars are always on screen: DO THIS at the top (what to do now) and the controls at the bottom (what works now).
 
@@ -194,6 +194,30 @@ Three "nuggets" of 60-90 seconds each: you play or turn something with a goal, n
 | K1 | MAKE IT SAD: the song (the other nuggets: "NOT IN THIS NUGGET") |
 | K2 | MAKE IT SAD: MAJOR / MINOR |
 | other knobs and buttons | no job (the NOT IMPLEMENTED box) |
+
+### COMPING LAB (the list's fourth item, for firmware 0.13.0, a try-it build)
+
+How a pianist plays behind a band, to hear and to see. No goal, no celebration. The band is one of four progressions' verse loops (backtracks 1, 15, 24 and 20); your two hands are the band's harmony layer (the right hand: chords, in the middle of the keyboard) and bass layer (the left hand: the bass register), both on GM Acoustic Grand, from the **pattern** (a comping style: BALLAD, POP EIGHTHS, TRESILLO, CHARLESTON, BOSSA NOVA, REGGAE SKANK, FUNK STABS, BOOGIE-WOOGIE) at one of three **levels** (SIMPLE, MEDIUM, BUSY). The melody is silent; the drums are off until SEQ. The patterns are in `tools/comp_patterns.txt` (edit them by ear; `tools/comp_patterns.py` makes the firmware's table).
+
+| Control | Does |
+|---|---|
+| K1 | the progression: POP (C G Am F, backtrack 1), MINOR (15), JAZZ (24 TURNAROUND), BLUES (20, 12 bars): at the next phrase |
+| K2 | the pattern (its default tempo too, unless SELECT has been turned): at the next bar line |
+| K3 | the level, SIMPLE / MEDIUM / BUSY: at the next bar line |
+| K4 | the hands: BOTH / RIGHT ONLY / LEFT ONLY: at the next bar line; the silent hand's notes are not sent and its squares go dim |
+| PRESETS | the key (12 semitones): at the next bar line |
+| SELECT | the tempo, 60-160 BPM |
+| SEQ | the drums on / off, at the next bar line: the pattern's own groove on the GM kit, quieter than the piano, the same at every level |
+| PLAY | start / stop (the count-in as set) |
+| GLO | the help (the controls) |
+| HOME, a tap | the list; held 2 s: the mode screen |
+| ALGORITHM | no job ("NOT IN THIS NUGGET") |
+
+A change that waits shows "NEXT: ..." in the line under the squares. A value pop-up names each turn ("Style: BOSSA NOVA", "Level: BUSY", "Hands: LEFT ONLY", "Drums: ON").
+
+**The screen**, top to bottom: the DO THIS bar ("Turn K2 for a new style, K3 for more notes"; after a few turns "Try K4: one hand at a time"; after a K4 turn "SEQ adds drums"; "Press PLAY to start" while it is stopped); the settings (progression, key, tempo, drums; pattern, level, hands); the chord strip (four boxes with the chord names, the bar playing lit; BLUES shows the 12 bars four at a time); the rhythm grid: **RH** and **LH** rows of 16 squares (12 for a swung pattern; beats labelled "1 E & A", "1 . A"), a bright square where a note starts, a lighter one where it is held, an outline for a rest, a dot for a ghost note; the left hand's squares show the note's degree (R 3 5 6 b7 8; A leads to the next chord); the column playing is outlined and its notes flash; "BAR 1/2" / "BAR 2/2" for a two-bar pattern; the pattern's about line; the controls bar.
+
+The patterns (default tempo): BALLAD 72, POP EIGHTHS 104, TRESILLO 100, CHARLESTON 132 (swung), BOSSA NOVA 128, REGGAE SKANK 76, FUNK STABS 100, BOOGIE-WOOGIE 120 (swung). ALBERTI and STRIDE are in `tools/comp_patterns.txt` as comments: they were dropped to keep the app space (decisions-M13 M13-05).
 
 ## SYNTH
 
