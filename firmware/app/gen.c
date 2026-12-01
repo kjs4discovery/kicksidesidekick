@@ -67,7 +67,7 @@ static const char *const GROOVE[5][2][8] = {
 };
 static const uint8_t GROOVE_BARS[5] = {1, 2, 2, 1, 1};
 
-static uint32_t u16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
+static uint32_t gen_u16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static void w32(uint8_t *p, uint32_t v)
 {
     p[0] = (uint8_t)v;
@@ -75,7 +75,7 @@ static void w32(uint8_t *p, uint32_t v)
     p[2] = (uint8_t)(v >> 16);
     p[3] = (uint8_t)(v >> 24);
 }
-static uint32_t r32(const uint8_t *p) { return u16(p) | u16(p + 2) << 16; }
+static uint32_t r32(const uint8_t *p) { return gen_u16(p) | gen_u16(p + 2) << 16; }
 
 /* ------------------------------------------------------------------- the notes out --- */
 struct out {
@@ -186,7 +186,7 @@ static int cells_next(struct cells *it, struct cell *c)
 }
 
 /* a voicing's notes (the zeros left out), in order */
-static uint32_t voicing(const struct song *s, uint32_t ev, uint32_t level, uint8_t *v)
+static uint32_t gen_voicing(const struct song *s, uint32_t ev, uint32_t level, uint8_t *v)
 {
     const uint8_t *p = song_cevt_voicing(s, ev, level);
     uint32_t i, n = 0;
@@ -222,8 +222,8 @@ static void harmony(const struct song *s, struct out *o)
             continue;
         start = c.bar * bpb * PPQ + c.beat * PPQ;
         dur = c.len * PPQ;
-        n1 = voicing(s, c.ev, 1, v1);
-        n2 = voicing(s, c.ev, 2, v2);
+        n1 = gen_voicing(s, c.ev, 1, v1);
+        n2 = gen_voicing(s, c.ev, 2, v2);
         if (c.bar == final) {             /* the last bar: held, at every level */
             for (lv = 1; lv <= 5u; lv++)
                 for (i = 0; i < (lv <= 2u ? n1 : n2); i++)
@@ -627,8 +627,8 @@ static void bt_harmony(const struct song *s, struct out *o)
         start = bar0 + c.beat * PPQ;
         dur = c.len * PPQ;
         cend = start + dur;
-        n1 = voicing(s, c.ev, 1, v1);
-        n2 = voicing(s, c.ev, 2, v2);
+        n1 = gen_voicing(s, c.ev, 1, v1);
+        n2 = gen_voicing(s, c.ev, 2, v2);
         sort8(v2, n2);
         if (c.bar == final) {             /* the last bar: held (CLOSE at tiers 1-2, WIDE at 3-4) */
             for (lv = 1; lv <= 4u; lv++)
@@ -798,12 +798,12 @@ int32_t song_nt_notes(const struct song *s, const uint8_t *c, uint32_t len, void
     int bad = 0;
     if (!c || len < 4u)
         return -1;
-    npat = u16(c);
-    nb = u16(c + 2);
+    npat = gen_u16(c);
+    nb = gen_u16(c + 2);
     if (nb != s->bar_count || npat > nb || len < 4u + 2u * nb)
         return -1;
     for (b = 0; b < nb; b++) {
-        uint32_t x = u16(c + 4 + 2 * b);
+        uint32_t x = gen_u16(c + 4 + 2 * b);
         if (x != 0xFFFFu && x >= npat)
             return -1;
     }
@@ -812,7 +812,7 @@ int32_t song_nt_notes(const struct song *s, const uint8_t *c, uint32_t len, void
         uint32_t n, q, ext = 0, uses = 0;
         if (p + 2u > len)
             return -1;
-        n = u16(c + p);
+        n = gen_u16(c + p);
         p += 2u;
         if (n < 1u || n > SONG_NT_PATTERN)
             return -1;
@@ -831,7 +831,7 @@ int32_t song_nt_notes(const struct song *s, const uint8_t *c, uint32_t len, void
         }
         for (b = 0; b < nb; b++) {
             uint32_t t0;
-            if (u16(c + 4 + 2 * b) != k)
+            if (gen_u16(c + 4 + 2 * b) != k)
                 continue;
             t0 = b * s->bar_ticks;
             if (ext > s->end_tick - t0)   /* a note runs past the end of the song */
