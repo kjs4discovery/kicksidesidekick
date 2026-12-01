@@ -4,7 +4,7 @@
 
 Play-along firmware for the **M-VAVE FM-1** synthesizer. The band plays drums, bass, harmony and melody; you mute one
 layer and the screen shows what to play. The first use is "mute the harmony, read the chords" for piano players.
-It also shows the parts as ukulele and bass tab, and it has a SYNTH mode with presets.
+It also shows the parts as ukulele and bass tab, and it has a SIMPLE SYNTH mode with presets.
 
 > **Beta software (0.x). Installing any custom firmware is at your own risk.** KickSide replaces the firmware on your
 > FM-1. It has been developed and tested on one unit, and a bad install can leave an FM-1 not starting until you
@@ -17,8 +17,8 @@ It also shows the parts as ukulele and bass tab, and it has a SYNTH mode with pr
   melody) and the screen shows that part as chords, keys, ukulele or tab. Each part has levels from simple to
   detailed.
 - **BACKTRACK**: jam over a band; chord loops in many styles to play or sing over.
-- **THEORY PLAYGROUND** (beta): three playful nuggets - be the bass player, make a song sad, fill the gap in the blues - each with a goal, no scores; and a COMPING LAB to hear and see how a pianist plays behind a band (patterns, levels, hands).
-- **SYNTH**: play the FM-1 as a synthesizer, with presets, an arpeggiator, effects, an LFO with glide, preset morphing and a scale lock.
+- **THEORY PLAYGROUND** (beta): short, hands-on lessons, no scores - BASS LAB (hear a bass line, then play it), CALL & RESPONSE (a harmonica calls, you answer, over a 12-bar blues), MAKE IT SAD (any song, major or minor), COMPING LAB (how a pianist plays behind a band: patterns, levels, hands) - grouped in a list, each with a welcome screen and an info window (GLO).
+- **SIMPLE SYNTH**: play the FM-1 as a synthesizer, with presets, an arpeggiator, effects, an LFO with glide, preset morphing and a live waveform view.
 - **Built-in starter library**: 15 songs and 42 backtracks are inside the firmware, so a new unit has something to play
   at once. Songs are public-domain tunes with the project's own arrangements.
 - **Your own songs**: made on a laptop (from a MIDI file or by hand) and sent over USB with `tools/fm1song.sh`.

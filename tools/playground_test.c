@@ -97,6 +97,21 @@ static void test_mood(void)
     CHECK(pg_mood_note(67, 7, 1) == 67 && pg_mood_note(71, 7, 1) == 70 && pg_mood_note(74, 7, 1) == 74, "G B D -> G Bb D (a minor tonic)");
 }
 
+static void test_mood_raise(void)       /* M14: mood 2, a minor song in MAJOR: its b3, b6 and b7 (3, 8, 10 above the tonic) one semitone up, nothing else */
+{
+    uint32_t root, oct, pc;
+    for (root = 0; root < 12; root++)
+        for (oct = 2; oct <= 7; oct++)
+            for (pc = 0; pc < 12; pc++) {
+                uint32_t n = 12u * oct + pc, d = (pc + 12u - root) % 12u, want = (d == 3u || d == 8u || d == 10u) ? n + 1u : n;
+                CHECK(pg_mood_note(n, root, 2) == want, "mood 2, root %u: note %u -> %u (want %u)", root, n, pg_mood_note(n, root, 2), want);
+                CHECK(pg_mood_note(n, root, 0) == n, "mood 0 leaves note %u alone", n);
+            }
+    /* A minor (root 9): A C E (i) -> A C# E (A major); F (bVI) -> F#; G (bVII) -> G#; the 5th, the tonic and the 2nd, 4th stay */
+    CHECK(pg_mood_note(60, 9, 2) == 61 && pg_mood_note(65, 9, 2) == 66 && pg_mood_note(67, 9, 2) == 68, "A minor: C F G -> C# F# G#");
+    CHECK(pg_mood_note(69, 9, 2) == 69 && pg_mood_note(64, 9, 2) == 64 && pg_mood_note(71, 9, 2) == 71 && pg_mood_note(62, 9, 2) == 62, "A E B D stay");
+}
+
 static void test_mood_goal(void)
 {
     struct pg_mg g = {0, 0};
@@ -171,6 +186,7 @@ int main(void)
     test_window();
     test_bass_goal();
     test_mood();
+    test_mood_raise();
     test_mood_goal();
     test_gaps();
     test_gap_goal();

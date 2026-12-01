@@ -379,7 +379,7 @@ static void cl_grid(const struct cl_view *v)
         cv_text(2, 16, &FONT_XS, "RH", hp == 2u ? C_DIM : C_HI);
         cv_text(2, 36, &FONT_XS, "LH", hp == 1u ? C_DIM : COL_CH);
     } else {
-        cv_text(2, 26, &FONT_XS, "BASS", cl.tp ? C_DIM : COL_CH);
+        cv_text(1, 28, &FONT_T, "BASS", cl.tp ? C_DIM : COL_CH);
     }
     if (v->step < v->len)                /* the playhead: the column outlined */
         frame_rect(25 + (int32_t)v->step * pitch, 12, sw + 2, cl.bass ? 40 : 41, C_WHITE);

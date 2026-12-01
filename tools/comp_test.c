@@ -63,7 +63,7 @@ static void tables(void)
                 CHECK(strlen(lh) == len, "%s L%u LH bar %u: %zu characters", c->name, k + 1u, a, strlen(lh));
                 for (b = 0; b < len; b++) {
                     CHECK(strchr("xog-.", rh[b]), "%s L%u RH %c", c->name, k + 1u, rh[b]);
-                    CHECK(strchr("RTFOASrtfoas-.7", lh[b]), "%s L%u LH %c", c->name, k + 1u, lh[b]);
+                    CHECK(strchr("RTFOASrtfoas-.7PDpd", lh[b]), "%s L%u LH %c", c->name, k + 1u, lh[b]);
                 }
             }
 #if COMP_WHAT
@@ -89,8 +89,8 @@ static void letters(void)
         for (rp = 0; rp < 12u; rp++) {
             uint32_t mask = (MASK[c] << rp | MASK[c] >> (12u - rp)) & 0xFFFu;
             uint32_t root = bass_root_pc(rp), fifth = root + 7u <= 40u ? root + 7u : root - 5u, third = third_above(root, rp, mask);
-            uint32_t s6 = bass_pick('S', root, fifth, third, root), s7 = bass_pick('7', root, fifth, third, root);
-            uint32_t t = bass_pick('T', root, fifth, third, root), ls = bass_pick('s', root, fifth, third, root);
+            uint32_t s6 = bass_pick('S', root, fifth, third, root, 36u, 0), s7 = bass_pick('7', root, fifth, third, root, 36u, 0);
+            uint32_t t = bass_pick('T', root, fifth, third, root, 36u, 0), ls = bass_pick('s', root, fifth, third, root, 36u, 0);
             CHECK(s6 % 12u == (rp + 9u) % 12u && s6 > root && s6 - root == 9u, "chord %u root %u: the 6th is %u", c, rp, s6);
             CHECK(s7 % 12u == (rp + 10u) % 12u && s7 - root == 10u, "chord %u root %u: the flat 7th is %u", c, rp, s7);
             CHECK(ls == s6, "chord %u root %u: lower case s", c, rp);
@@ -99,12 +99,38 @@ static void letters(void)
         }
 }
 
+/* M14 (BASS LAB): P is the key's home note (C2 for a major file, A1 for a minor one) whatever the chord; D is a scale note (major, or natural minor) one or two semitones
+ * from the next chord's root: below it if that root is above this chord's, else above it; checked for every pair of roots of both keys */
+static void letters_pd(void)
+{
+    uint32_t minor, rp, np;
+    for (minor = 0; minor < 2u; minor++) {
+        uint32_t home = bass_root_pc(minor ? 9u : 0u), sc = minor ? 0x5ADu : 0xAB5u;
+        for (rp = 0; rp < 12u; rp++)
+            for (np = 0; np < 12u; np++) {
+                uint32_t root = bass_root_pc(rp), nxt = bass_root_pc(np), fifth = root + 7u <= 40u ? root + 7u : root - 5u;
+                uint32_t p = bass_pick('P', root, fifth, root + 4u, nxt, home, minor), pl = bass_pick('p', root, fifth, root + 4u, nxt, home, minor);
+                uint32_t d = bass_pick('D', root, fifth, root + 4u, nxt, home, minor), dl = bass_pick('d', root, fifth, root + 4u, nxt, home, minor);
+                int32_t gap = (int32_t)d - (int32_t)nxt, in_scale = (int)(sc >> ((d + 12u - home % 12u) % 12u) & 1u);
+                CHECK(p == home && pl == home, "P is the home note %u (got %u) over root %u", home, p, rp);
+                CHECK(d == dl, "lower case d is D");
+                CHECK(gap != 0 && gap >= -2 && gap <= 2, "D %u is 1 or 2 semitones from the next root %u (%d)", d, nxt, gap);
+                CHECK((nxt > root ? gap < 0 : gap > 0), "D approaches from %s (root %u next %u): gap %d", nxt > root ? "below" : "above", rp, np, gap);
+                if (!in_scale) {                 /* (neither candidate is in the scale: the semitone) */
+                    uint32_t k1 = nxt > root ? nxt - 1u : nxt + 1u, k2 = nxt > root ? nxt - 2u : nxt + 2u;
+                    CHECK(!(sc >> ((k1 + 12u - home % 12u) % 12u) & 1u) && !(sc >> ((k2 + 12u - home % 12u) % 12u) & 1u) && d == k1,
+                          "D %u is out of the scale although a candidate is in it (minor %u root %u next %u)", d, minor, rp, np);
+                }
+            }
+    }
+}
+
 static uint8_t dec[131072];
 static uint32_t pitch_for(char ch, const struct song *s, uint32_t bar)
 {
     uint32_t ev = song_bar_chord(s, bar), rp = song_cevt_root(s, ev), mask = song_cevt_mask(s, ev), root = bass_root_pc(rp);
     uint32_t fifth = root + 7u <= 40u ? root + 7u : root - 5u, nxt = bar + 1u < s->bar_count ? bass_root_pc(song_cevt_root(s, song_bar_chord(s, bar + 1u))) : root;
-    return bass_pick(ch, root, fifth, third_above(root, rp, mask), nxt);
+    return bass_pick(ch, root, fifth, third_above(root, rp, mask), nxt, bass_home(s), s->key_mode == 1u);
 }
 
 static void built(const char *dir)
@@ -222,6 +248,7 @@ int main(int argc, char **argv)
 {
     tables();
     letters();
+    letters_pd();
     if (argc > 1)
         built(argv[1]);
     printf("comp_test: %d checks, %d failures\n", checks, failures);

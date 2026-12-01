@@ -572,6 +572,8 @@ __attribute__((noinline)) static void cr_tick(void)
             cr_note_off();
             pg.cr_note = note | 0x100u;
             synth_midi(0x90u | PG_HARM_CH, (uint8_t)note, 104);
+            player_stats.pg_hits++;          /* (for the tests: the call's notes sent, and the last one) */
+            player_stats.pg_pad = note;
             pg.cr_idx++;
         }
     }
