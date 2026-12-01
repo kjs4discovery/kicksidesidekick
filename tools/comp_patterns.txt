@@ -7,6 +7,12 @@
 # LEVEL <1|2|3> RH <steps> LH <steps> WHAT <what changed, one line>      (one bar, or two: "bar 1 | bar 2")
 # DRUMS <row> <steps> ...      (none: no DRUMS line)
 #
+# BASS LAB (M14, docs/plan-M14.md Part 5): the patterns with "bass groove <NAME>" in their header, after all the comping ones. For these ABOUT is the
+# DO THIS line ("Play the chord's root."), RH is the quiet chord comp the band plays under the bass line (the same at every level), LH the bass line (the
+# SIMPLE / MEDIUM / BUSY levels), and the drums are the named comping pattern's groove (the same steps and swing; no DRUMS line). Two more LH letters,
+# for this table: P the key's home note (the pedal: the tonic of the progression's key: C, or A for a minor one) and D a scale note a step (one or two
+# semitones) from the next chord's root, below it if the next root is above this one, else above it (the key's scale: major, or natural minor).
+#
 # Right hand: x chord, o softer, g ghost, - held, . rest.
 # Left hand: R root, T 3rd (a minor chord's is its minor 3rd), F 5th, O octave, A a semitone below the next chord's root,
 #   S the 6th, 7 the flat 7th (of the chord's root; S and 7 are this table's own letters); lower case: softer. - held, . rest.
@@ -82,3 +88,52 @@ DRUMS K x.....x..... S ...x.....x.. H x.ox.ox.ox.o
 # LEVEL 1 RH o-------o------- LH R...F...T...F... WHAT The pattern in quarters.
 # LEVEL 2 RH o-------o------- LH R.F.T.F.R.F.T.F. WHAT In eighths.
 # LEVEL 3 RH o-------o------- LH RFTFRFTFRFTFRFTF WHAT In sixteenths, as in Mozart's K. 545.
+
+# ---------------------------------------------------------------------------------------------------------- BASS LAB (M14): the 8 bass styles
+PATTERN ROOTS steps 4 bpm 72 bass groove BALLAD
+ABOUT Play the chord's root.
+LEVEL 1 RH x-------x------- LH R--------------- WHAT The root, held.
+LEVEL 2 RH x-------x------- LH R-------R------- WHAT The root on beats 1 and 3.
+LEVEL 3 RH x-------x------- LH R...R...R...R... WHAT The root on every beat.
+
+PATTERN ROOT & FIFTH steps 4 bpm 92 bass groove POP EIGHTHS
+ABOUT Root, then the 5th.
+LEVEL 1 RH x-------x------- LH R-------F------- WHAT Root on 1, 5th on 3.
+LEVEL 2 RH x-------x------- LH R...F...R...F... WHAT The same on every beat.
+LEVEL 3 RH x-------x------- LH R...F...R...A... WHAT Beat 4 leads into the next root.
+
+PATTERN ROCK EIGHTHS steps 4 bpm 100 bass groove POP EIGHTHS
+ABOUT The root on every eighth.
+LEVEL 1 RH x-------x------- LH R...R...R...R... WHAT The root on every beat.
+LEVEL 2 RH x-------x------- LH R.R.R.R.R.R.R.R. WHAT The root on every eighth.
+LEVEL 3 RH x-------x------- LH R.R.R.R.R.R.O.R. WHAT An octave pops up before the bar ends.
+
+PATTERN OCTAVE BOUNCE steps 4 bpm 100 bass groove FUNK STABS
+ABOUT Low root, high root.
+LEVEL 1 RH x-------x------- LH R...O...R...O... WHAT Low, high on the beats.
+LEVEL 2 RH x-------x------- LH R.O.R.O.R.O.R.O. WHAT Bouncing on every eighth.
+LEVEL 3 RH x-------x------- LH R.O.R.O.R.O.A.O. WHAT A step into the next root.
+
+PATTERN ARPEGGIO steps 4 bpm 76 bass groove BALLAD
+ABOUT Walk up the chord.
+LEVEL 1 RH x-------x------- LH R...T...F...T... WHAT Root, 3rd, 5th, 3rd.
+LEVEL 2 RH x-------x------- LH R...T...F...O... WHAT Up to the octave.
+LEVEL 3 RH x-------x------- LH R.T.F.O.F.T.F.A. WHAT In eighths, and back down.
+
+PATTERN WALKING steps 3 swing bpm 110 bass groove CHARLESTON
+ABOUT A note on every beat.
+LEVEL 1 RH x-----x----- LH R.....F..... WHAT The two-feel: half notes.
+LEVEL 2 RH x-----x----- LH R..T..F..A.. WHAT A note on every beat.
+LEVEL 3 RH x-----x----- LH R..T..F.fA.. WHAT A soft note before the approach.
+
+PATTERN PEDAL POINT steps 4 bpm 88 bass groove POP EIGHTHS
+ABOUT Hold the home note.
+LEVEL 1 RH x-------x------- LH P--------------- WHAT The home note, held.
+LEVEL 2 RH x-------x------- LH P...P...P...P... WHAT The home note on every beat.
+LEVEL 3 RH x-------x------- LH P.P.P.P.P.P.P.P. WHAT The home note on every eighth.
+
+PATTERN BOOGIE-WOOGIE steps 3 swing bpm 100 bass groove BOOGIE-WOOGIE
+ABOUT Up the chord and back.
+LEVEL 1 RH x-----x----- LH R..T..F..S.. WHAT Up in quarters.
+LEVEL 2 RH x-----x----- LH R.TF.S7.SF.T WHAT Eight notes to the bar.
+LEVEL 3 RH x-----x----- LH R.TF.S7.SF.A WHAT The last note leads home.

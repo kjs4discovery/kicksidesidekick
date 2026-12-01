@@ -186,6 +186,20 @@ static int lib_ready(void)
 
 static uint32_t lib_count(void) { return lib_ready() ? nsongs : 0; }
 
+/* M14: the About page's counts: n[0] songs built in, n[1] songs yours (the store's), n[2] backtracks built in, n[3] yours */
+static void lib_tally(uint32_t *n)
+{
+    uint32_t i;
+    n[0] = n[1] = n[2] = n[3] = 0;
+    if (!lib_ready())
+        return;
+    for (i = 0; i < nsongs; i++) {
+        uint32_t k = order[i];
+        if (!lib_perr(k))
+            n[(lib_raw(k)->kind == SONG_KIND_BACKTRACK ? 2u : 0u) + (k < LIB_BUILTIN ? 1u : 0u)]++;
+    }
+}
+
 /* song i of the list (by title): its header and META, or 0 (and *err: why it cannot be played) */
 static const struct lib_item *lib_peek(uint32_t i, int *err)
 {

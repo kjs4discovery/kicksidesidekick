@@ -345,8 +345,22 @@ static uint32_t third_above(uint32_t root, uint32_t rootpc, uint32_t mask)
     return root + ((mask >> ((rootpc + 3u) % 12u) & 1u) ? 3u : 4u);
 }
 
-/* a bass step's note: its letter (either case; '7' the flat 7th, M13) for the chord's root, fifth, third, the next chord's root */
-static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt)
+/* M14 (BASS LAB, comp_patterns.txt only): D: a scale note one or two semitones from the next chord's root `nxt`: below it if it is above `root`, else above it; the
+ * scale is the key's: major, or natural minor (a minor file), from `home` (the key's home note) */
+static uint32_t bass_step(uint32_t root, uint32_t nxt, uint32_t home, uint32_t minor)
+{
+    uint32_t sc = minor ? 0x5ADu : 0xAB5u, k;
+    for (k = 1; k <= 2u; k++) {
+        uint32_t n = nxt > root ? nxt - k : nxt + k;
+        if (sc >> ((n + 12u - home % 12u) % 12u) & 1u)
+            return n;
+    }
+    return nxt > root ? nxt - 1u : nxt + 1u;
+}
+
+/* a bass step's note: its letter (either case; '7' the flat 7th, M13) for the chord's root, fifth, third, the next chord's root; M14: P the key's home note, D a scale
+ * step from the next root */
+static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt, uint32_t home, uint32_t minor)
 {
     switch (ch & ~0x20) {
     case 'R': return root;
@@ -356,9 +370,14 @@ static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third
     case 'N': return nxt;
     case 'S': return root + 9u;               /* M13 (comp_patterns.txt only): the 6th */
     case 0x17: return root + 10u;             /* '7': the flat 7th */
+    case 'P': return home;
+    case 'D': return bass_step(root, nxt, home, minor);
     default: return nxt - 1u;                 /* A: a semitone below the next chord's root */
     }
 }
+
+/* the key's home note in the bass's octave: C (a major file) or A (a minor one) */
+static uint32_t bass_home(const struct song *s) { return bass_root_pc(s->key_mode == 1u ? 9u : 0u); }
 
 static void bass(const struct song *s, struct out *o)
 {
@@ -589,6 +608,14 @@ void song_comp_use(int32_t pat)
     comp_on = 1;
 }
 
+/* M14: the pitch class (0..11, in the file's key) the bass letter `ch` sounds over chord event `ev` with `nev` the next chord's (the lights of BASS LAB show it) */
+uint32_t song_bass_pc(const struct song *s, uint32_t ev, uint32_t nev, char ch)
+{
+    uint32_t root = bass_root(s, ev), fifth = root + 7u <= 40u ? root + 7u : root - 5u, rootpc = song_cevt_root(s, ev);
+    uint32_t third = third_above(root, rootpc, song_cevt_mask(s, ev)), nxt = bass_root(s, nev);
+    return bass_pick(ch, root, fifth, third, nxt, bass_home(s), s->key_mode == 1u) % 12u;
+}
+
 static const struct band_style *table_of(const struct song *s)
 {
     return comp_on ? &comp_tbl : &BAND_STYLES[s->style];
@@ -709,7 +736,7 @@ static void bt_bass(const struct song *s, struct out *o)
                 if (ch == '-' || ch == '.')
                     continue;
                 vel = ch >= 'a' ? 68u : 88u;
-                p = bass_pick(ch, root, fifth, third, nxt);
+                p = bass_pick(ch, root, fifth, third, nxt, bass_home(s), s->key_mode == 1u);
                 t = bar0 + st * stk;
                 d = bs_hold(pat, plen, st, nsteps) * stk;
                 if (t + d > cend)

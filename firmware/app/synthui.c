@@ -78,9 +78,12 @@ static void drum_settings_apply(void)
 static void draw_mode(void)
 {
     /* M8 (D050): three choices under the mascot, a row each: SONG LEARN, BACKTRACK, SYNTH */
-    static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "THEORY PLAYGROUND", "SYNTH"};
-    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "3 nuggets", "play the synth"};
+    static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "THEORY PLAYGROUND", "SIMPLE SYNTH"};   /* (M14: SYNTH is SIMPLE SYNTH) */
+    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "", "a simple synth & drums"};
+    char nug[16] = "";                   /* M14: THEORY PLAYGROUND's sub line counts its nuggets (pg_count), never a fixed number */
     uint32_t i;
+    num_cat(nug, pg_count());
+    text_cat(nug, " nuggets");
     lcd_fill(0, 0, 240, 240, LOGO_BG);
     cv_begin(240, 20, LOGO_BG);          /* M10.3: "KickSide - Your Musical SideKick" across the top, "Kick" bold in both words, the mascot under it */
     {
@@ -115,14 +118,52 @@ static void draw_mode(void)
             cv_rect(2, 2, 228, 16, RGB(40, 34, 28));
         }
         cv_text(10, 2, &FONT_B, NAME[i], sel ? C_WHITE : RGB(60, 50, 40));
-        cv_text(222 - text_w(&FONT_XS, SUB[i]), 4, &FONT_XS, SUB[i], sel ? C_HI : RGB(120, 108, 94));
+        {
+            const char *sb = i == M_THEORY ? nug : SUB[i];
+            cv_text(222 - text_w(&FONT_XS, sb), 4, &FONT_XS, sb, sel ? C_HI : RGB(120, 108, 94));
+        }
         cv_blit(4, 159u + i * 20u);
     }
+}
+
+/* M14 (the user's note): the keys play on the mode screen too: the stock preset PARKER on the synth (4 voices), started the first frame the screen
+ * is up and stopped (the song buffer is the synth's memory) before any mode starts */
+#define MODE_PRESET 3u                   /* PARKER: the stock list's 4th (E-PIANO, E-GUITAR, E-SITAR, PARKER) */
+static void mode_keys(uint32_t keys)
+{
+    uint32_t k;
+    if (!vsynth_active()) {
+        vsynth_start(dec, sizeof dec);
+        vsynth_voices(4);
+        vsynth_load(pl_get(MODE_PRESET));
+        vsynth_set(VP_ARP_ON, 0);
+    }
+    for (k = 0; k < NKEYS; k++) {
+        uint32_t bit = 1u << k;
+        if ((keys ^ ui.keys) & bit) {
+            if (keys & bit)
+                ui.key_note[k] = (uint8_t)(KEY_LOW + (int32_t)k + 12 * ui.oct);
+            ui.key_route[k] = 0;         /* (a key still down when a mode starts: its release goes to the GM keys: harmless) */
+            vsynth_key(ui.key_note[k], (keys & bit) != 0);
+        }
+    }
+}
+
+static void mode_keys_off(void)
+{
+    uint32_t t = plat_ms();
+    if (!vsynth_active())
+        return;
+    vsynth_all_off();
+    vsynth_stop();
+    while (plat_ms() - t < 20u)
+        ;
 }
 
 static void mode_choose(uint32_t m)
 {
     uint32_t e;
+    mode_keys_off();
     for (e = 0; e < NE; e++)             /* M10.2: the turns the mode screen did not use go before the mode starts (K3 changed SYNTH's reverb) */
         (void)plat_enc(e);
     ui.redraw = 1;
@@ -982,7 +1023,7 @@ static void draw_synth_help(void)
     }
     cv_begin(240, 24, C_BLACK);
     num_cat(t, plat_cpu_pct());
-    text_cat(t, "%   v" FW_VERSION);
+    text_cat(t, "%");
     cv_text(6, 4, &FONT_XS, t, C_DIM);
     cv_blit(0, 214);
 }

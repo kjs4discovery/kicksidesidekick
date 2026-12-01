@@ -5,9 +5,9 @@
  * (songs/backtracks/, tools/backtracks.py); SONG LEARN lists only songs, BACKTRACK only these, by their number.
  *
  * One knob map on SETUP and on the play screen (M9, D053):
- *   K1 progression (1-36)   K2 style (11)   K3 complexity (1 SIMPLE, 2 MEDIUM, 3 BUSY)   K4 melody sound (30 presets)
- *   PRESETS the key (a semitone a click)   ALGO the structure (LOOP, VERSE/CHORUS, FULL)   SELECT the tempo
- * On SETUP they are the choices (kept until power-off); PLAY opens the backtrack. On the play screen K4 and SELECT act at
+ *   K1 progression (1-36)   K2 style (11)   K3 complexity (1 SIMPLE, 2 MEDIUM, 3 BUSY)   K4 the key (a semitone a click)
+ *   PRESETS the melody sound (the preset list)   ALGO the structure (LOOP, VERSE/CHORUS, FULL)   SELECT the tempo
+ * On SETUP they are the choices (kept until power-off); PLAY opens the backtrack. On the play screen PRESETS and SELECT act at
  * once, the others WAIT for a boundary and the top line says "NEXT: ...": the key and the complexity at the next bar
  * line, the progression, style and structure at the next phrase boundary (a bar where the bar in its section is a
  * multiple of 4, or the loop's wrap). Waiting changes are made together when they can be.
@@ -152,16 +152,26 @@ static void bt_chords(char *d, const struct lib_item *it, uint32_t max, uint32_t
 }
 
 /* a small box with MAJOR or MINOR (text as well as colour), right edge at xr, top at y */
+/* the badge code of a progression (the value pop-up's): 1 MAJOR, 2 MINOR, 3.. a modal progression's mode (BT_MODAL, M14) */
+static uint32_t bt_badge_of(const struct lib_item *it)
+{
+    int32_t m = it ? bt_modal(it->number) : -1;
+    return m >= 0 ? 3u + (uint32_t)m : it && it->key_mode == 1u ? 2u : 1u;
+}
+
 static void bt_badge(int32_t xr, int32_t y, const struct lib_item *it)
 {
-    int minor = it && it->key_mode == 1u;
-    const char *t = minor ? "MINOR" : "MAJOR";
+    uint32_t b = bt_badge_of(it);
+    int minor = b == 2u || b == 3u || b == 4u;
+    const char *t = b >= 3u ? BT_MODAL[b - 3u].name : minor ? "MINOR" : "MAJOR";
     int32_t w = text_w(&FONT_XS, t) + 8;
     cv_rect(xr - w, y, w, 14, minor ? COL_MINOR : C_HI);
     cv_text(xr - w + 4, y + 1, &FONT_XS, t, C_BLACK);
 }
 
 /* ------------------------------------------------------------------- the setup screen --- */
+static const char *bt_prog_name(const struct lib_item *it) { return it->title; }   /* (M14: the name only; the number is not shown) */
+
 static void bt_row(int32_t y, const char *k, const char *label, const char *value, const char *sub)
 {
     cv_text(6, y, &FONT_XS, k, C_AMB);
@@ -195,21 +205,19 @@ static void draw_setup(void)
             cv_text(30, 27 - y0, &FONT_XS, "PROGRESSION", C_GRAY);
             bt_badge(234, 26 - y0, it);
             t[0] = 0;
-            num_cat(t, it ? it->number : 0);
-            text_cat(t, "  ");
-            text_cat(t, it ? it->title : "?");
+            text_cat(t, it ? bt_prog_name(it) : "?");   /* (M14: the name only: "POP 3", not "4 POP 3") */
             cv_text(6, 41 - y0, &FONT_B, t, C_WHITE);
             cv_text(6, 62 - y0, &FONT_XS, it ? it->numerals : "", C_HI);
             /* (M10: the KIT row under TEMPO: the rows from STYLE on are 2 px closer, 18 px apart, KEY's chord line 14 under it) */
             bt_row(78 - y0, "K2", "STYLE", bt.style == BT_WALTZ ? "WALTZ (3/4)" : BT_STYLE_NAME[bt.style], "");
             bt_row(96 - y0, "K3", "COMPLEXITY", BT_CPLX_NAME[bt.cplx], "");
             pl_label(bt_snd(), lab);
-            bt_row(114 - y0, "K4", "MELODY SOUND", lab, "");
             kn[0] = 0;
             bt_key_name(kn, it, bt.key, 1);
             ch[0] = 0;
             bt_chords(ch, it, sizeof ch, bt.key);
-            bt_row(132 - y0, "PRE", "KEY", kn, ch);
+            bt_row(114 - y0, "K4", "KEY", kn, ch);                 /* (M14: K4 = the key, PRESETS = the melody sound) */
+            bt_row(146 - y0, "PRE", "MELODY SOUND", lab, "");
             bt_row(164 - y0, "ALG", "STRUCTURE", BT_STRUCT_NAME[bt.structure], "");
             t[0] = 0;
             num_cat(t, bt.bpm);
@@ -238,7 +246,7 @@ static uint32_t bt_hash(void)
 static void bt_style_bpm(void)
 {
     if (!bt.bpm_turned)
-        bt.bpm = pg.on && pg.nug == 3u ? COMP_PATS[bt.style].bpm : BT_STYLE_BPM[bt.style];   /* (M13: COMPING LAB: the pattern's) */
+        bt.bpm = PG_COMP ? COMP_PATS[bt.style].bpm : BT_STYLE_BPM[bt.style];   /* (M13: COMPING LAB: the pattern's) */
 }
 
 /* the melody sound's list index now (M10.1: from its reference; the list may have grown since it was chosen) */
@@ -329,9 +337,9 @@ static int bt_prepare(uint32_t half, uint32_t prog, uint32_t style, uint32_t cpl
     store_yield();
     if (r == SONG_OK && s->kind != SONG_KIND_BACKTRACK)
         r = SONG_E_LAYR;
-    song_comp_use(pg.on && pg.nug == 3u ? (int32_t)style : -1);   /* M13: COMPING LAB: `style` is a pattern (comp_patterns.h), the metre 4/4 */
+    song_comp_use(pg.on && (pg.nug == 3u || pg.nug == 0u) ? (int32_t)style : -1);   /* M13: COMPING LAB: `style` is a pattern (comp_patterns.h), the metre 4/4 */
     if (r == SONG_OK)
-        r = song_restyle(s, pg.on && pg.nug == 3u ? 4u : BT_STYLE_OF[style], style == BT_WALTZ && !(pg.on && pg.nug == 3u) ? 3u : 4u);
+        r = song_restyle(s, PG_COMP ? 4u : BT_STYLE_OF[style], style == BT_WALTZ && !(PG_COMP) ? 3u : 4u);
     store_yield();
     for (l = 0; l < SONG_LAYERS && r == SONG_OK; l++) {
         off[l] = at;
@@ -485,11 +493,11 @@ static void bt_next_item(char *d, uint32_t which, uint32_t shorter)
     switch (which) {
     case 0:
         text_cat(d, "PROG ");
-        num_cat(d, it ? it->number : 0);
+        text_cat(d, it ? bt_prog_name(it) : "?");
         break;
     case 1:
         text_cat(d, "STYLE ");
-        text_cat(d, pg.on && pg.nug == 3u ? COMP_PATS[bt.w_style].name :   /* (M13: COMPING LAB: the pattern's name) */
+        text_cat(d, PG_COMP ? COMP_PATS[bt.w_style].name :   /* (M13: COMPING LAB: the pattern's name) */
                     shorter && bt.w_style == 8u ? "BOSSA" : shorter && bt.w_style == 2u ? "INDIE" : BT_STYLE_NAME[bt.w_style]);
         break;
     case 2:
@@ -532,7 +540,7 @@ static void bt_next_text(char *d, int32_t room)
         text_cat(d, "NEXT: ");
         text_cat(d, item);
         text_cat(d, more);
-        if (text_w(&FONT_XS, d) <= room)
+        if (text_w(&FONT_S, d) <= room)   /* (M14: one size bigger than before: FONT_S) */
             break;
     }
 }
@@ -638,9 +646,7 @@ static void bt_top(int32_t avail, int st)
     const struct lib_item *it = bt_item(bt.prog);
     char t[64] = "";
     (void)st;
-    num_cat(t, it ? it->number : 0);
-    text_cat(t, " ");
-    text_cat(t, it ? it->title : "?");
+    text_cat(t, it ? bt_prog_name(it) : "?");
     cv_text(6, 1, &FONT_XS, t, C_GRAY);
     if (bt.ind_on) {
         char nm[16];
@@ -658,7 +664,7 @@ static void bt_top(int32_t avail, int st)
     t[0] = 0;
     if (bt_pending()) {
         bt_next_text(t, avail - 6);
-        cv_text(6, 16, &FONT_XS, t, C_HI);
+        cv_text(6, 16, text_w(&FONT_S, t) <= avail - 6 ? &FONT_S : &FONT_XS, t, C_HI);   /* (M14: one size bigger) */
     } else if (plat_ms() < ui.msg_until) {
         text_cat(t, ui.msg[0]);
         text_cat(t, " ");
@@ -719,7 +725,7 @@ static void bt_adopt(void)
 static void bt_plan(void)
 {
     const struct song *o = ui.s;
-    int cmp = pg.on && pg.nug == 3u;     /* (M13: COMPING LAB: only the progression waits for a phrase; the pattern, level and key change at the next bar) */
+    int cmp = PG_COMP;     /* (M13: COMPING LAB: only the progression waits for a phrase; the pattern, level and key change at the next bar) */
     uint32_t pend = bt_pending(), phrase = pend & (cmp ? 1u : BT_PHRASE_CLASS), barc = pend & (cmp ? 30u : BT_BAR_CLASS), bar_t = o->bar_ticks;
     uint32_t loop_on = ui.loop == LOOP_BARS, lb = ui.b_bar, la = ui.a_bar, bmin, bb, bp = BT_NONE, at_bar, use_phrase;
     uint32_t prog, style, structure, cplx, key, rebuild, ob, nb, nla = 0, nlb = 0;
@@ -889,6 +895,19 @@ static void bt_stats(void)
 enum { VK_PROG, VK_STYLE, VK_CPLX, VK_SOUND, VK_KEY, VK_STRUCT, VK_TEMPO, VK_KIT };
 
 /* knob k's pop-up: on SETUP the choice, on the play screen what waits (w_*) with its class, K4 and SELECT as they are */
+/* M14: when a change of knob k lands, said in its pop-up every time the band is playing (the line used to follow bt_pending(): the difference between the wanted and
+ * the playing value, so it was missing whenever that difference was zero at that moment: a swap taken the instant before, or the value turned back). BACKTRACK:
+ * progression, style and structure at the next phrase, complexity and key at the next bar; COMPING LAB: only the progression at a phrase */
+static const char *bt_when(uint32_t k)
+{
+    int cmp = PG_COMP;
+    if (ui.view == V_SETUP || player_state() != PL_PLAYING || k == VK_SOUND || k == VK_TEMPO || k == VK_KIT)
+        return "";
+    if (k == VK_PROG || (!cmp && (k == VK_STYLE || k == VK_STRUCT)))
+        return "will start at the next phrase";
+    return "will start at the next bar";
+}
+
 static void bt_vp(uint32_t k)
 {
     int play = ui.view != V_SETUP;
@@ -897,25 +916,23 @@ static void bt_vp(uint32_t k)
     const struct lib_item *it = bt_item(prog);
     char v[40] = "";
     const char *title = "", *sub = "";
-    uint32_t badge = 0, pend = play ? bt_pending() : 0;
+    uint32_t badge = 0;
     switch (k) {
     case VK_PROG:
         title = "Progression";
-        num_cat(v, it ? it->number : 0);
-        text_cat(v, " ");
-        text_cat(v, it ? it->title : "?");
-        badge = it && it->key_mode == 1u ? 2u : 1u;
-        sub = pend & 1u ? "at the next phrase" : "";
+        text_cat(v, it ? bt_prog_name(it) : "?");
+        badge = bt_badge_of(it);
+        sub = bt_when(k);
         break;
     case VK_STYLE:
         title = "Style";
-        text_cat(v, pg.on && pg.nug == 3u ? COMP_PATS[style].name : BT_STYLE_NAME[style]);   /* (M13: COMPING LAB: the pattern's name) */
-        sub = pend & 2u ? (pg.on && pg.nug == 3u ? "at the next bar" : "at the next phrase") : "";
+        text_cat(v, PG_COMP ? COMP_PATS[style].name : BT_STYLE_NAME[style]);   /* (M13: COMPING LAB: the pattern's name) */
+        sub = bt_when(k);
         break;
     case VK_CPLX:
-        title = pg.on && pg.nug == 3u ? "Level" : "Song Complexity";
+        title = PG_COMP ? "Level" : "Song Complexity";
         text_cat(v, BT_CPLX_NAME[cplx]);
-        sub = pend & 8u ? "at the next bar" : "";
+        sub = bt_when(k);
         break;
     case VK_SOUND:
         title = "Melody Sound";
@@ -924,12 +941,12 @@ static void bt_vp(uint32_t k)
     case VK_KEY:
         title = "Key";
         bt_key_name(v, it, key, 1);
-        sub = pend & 16u ? "at the next bar" : "";
+        sub = bt_when(k);
         break;
     case VK_STRUCT:
         title = "Structure";
         text_cat(v, BT_STRUCT_NAME[structure]);
-        sub = pend & 4u ? "at the next phrase" : "";
+        sub = bt_when(k);
         break;
     case VK_TEMPO:
         title = "Tempo";
@@ -949,8 +966,8 @@ static int32_t bt_wrap(int32_t v, int32_t n) { return (v % n + n) % n; }
 
 static void bt_setup_input(uint32_t down)
 {
-    int32_t d1 = plat_enc(EN_K1), d2 = plat_enc(EN_K2), d3 = plat_enc(EN_K3), d4 = plat_enc(EN_K4);
-    int32_t dp = plat_enc(EN_PRESET), da = plat_enc(EN_ALGO), sel = plat_enc(EN_SELECT);
+    int32_t d1 = plat_enc(EN_K1), d2 = plat_enc(EN_K2), d3 = plat_enc(EN_K3), dk = plat_enc(EN_K4);   /* M14: K4 = the key, PRESETS = the melody sound */
+    int32_t ds = plat_enc(EN_PRESET), da = plat_enc(EN_ALGO), sel = plat_enc(EN_SELECT);
     if (bt.n && d1)
         bt.prog = (uint32_t)bt_wrap((int32_t)bt.prog + d1, (int32_t)bt.n);
     if (d2) {
@@ -959,10 +976,10 @@ static void bt_setup_input(uint32_t down)
     }
     if (d3)
         bt.cplx = (uint32_t)clamp((int32_t)bt.cplx + d3, 1, 3);
-    if (d4)
-        bt_sound((uint32_t)bt_wrap((int32_t)bt_snd() + d4, (int32_t)pl_count()));
-    if (dp)
-        bt.key = (uint32_t)bt_wrap((int32_t)bt.key + dp, 12);
+    if (ds)
+        bt_sound((uint32_t)bt_wrap((int32_t)bt_snd() + ds, (int32_t)pl_count()));
+    if (dk)
+        bt.key = (uint32_t)bt_wrap((int32_t)bt.key + dk, 12);
     if (da)
         bt.structure = (uint32_t)bt_wrap((int32_t)bt.structure + da, (int32_t)BS_N);
     if (sel) {
@@ -975,9 +992,9 @@ static void bt_setup_input(uint32_t down)
         bt_vp(VK_STYLE);
     if (d3)
         bt_vp(VK_CPLX);
-    if (d4)
+    if (ds)
         bt_vp(VK_SOUND);
-    if (dp)
+    if (dk)
         bt_vp(VK_KEY);
     if (da)
         bt_vp(VK_STRUCT);
@@ -995,12 +1012,12 @@ static void bt_setup_input(uint32_t down)
         mode_leave();
 }
 
-/* the play screen's own (before input_play, which does not see these): the same knobs as SETUP. K4, SEQ (the band kit)
+/* the play screen's own (before input_play, which does not see these): the same knobs as SETUP. PRESETS (the melody sound), SEQ (the band kit)
  * and (in input_play) SELECT act at once, the others wait for their boundary (bt_live). SAVE has no job here: the pop-up */
 static void bt_play_input(uint32_t down)
 {
-    int32_t d1 = plat_enc(EN_K1), d2 = plat_enc(EN_K2), d3 = plat_enc(EN_K3), d4 = plat_enc(EN_K4);
-    int32_t dp = plat_enc(EN_PRESET), da = plat_enc(EN_ALGO);
+    int32_t d1 = plat_enc(EN_K1), d2 = plat_enc(EN_K2), d3 = plat_enc(EN_K3), dk = plat_enc(EN_K4);   /* M14: K4 = the key, PRESETS = the melody sound */
+    int32_t ds = plat_enc(EN_PRESET), da = plat_enc(EN_ALGO);
     uint32_t now = plat_ms();
     if (bt.n && d1)
         bt.w_prog = (uint32_t)bt_wrap((int32_t)bt.w_prog + d1, (int32_t)bt.n);
@@ -1008,11 +1025,11 @@ static void bt_play_input(uint32_t down)
         bt.w_style = (uint32_t)bt_wrap((int32_t)bt.w_style + d2, (int32_t)BT_STYLES);
     if (d3)
         bt.w_cplx = (uint32_t)clamp((int32_t)bt.w_cplx + d3, 1, 3);
-    if (dp)
-        bt.w_key = (uint32_t)bt_wrap((int32_t)bt.w_key + dp, 12);
+    if (dk)
+        bt.w_key = (uint32_t)bt_wrap((int32_t)bt.w_key + dk, 12);
     if (da)
         bt.w_structure = (uint32_t)bt_wrap((int32_t)bt.w_structure + da, (int32_t)BS_N);
-    if (d1 || d2 || d3 || dp || da) {
+    if (d1 || d2 || d3 || dk || da) {
         bt.w_ms = now;
         ui.sh_top_key = 0xFFFFFFFFu;
     }
@@ -1022,12 +1039,12 @@ static void bt_play_input(uint32_t down)
         bt_vp(VK_STYLE);
     if (d3)
         bt_vp(VK_CPLX);
-    if (dp)
+    if (dk)
         bt_vp(VK_KEY);
     if (da)
         bt_vp(VK_STRUCT);
-    if (d4) {
-        bt_sound((uint32_t)bt_wrap((int32_t)bt_snd() + d4, (int32_t)pl_count()));
+    if (ds) {
+        bt_sound((uint32_t)bt_wrap((int32_t)bt_snd() + ds, (int32_t)pl_count()));
         bt_vp(VK_SOUND);
         bt.sound_until = now + 1500u;
     }

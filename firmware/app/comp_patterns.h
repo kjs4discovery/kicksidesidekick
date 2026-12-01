@@ -9,7 +9,8 @@
 #ifndef COMP_WHAT
 #define COMP_WHAT 0                      /* the per-level "what changed" lines in the firmware: 0 = dropped (the budget's first drop, plan M13; M13-04) */
 #endif
-#define COMP_N 8u
+#define COMP_N 16u                      /* every pattern: the comping ones (COMP_NCOMP), then BASS LAB's (M14) */
+#define COMP_NCOMP 8u
 struct comp_pat {
     const char *name, *about;
     const char *rh[3], *lh[3];
@@ -82,5 +83,61 @@ const struct comp_pat COMP_PATS[COMP_N] = {
       {"The walk in quarters: 1, 3, 5, 6.", "Eight to the bar: 1 3 5 6 b7 6 5 3.", "The right hand shuffles too."},
 #endif
       "Kx.....x.....\000S...x.....x..\000Hx.ox.ox.ox.o\000", 3, 1, 120 },
+    { "ROOTS", "Play the chord's root.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"R---------------\000", "R-------R-------\000", "R...R...R...R...\000"},
+#if COMP_WHAT
+      {"The root, held.", "The root on beats 1 and 3.", "The root on every beat."},
+#endif
+      "Kx.......x.......\000R....o.......o...\000Ho...o...o...o...\000", 4, 0, 72 },
+    { "ROOT & FIFTH", "Root, then the 5th.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"R-------F-------\000", "R...F...R...F...\000", "R...F...R...A...\000"},
+#if COMP_WHAT
+      {"Root on 1, 5th on 3.", "The same on every beat.", "Beat 4 leads into the next root."},
+#endif
+      "Kx.......x.......\000S....x.......x...\000Hx.x.x.x.x.x.x.x.\000", 4, 0, 92 },
+    { "ROCK EIGHTHS", "The root on every eighth.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"R...R...R...R...\000", "R.R.R.R.R.R.R.R.\000", "R.R.R.R.R.R.O.R.\000"},
+#if COMP_WHAT
+      {"The root on every beat.", "The root on every eighth.", "An octave pops up before the bar ends."},
+#endif
+      "Kx.......x.......\000S....x.......x...\000Hx.x.x.x.x.x.x.x.\000", 4, 0, 100 },
+    { "OCTAVE BOUNCE", "Low root, high root.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"R...O...R...O...\000", "R.O.R.O.R.O.R.O.\000", "R.O.R.O.R.O.A.O.\000"},
+#if COMP_WHAT
+      {"Low, high on the beats.", "Bouncing on every eighth.", "A step into the next root."},
+#endif
+      "Kx.....x...x.....\000S....x.......x...\000Hx.x.x.x.x.x.x.x.\000", 4, 0, 100 },
+    { "ARPEGGIO", "Walk up the chord.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"R...T...F...T...\000", "R...T...F...O...\000", "R.T.F.O.F.T.F.A.\000"},
+#if COMP_WHAT
+      {"Root, 3rd, 5th, 3rd.", "Up to the octave.", "In eighths, and back down."},
+#endif
+      "Kx.......x.......\000R....o.......o...\000Ho...o...o...o...\000", 4, 0, 76 },
+    { "WALKING", "A note on every beat.",
+      {"x-----x-----\000", "x-----x-----\000", "x-----x-----\000"},
+      {"R.....F.....\000", "R..T..F..A..\000", "R..T..F.fA..\000"},
+#if COMP_WHAT
+      {"The two-feel: half notes.", "A note on every beat.", "A soft note before the approach."},
+#endif
+      "Yx..x.xx..x.x\000H...x.....x..\000", 3, 1, 110 },
+    { "PEDAL POINT", "Hold the home note.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"P---------------\000", "P...P...P...P...\000", "P.P.P.P.P.P.P.P.\000"},
+#if COMP_WHAT
+      {"The home note, held.", "The home note on every beat.", "The home note on every eighth."},
+#endif
+      "Kx.......x.......\000S....x.......x...\000Hx.x.x.x.x.x.x.x.\000", 4, 0, 88 },
+    { "BOOGIE-WOOGIE", "Up the chord and back.",
+      {"x-----x-----\000", "x-----x-----\000", "x-----x-----\000"},
+      {"R..T..F..S..\000", "R.TF.S7.SF.T\000", "R.TF.S7.SF.A\000"},
+#if COMP_WHAT
+      {"Up in quarters.", "Eight notes to the bar.", "The last note leads home."},
+#endif
+      "Kx.....x.....\000S...x.....x..\000Hx.ox.ox.ox.o\000", 3, 1, 100 },
 };
 #endif

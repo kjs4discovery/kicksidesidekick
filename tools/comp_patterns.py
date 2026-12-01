@@ -20,10 +20,10 @@ OUT_C = ROOT / "firmware/app/comp_patterns.h"
 OUT_PY = ROOT / "tools/fm1song/comp_patterns_data.py"
 
 RH_CHARS = set("xog-.")
-LH_CHARS = set("RTFOAS7rtfoas-.")           # R T F O A S 7, lower case softer (there is no soft 7)
+LH_CHARS = set("RTFOAS7PDrtfoasPpDd-.")      # R T F O A S 7 P D, lower case softer (there is no soft 7); P and D (M14, BASS LAB) see the table
 DRUM_CHARS = set("xog.")
 DRUM_ROWS = "KSRHY"                          # kick 36, snare 38, rim 37, closed hat 42, ride 51
-MAX_PATTERNS = 16
+MAX_PATTERNS = 24
 
 
 class TableError(Exception):
@@ -55,7 +55,7 @@ def parse(text):
         line = raw.rstrip()
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        m = re.fullmatch(r"PATTERN\s+(.+?)\s+steps\s+(\d+)(\s+swing)?\s+bpm\s+(\d+)", line)
+        m = re.fullmatch(r"PATTERN\s+(.+?)\s+steps\s+(\d+)(\s+swing)?\s+bpm\s+(\d+)(?:\s+bass\s+groove\s+(.+?))?", line)
         if m:
             if cur:
                 _close(cur, bad)
@@ -63,10 +63,12 @@ def parse(text):
                 bad(n, f"steps {m.group(2)}: 3 or 4")
             if not 60 <= int(m.group(4)) <= 160:
                 bad(n, f"bpm {m.group(4)}: 60..160 (SELECT's range)")
-            if any(p["name"] == m.group(1) for p in pats):
+            if any(p["name"] == m.group(1) and bool(p["groove"]) == bool(m.group(5)) for p in pats):
                 bad(n, f"pattern {m.group(1)!r} twice")
+            if cur and cur.get("groove") and not m.group(5):
+                bad(n, "a comping pattern after the bass patterns: the bass patterns (M14) come last")
             cur = dict(name=m.group(1), line=n, steps=int(m.group(2)), swing=bool(m.group(3)), bpm=int(m.group(4)), about=None,
-                       levels={}, drums=[])
+                       levels={}, drums=[], groove=m.group(5))
             pats.append(cur)
             if len(pats) > MAX_PATTERNS:
                 bad(n, f"more than {MAX_PATTERNS} patterns")
@@ -109,6 +111,16 @@ def parse(text):
         _close(cur, bad)
     if not pats:
         raise TableError(f"{TABLE.name}: no patterns")
+    for p in pats:                       # M14: a bass pattern (BASS LAB) borrows the drums of the comping pattern named: the same steps and swing
+        if p["groove"]:
+            g = next((q for q in pats if q["name"] == p["groove"] and not q["groove"]), None)
+            if not g:
+                bad(p["line"], f"{p['name']}: groove {p['groove']!r} is not a comping pattern")
+            if p["drums"]:
+                bad(p["line"], f"{p['name']}: a bass pattern has no DRUMS line of its own (it takes its groove's)")
+            if (g["steps"], g["swing"]) != (p["steps"], p["swing"]):
+                bad(p["line"], f"{p['name']}: its grid ({p['steps']} steps, swing {p['swing']}) is not {g['name']}'s")
+            p["drums"] = g["drums"]
     return pats
 
 
@@ -141,7 +153,8 @@ def c_text(pats):
            "#ifndef COMP_WHAT",
            "#define COMP_WHAT 0                      /* the per-level \"what changed\" lines in the firmware: 0 = dropped (the budget's first drop, plan M13; M13-04) */",
            "#endif",
-           f"#define COMP_N {len(pats)}u",
+           f"#define COMP_N {len(pats)}u                      /* every pattern: the comping ones (COMP_NCOMP), then BASS LAB's (M14) */",
+           f"#define COMP_NCOMP {sum(1 for p in pats if not p['groove'])}u",
            "struct comp_pat {",
            "    const char *name, *about;",
            "    const char *rh[3], *lh[3];",
@@ -178,7 +191,7 @@ def py_text(pats):
            "# right-hand and left-hand bars (a list: one bar, or two) and the WHAT line, and the drum rows [(row, steps)]. Same data as firmware/app/comp_patterns.h.",
            "PATTERNS = ["]
     for p in pats:
-        out.append(f"    {{'name': {p['name']!r}, 'steps': {p['steps']}, 'swing': {p['swing']}, 'bpm': {p['bpm']}, 'about': {p['about']!r},")
+        out.append(f"    {{'name': {p['name']!r}, 'steps': {p['steps']}, 'swing': {p['swing']}, 'bpm': {p['bpm']}, 'about': {p['about']!r}, 'groove': {p['groove']!r},")
         out.append("     'levels': {")
         for k in (1, 2, 3):
             lv = p["levels"][k]

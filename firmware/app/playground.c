@@ -1,40 +1,151 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* M12: THEORY PLAYGROUND, three "nuggets" (60-90 s, interactive, no scores): BE THE BASS PLAYER, MAKE IT SAD, FILL THE GAP. Included by ui.c after
- * btview.c. The pure logic (hit window, goals, mood remap, stop-time rule) is playground.h, host-tested (tools/playground_test.c).
+/* M12 (M14: reworked): THEORY PLAYGROUND, "nuggets" (short, interactive, no scores): BASS LAB (comping.c's engine), MAKE IT SAD, CALL & RESPONSE, COMPING LAB
+ * (comping.c). Included by ui.c after btview.c. The pure logic (the mood remap) is playground.h, host-tested (tools/playground_test.c).
  *
- * The engine is BACKTRACK's (bt.on stays 1, the synth plays the keys on 4 voices, V_PLAY is the screen): BASS and SAD open a SONG LEARN song
- * (lib_open, open_play, the loop on the whole song), GAP opens backtrack 20 in SHUFFLE (bt_load). Only the screen (pg_frame), the controls
- * (pg_input, pg_key) and the clock (pg_tick: goals, key lights, the celebration) are the playground's. Each nugget: HOOK (the question, what you
- * do, the controls) -> DO (the goal) -> AHA (mascot, fireworks, a key-light sweep, one line, about 3 s) -> PLAY WITH IT. Two bars on every DO /
- * PLAY WITH IT screen: DO THIS (top) and the controls (bottom). SELECT restarts a nugget; HOME goes back (held 2 s: the mode screen).
- * SONG LEARN and BACKTRACK are untouched: the player's mood remap and gaps (player.c) are off outside this mode. */
-#ifndef PG_FIREWORKS
-#define PG_FIREWORKS 1                   /* the budget's drop order (plan M12): 1 the fireworks, 2 the key-light sweep, 3 the HOOK screens' second line */
-#endif
-#ifndef PG_SWEEP
-#define PG_SWEEP 1
-#endif
-#ifndef PG_HOOK2
-#define PG_HOOK2 1
-#endif
-#define PG_BASS_PRESET 17u               /* DRIVE BASS (the stock list's 18th) */
-#define PG_EPIANO_PRESET 0u
-#define PG_GUITAR_PRESET 1u              /* E-GUITAR */
+ * The engine is BACKTRACK's (bt.on stays 1, the synth plays the keys on 4 voices, V_PLAY is the screen): MAKE IT SAD opens a SONG LEARN song (lib_open, open_play,
+ * the loop on the whole song), CALL & RESPONSE opens backtrack 20 in SHUFFLE (bt_load) and plays the whole 36 bars and its ending, BASS LAB and COMPING LAB are
+ * backtracks played from comp_patterns.h. The list (groups like the song library's folders), the welcome screens, the info windows (GLO), the controls
+ * and the celebration are this file's. One control map on every nugget: PRESETS the sound of the keys, ALGO the key, SELECT the tempo, PLAY start / stop,
+ * GLO info, HOME back (held 2 s: the mode screen); K1-K4, SEQ and EDIT are the nugget's own (docs/controls.md). */
 #define PG_CELE_MS 3000u
 #define PG_SWEEP_MS 1000u
-#define PG_FACE_MS 300u
-#define COL_DR RGB(236, 100, 64)
-#define COL_CH RGB(70, 170, 240)
-#define COL_ME RGB(110, 214, 120)
+#define PG_N 4u                          /* the nuggets (M14: BASS LAB, MAKE IT SAD, CALL & RESPONSE, COMPING LAB) */
 #define COL_BLUE RGB(90, 160, 255)
-static const char *const PG_NAME[4] = {"BE THE BASS PLAYER", "MAKE IT SAD", "FILL THE GAP", "COMPING LAB"};
-static const char *const PG_ASK[4] = {"What does the bass do?", "Can two notes make a song sad?", "How does the blues talk?", "What is comping?"};
-static const char *const PG_WILL[4] = {"Play the lit key on beat 1.", "Switch a song between major and minor.", "Fill the silence with lit keys.",
-                                       "Try styles, levels, hands."};
-static const char *const PG_AHA[3][2] = {{"The bass is the floor", "the whole band stands on."}, {"Minor is just a few notes", "moved down one key."},
-                                         {"That's call and response:", "the heart of the blues."}};
-static const char *const PG_SAD_TITLE[3] = {"Happy Birthday to You", "When the Saints Go Marching In", "Oh! Susanna"};
-static const char *const PG_SAD_NAME[3] = {"HAPPY BIRTHDAY", "SAINTS", "OH! SUSANNA"};
+#define COL_CH RGB(70, 170, 240)          /* the left hand's / the band's blue (the grid, the bass line) */
+#define PG_EPIANO_PRESET 0u
+#define PG_HARMONICA 22u                 /* GM Harmonica (0-based), CALL & RESPONSE's call */
+#define PG_HARM_CH 13u                   /* its channel (the band's are the song's; the keys' is SYNTH_KEYS_CH) */
+#define PG_ROWS 6u
+enum { NG_BASS, NG_SAD, NG_CALL, NG_COMP };
+static const char *const PG_NAME[PG_N] = {"BASS LAB", "MAKE IT SAD", "CALL & RESPONSE", "COMPING LAB"};
+static const char *const PG_ASK[PG_N] = {"Hear a bass line, then play it", "Switch a song major / minor", "A blues conversation with the band",
+                                         "Same chords, different rhythms"};
+static const uint8_t PG_LIST[PG_N] = {NG_BASS, NG_CALL, NG_SAD, NG_COMP};   /* the list's order */
+static const uint8_t PG_GROUP[PG_N] = {1, 2, 1, 3};                           /* each nugget's group (1 PLAY ALONG, 2 HARMONY, 3 RHYTHM): new nuggets just name one */
+static const char *const PG_GNAME[4] = {"ALL NUGGETS", "PLAY ALONG", "HARMONY", "RHYTHM"};
+static const uint8_t PG_WID[PG_N] = {TX_W_BASS, TX_W_SAD, TX_W_CALL, TX_W_COMP};   /* the welcome texts */
+static const uint8_t PG_BASSES[5] = {17, 25, 5, 30, 34};   /* BASS LAB's sounds: DRIVE BASS, OUTRUN BASS, EDS, WOBBLE BASS, PORTA BASS (stock list positions) */
+static const char *const SAD_LIGHTS[4] = {"HARMONY", "MELODY", "BASS", "OFF"};
+
+/* ------------------------------------------------------------------ the texts (tools/texts.txt, packed) --- */
+static char tx_buf[TX_BUF];
+static const char *tx_get(uint32_t id)   /* the text decoded into the one buffer (valid until the next call) */
+{
+    if (id >= TX_N || bi_unpack(TX_DICT, sizeof TX_DICT, TX_PACK + TX_IDX[id][0], TX_IDX[id][1], (uint8_t *)tx_buf, TX_IDX[id][2]) != BI_OK) {
+        tx_buf[0] = 0;
+        return tx_buf;
+    }
+    tx_buf[TX_IDX[id][2]] = 0;
+    return tx_buf;
+}
+
+/* t (in tx_buf, edited in place: the breaks become NULs) broken into lines of at most w pixels in font f; a "\n" is a forced break -> the lines' starts */
+static uint32_t tx_wrap(char *t, const felucca_font_t *f, int32_t w, const char **ln, uint32_t max)
+{
+    uint32_t n = 0;
+    char *s = t;
+    while (*s && n < max) {
+        char *brk = 0, *p = s, c;
+        for (;; p++) {
+            int fit;
+            c = *p;
+            if (c != ' ' && c != '\n' && c)
+                continue;
+            *p = 0;
+            fit = text_w(f, s) <= w;
+            *p = c;
+            if (!fit && brk) {
+                p = brk;
+                break;
+            }
+            brk = p;
+            if (c != ' ')
+                break;
+        }
+        ln[n++] = s;
+        c = *p;
+        *p = 0;
+        s = c ? p + 1 : p;
+    }
+    return n;
+}
+
+/* the info window: a title, the text wrapped (the 15 px font, else the 12 px), "Press any key to close" */
+__attribute__((noinline)) static void info_window(const char *title, uint32_t id)
+{
+    const char *ln[14];
+    const felucca_font_t *f = &FONT_S;
+    uint32_t n, i, band, pitch;
+    n = tx_wrap((char *)tx_get(id), f, 222, ln, 14);
+    if (n > 10u) {
+        f = &FONT_XS;
+        n = tx_wrap((char *)tx_get(id), f, 222, ln, 14);
+    }
+    pitch = f == &FONT_S ? 17u : 15u;
+    for (band = 0; band < 2u; band++) {
+        int32_t y0 = (int32_t)band * 120;
+        cv_begin(240, 120, C_BLACK);
+        cv_band(0, 120);
+        if (!band) {
+            text_in(0, 240, 3, &FONT_B, title, C_HI);
+            cv_rect(0, 25, 240, 1, C_LINE);
+        }
+        for (i = 0; i < n; i++)
+            cv_text(9, 33 + (int32_t)(i * pitch) - y0, f, ln[i], C_WHITE);
+        if (band)
+            text_in(0, 240, 216 - y0, &FONT_XS, "Press any key to close", C_DIM);
+        cv_blit(0, (uint32_t)y0);
+    }
+}
+
+static const char *const CP_NAME[10] = {"BALLAD", "POP EIGHTHS", "TRESILLO", "CHARLESTON", "BOSSA NOVA", "REGGAE SKANK", "FUNK STABS", "BOOGIE-WOOGIE", "STRIDE", "ALBERTI"};
+
+/* the list's rows: 0xFE "What are theory nuggets?", 0x80 + g a group, else a nugget; -> the count */
+static uint32_t pg_rows(uint8_t *r)
+{
+    uint32_t n = 0, i;
+    r[n++] = 0xFEu;
+    if (pg.folder < 0) {
+        for (i = 0; i < 4u; i++)
+            r[n++] = (uint8_t)(0x80u + i);
+    } else {
+        for (i = 0; i < PG_N; i++)
+            if (!pg.folder || PG_GROUP[PG_LIST[i]] == (uint8_t)pg.folder)
+                r[n++] = PG_LIST[i];
+    }
+    return n;
+}
+
+/* GLO: what the info window shows: in the list the row selected, in a nugget its own (BASS LAB and COMPING LAB: the style's) */
+static void pg_info_draw(void)
+{
+    const char *title = "THEORY NUGGETS";
+    uint32_t id = TX_NUGGETS, i;
+    if (ui.back == V_TLIST) {
+        uint8_t r[PG_ROWS];
+        uint32_t n = pg_rows(r), k = pg.sel < n ? r[pg.sel] : 0xFEu;
+        if (k < PG_N) {
+            title = PG_NAME[k];
+            id = PG_WID[k];
+        }
+    } else if (pg.nug == NG_BASS) {
+        title = COMP_PATS[bt.w_style].name;
+        id = TX_I_BS0 + bt.w_style - COMP_NCOMP;
+    } else if (pg.nug == NG_SAD) {
+        title = "MAKE IT SAD";
+        id = TX_I_SAD;
+    } else if (pg.nug == NG_CALL) {
+        title = "CALL & RESPONSE";
+        id = TX_I_CALL;
+    } else {
+        title = COMP_PATS[bt.w_style].name;
+        for (i = 0; i < 10u; i++)
+            if (same_text(CP_NAME[i], title))
+                id = TX_I_CP0 + i;
+    }
+    info_window(title, id);
+}
+
 static uint32_t pg_rnd(uint32_t x)       /* a small hash: the fireworks' positions and colours */
 {
     x ^= x << 13;
@@ -42,6 +153,7 @@ static uint32_t pg_rnd(uint32_t x)       /* a small hash: the fireworks' positio
     x ^= x << 5;
     return x ? x : 2463534242u;
 }
+static uint32_t pg_count(void) { return PG_N; }
 
 __attribute__((noinline)) static uint32_t pg_find(const char *title)   /* the list index of the song named, or BT_NONE */
 {
@@ -61,12 +173,24 @@ __attribute__((noinline)) static void pg_halt(void)
     player_gaps(0, 0);
     player_mood(0);
     player_quiet(0, 50);
+    synth_midi(0xB0u | PG_HARM_CH, 123u, 0);   /* (the harmonica's notes end) */
+    pg.cr_note = 0;
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
+}
+
+__attribute__((noinline)) static void pg_oct_back(void)   /* BASS LAB moved the keys' octave down: back */
+{
+    if (pg.oct_set) {
+        ui.oct = pg.oct0;
+        player_stats.keys_octave = ui.oct;
+        pg.oct_set = 0;
+    }
 }
 
 __attribute__((noinline)) static void pg_to_list(void)
 {
     pg_halt();
+    pg_oct_back();
     lib_release();
     pg.cele_t = 0;
     ui.view = V_TLIST;
@@ -77,67 +201,107 @@ __attribute__((noinline)) static void pg_to_list(void)
 __attribute__((noinline)) static void pg_stats(void)
 {
     player_stats.pg_on = 1;
-    player_stats.pg_nugget = ui.view == V_TLIST ? 3u : pg.nug;
+    player_stats.pg_nugget = ui.view == V_TLIST ? 4u : pg.nug;
     player_stats.pg_phase = pg.phase;
-    player_stats.pg_goal = pg.nug == 0 ? pg.hits : pg.nug == 1 ? pg.mg.bars : pg.gg.filled;
-    player_stats.pg_hits = pg.good;
-    player_stats.pg_late = pg.late;
+    player_stats.pg_goal = pg.nug == NG_CALL ? pg.last_bar : pg.flip;
     player_stats.pg_cele = pg.cele_n;
-    player_stats.pg_song = pg.song;
+    player_stats.pg_song = pg.sad_k;
     player_stats.pg_mood = pg.snd;
-    player_stats.pg_gaps = pg.gg.gaps;
-    player_stats.pg_gap_now = pg.gg.in;
+    player_stats.pg_gaps = pg.resp;
+    player_stats.pg_gap_now = pg.cr_over;
     player_stats.pg_lit = ui.lit_keys;
     player_stats.pg_mute = ui.muted;
-    player_stats.pg_pad = pg.nug == 2u && ui.s ? ui.a_bar * ui.s->bar_ticks : 0u;
     player_stats.pg_flags = (uint32_t)pg.goal | (uint32_t)(pg.cele_t != 0) << 1;
     bt_stats();
 }
 
-/* a SONG LEARN song opened for nugget 0 / 1 (stopped; the keys' sound set) */
-__attribute__((noinline)) static int pg_load_song(uint32_t n)
+/* ----------------------------------------------------------------------- MAKE IT SAD --- */
+#define SAD_LEVEL_H(c) ((c) == 0u ? 1u : (c) == 1u ? 3u : 5u)   /* K3 (SIMPLE / MEDIUM / BUSY): the band's levels together (SONG LEARN's: H1 B1 D1, H3 B2 D2, H5 B4 D3) */
+#define SAD_LEVEL_B(c) ((c) == 0u ? 1u : (c) == 1u ? 2u : 4u)
+#define SAD_LEVEL_D(c) ((c) == 0u ? 1u : (c) == 1u ? 2u : 3u)
+
+/* every song, by folder (the library's groups, sorted) and then by title -> ui.fl[0 .. ui.nfl) (the list's own order is rebuilt when SONG LEARN opens) */
+__attribute__((noinline)) static void pg_sad_build(void)
+{
+    uint32_t i, f, k = 0, n = lib_count();
+    ui.folder = 0;
+    folders_build();                     /* (the categories, sorted, in ui.fname) */
+    for (f = 0; f < ui.nfold; f++)
+        for (i = 0; i < n; i++)
+            if (!lib_is_backtrack(i) && same_text(song_folder(i), ui.fname[f]))
+                ui.fl[k++] = (uint16_t)i;
+    for (i = 0; i < n; i++) {            /* (a category past the 16 the folders keep: after the rest) */
+        uint32_t seen = 0;
+        if (lib_is_backtrack(i))
+            continue;
+        for (f = 0; f < ui.nfold; f++)
+            seen |= (uint32_t)same_text(song_folder(i), ui.fname[f]);
+        if (!seen)
+            ui.fl[k++] = (uint16_t)i;
+    }
+    ui.nfl = k;
+    ui.fl_seen = 0;                      /* (never equal to lib_changes + 1: SONG LEARN builds its list again) */
+}
+
+__attribute__((noinline)) static void sad_levels(void)
+{
+    uint32_t l, v;
+    for (l = 0; l < 3u; l++) {           /* drums, bass, harmony */
+        v = l == 0u ? SAD_LEVEL_D(pg.sad_cplx) : l == 1u ? SAD_LEVEL_B(pg.sad_cplx) : SAD_LEVEL_H(pg.sad_cplx);
+        if (ui.s->layer[l].variants && v > ui.s->layer[l].variants)
+            v = ui.s->layer[l].variants;
+        if (ui.s->layer[l].variants && v != player_variant_of(l))
+            lib_level(l, v);
+    }
+}
+
+/* the song at position k of the order, opened (stopped); 1: it could not */
+__attribute__((noinline)) static int sad_load(uint32_t k)
 {
     const struct song *s;
-    uint32_t i = pg_find(n == 0 ? "Four Chord Tune" : PG_SAD_TITLE[pg.song]);
+    uint32_t i, ok = 0, n;
     int r;
-    if (i == BT_NONE) {
-        vpop_keep("Song missing", n == 0 ? "Four Chord Tune" : PG_SAD_NAME[pg.song], "send the songs (the laptop)", 0);
-        return 1;
-    }
     lib_release();
-    r = lib_open(i, &s);
+    r = lib_open(ui.fl[k], &s);
     if (r) {
         app_say("SONG ERROR", song_error_name(r));
         return 1;
     }
     open_play(s);
     set_loop(LOOP_SONG);
-    bt_sound(n == 0 ? PG_BASS_PRESET : PG_EPIANO_PRESET);
-    ui.view = V_PLAY;
-    if (n == 0) {
-        ui.muted = pg_bass_mute(pg.hits);
-        player_mute(ui.muted);
+    pg.sad_minor = (uint8_t)((0x66u >> (s->key_mode % 7u)) & 1u);   /* minor, dorian, phrygian, locrian: minor-like */
+    for (i = 0, n = 0; i < s->ncevt; i++) {   /* the chords that leave the key (their root is not one of its seven notes) */
+        uint32_t r0 = song_cevt_root(s, i);
+        if (r0 == SONG_NO_CHORD)
+            continue;
+        n++;
+        ok += (uint32_t)(((pg.sad_minor ? 0x5ADu : 0xAB5u) >> ((r0 + 12u - s->key_root % 12u) % 12u)) & 1u);
     }
+    pg.sad_far = (uint8_t)((n - ok) * 4u > n);   /* more than a quarter of them: "This song changes key" */
+    ui.key = 0;
+    player_transpose(0);
+    sad_levels();
+    ui.view = V_PLAY;
+    player_mood(pg.flip ? (pg.sad_minor ? 2 : 1) : 0);
     return 0;
 }
 
-/* nugget n opened at its HOOK, everything stopped */
+/* nugget n opened at its welcome screen, everything stopped */
 __attribute__((noinline)) static void pg_open(uint32_t n)
 {
     uint32_t k;
     pg_halt();
+    pg_oct_back();
     pg.nug = (uint8_t)n;
     pg.phase = PH_HOOK;
-    pg.hits = pg.good = pg.late = pg.goal = pg.mood = pg.snd = pg.spark_n = 0;
+    pg.goal = pg.flip = pg.snd = pg.cr_over = pg.resp = pg.spark_n = 0;
     pg.cele_t = 0;
-    pg.mg.st = pg.mg.bars = 0;
-    pg.gg.in = pg.gg.got = pg.gg.gaps = pg.gg.filled = 0;
     pg.last_bar = BT_NONE;
-    pg.face_from = pg.face_to = 100;
     pg.shown = pg.h_do = pg.h_ctl = 0;
     bt.kit = 0;
     bt_kit_apply(1);
-    if (n == 2u) {
+    ui.key = 0;
+    if (n == NG_CALL) {
         for (k = 0; k < bt.n; k++) {
             const struct lib_item *it = bt_item(k);
             if (it && it->number == 20u)
@@ -148,19 +312,36 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
             pg_to_list();
             return;
         }
-        bt.prog = k, bt.style = 4, bt.structure = BS_LOOP, bt.key = 0, bt.cplx = 2, bt.bpm = 92, bt.bpm_turned = 1;   /* 12-BAR BLUES, SHUFFLE, MEDIUM */
-        bt_sound(PG_GUITAR_PRESET);
+        bt.prog = k, bt.style = 4, bt.structure = BS_FULL, bt.key = 0, bt.cplx = 2, bt.bpm = 92, bt.bpm_turned = 1;   /* 12-BAR BLUES, SHUFFLE, MEDIUM, the whole form */
+        bt_sound(PG_EPIANO_PRESET);
         if (bt_load(0)) {
             pg_to_list();
             return;
         }
-        player_gaps(1, (int32_t)(ui.a_bar * ui.s->bar_ticks));
-    } else if (n == 3u) {                /* M13: COMPING LAB (comping.c) */
-        if (comp_open()) {
+        set_from_bar(song_section_first(ui.s, 1u));   /* Round 1: the 4-bar intro is skipped */
+        synth_midi(0xC0u | PG_HARM_CH, PG_HARMONICA, 0);
+        synth_midi(0xB0u | PG_HARM_CH, 7u, 100u);
+        synth_midi(0xB0u | PG_HARM_CH, 91u, 30u);
+    } else if (n == NG_SAD) {
+        pg_sad_build();
+        if (!ui.nfl) {
+            vpop_keep("Needs songs", "", "send the songs (the laptop)", 0);
             pg_to_list();
             return;
         }
-    } else if (pg_load_song(n)) {
+        k = pg_find("When the Saints Go Marching In");
+        for (pg.sad_k = 0; pg.sad_k < ui.nfl && k != BT_NONE && ui.fl[pg.sad_k] != k; pg.sad_k++)
+            ;
+        if (pg.sad_k >= ui.nfl)
+            pg.sad_k = 0;
+        pg.sad_cplx = 1;
+        pg.sad_lights = 0;
+        bt_sound(PG_EPIANO_PRESET);
+        if (sad_load(pg.sad_k)) {
+            pg_to_list();
+            return;
+        }
+    } else if (comp_open()) {            /* BASS LAB, COMPING LAB (comping.c) */
         pg_to_list();
         return;
     }
@@ -173,10 +354,12 @@ __attribute__((noinline)) static void pg_enter(void)
 {
     bt_enter();                          /* the synth (4 voices), the band; ui.view = V_SETUP */
     pg.on = 1;
-    pg.sel = 0;
+    pg.folder = 0;                       /* ALL NUGGETS, open; HOME goes up to the groups */
+    pg.sel = 1;
+    pg.oct_set = 0;
     pg.sv.prog = bt.prog, pg.sv.style = bt.style, pg.sv.structure = bt.structure, pg.sv.key = bt.key, pg.sv.cplx = bt.cplx;
     pg.sv.kit = bt.kit, pg.sv.bpm = bt.bpm, pg.sv.sound_ref = bt.sound_ref, pg.sv.bpm_turned = bt.bpm_turned;
-    pg.song = 0;
+    pg.sad_k = 0;
     player_stats.mode = 4;
     ui.view = V_TLIST;
     ui.redraw = 1;
@@ -186,7 +369,10 @@ __attribute__((noinline)) static void pg_enter(void)
 __attribute__((noinline)) static void pg_leave(void)
 {
     pg_halt();
+    pg_oct_back();
     pg.on = 0;
+    ui.fl_seen = 0;                      /* (MAKE IT SAD reordered the song list: SONG LEARN builds it again) */
+    ui.folder = 0;
     bt.prog = pg.sv.prog, bt.style = pg.sv.style, bt.structure = pg.sv.structure, bt.key = pg.sv.key, bt.cplx = pg.sv.cplx;
     bt.kit = pg.sv.kit, bt.bpm = pg.sv.bpm, bt.sound_ref = pg.sv.sound_ref, bt.bpm_turned = pg.sv.bpm_turned;
     bt.w_prog = bt.prog, bt.w_style = bt.style, bt.w_structure = bt.structure, bt.w_cplx = bt.cplx, bt.w_key = bt.key;
@@ -202,19 +388,204 @@ __attribute__((noinline)) static void pg_celebrate(uint32_t now)
     ui.redraw = 1;
 }
 
-__attribute__((noinline)) static void pg_not_here(void)
+/* the keys' sound (PRESETS) on every nugget: the next preset of the list (BASS LAB: of its five basses) */
+__attribute__((noinline)) static void pg_sound(int32_t d)
 {
-    popup_open(B_FX);
-    popup_msg = "NOT IN THIS NUGGET";
+    if (pg.nug == NG_BASS) {
+        uint32_t k = 0, i;
+        for (i = 0; i < 5u; i++)
+            if (PG_BASSES[i] == bt.sound)
+                k = i;
+        bt_sound(PG_BASSES[(uint32_t)bt_wrap((int32_t)k + d, 5)]);
+    } else {
+        bt_sound((uint32_t)bt_wrap((int32_t)bt_snd() + d, (int32_t)pl_count()));
+    }
+    bt_vp(VK_SOUND);
 }
 
+/* ALGO on a nugget that is not the comping engine: the key, a semitone a click, the nearest way (-5..+6) */
+__attribute__((noinline)) static void pg_key_turn(int32_t d)
+{
+    char t[24] = "";
+    ui.key = ((ui.key + d) % 12 + 12 + 5) % 12 - 5;
+    player_transpose(ui.key);
+    text_cat(t, spell(ui.s->key));
+    text_cat(t, ui.key ? " (" : " (song key)");
+    if (ui.key) {
+        snum_cat(t, ui.key);
+        text_cat(t, ")");
+    }
+    vpop_show("Key", t, "", 0);
+    ui.redraw = 1;
+}
+
+__attribute__((noinline)) static void pg_tempo_turn(int32_t d)   /* SELECT: the tempo (nuggets not on the comping engine) */
+{
+    char v[16] = "";
+    player_tempo((uint32_t)clamp((int32_t)player_tempo_of() + d, (int32_t)PL_BPM_MIN, (int32_t)PL_BPM_MAX));
+    vsynth_tempo(player_tempo_of() < 60u ? 60u : player_tempo_of() > 200u ? 200u : player_tempo_of());
+    num_cat(v, player_tempo_of());
+    text_cat(v, " BPM");
+    vpop_show("Tempo", v, "", 0);
+}
+
+__attribute__((noinline)) static void sad_input(int32_t *d)
+{
+    int st = player_state();
+    if (d[EN_K1] && ui.nfl) {            /* K1: the song (the same place, no count-in, if it was playing) */
+        char v[40] = "";
+        int err;
+        pg.sad_k = (uint16_t)bt_wrap((int32_t)pg.sad_k + d[EN_K1], (int32_t)ui.nfl);
+        pg.flip = pg.snd = 0;
+        if (!sad_load(pg.sad_k)) {
+            const struct lib_item *it = lib_peek(ui.fl[pg.sad_k], &err);
+            text_cat(v, it ? it->title : "?");
+            if (st == PL_PLAYING || st == PL_COUNT_IN)
+                player_start(start_point(), 0);
+            vpop_show("Song", v, "", 0);
+        }
+        pg.last_bar = BT_NONE;
+        ui.redraw = 1;
+    }
+    if (d[EN_K2]) {                      /* K2: the other mode (right) or the song's own (left); it changes at the next bar */
+        pg.flip = (uint8_t)(d[EN_K2] > 0);
+        player_mood(pg.flip ? (pg.sad_minor ? 2 : 1) : 0);
+        vpop_show("Mood", pg.flip != pg.sad_minor ? "MINOR" : "MAJOR", player_state() == PL_PLAYING ? "will start at the next bar" : "", pg.flip != pg.sad_minor ? 2u : 1u);
+    }
+    if (d[EN_K3]) {                      /* K3: SIMPLE / MEDIUM / BUSY, harmony, bass and drums together */
+        pg.sad_cplx = (uint8_t)clamp((int32_t)pg.sad_cplx + d[EN_K3], 0, 2);
+        sad_levels();
+        vpop_show("Song Complexity", BT_CPLX_NAME[pg.sad_cplx + 1u], "", 0);
+    }
+    if (d[EN_K4]) {                      /* K4: the key lights */
+        pg.sad_lights = (uint8_t)bt_wrap((int32_t)pg.sad_lights + d[EN_K4], 4);
+        vpop_show("Key Lights", SAD_LIGHTS[pg.sad_lights], "", 0);
+    }
+    if (d[EN_PRESET])
+        pg_sound(d[EN_PRESET]);
+    if (d[EN_ALGO])
+        pg_key_turn(d[EN_ALGO]);
+    if (d[EN_SELECT])
+        pg_tempo_turn(d[EN_SELECT]);
+}
+
+/* SAD's key lights (K4): the chord's tones, the melody's note or the bass's note, in the mood sounding and the key now */
+__attribute__((noinline)) static void sad_lights_set(int32_t tk)
+{
+    const struct song *s = ui.s;
+    uint32_t l, n, at, i, root = s->key_root;
+    uint8_t v[SONG_VOICING_NOTES];
+    if (pg.sad_lights == 3u)
+        return;
+    if (pg.sad_lights == 0u) {           /* HARMONY: the chord playing, the next one dim in its last beat */
+        uint32_t k = song_chord_at(s, (uint32_t)(tk > 0 ? tk : 0)), m = 0, m2 = 0, c;
+        for (c = 0; c < 12u; c++) {
+            if (song_cevt_mask(s, k) >> c & 1u)
+                m |= 1u << (pg_mood_note(c + 12u, root, pg.snd ? (pg.sad_minor ? 2u : 1u) : 0u) % 12u);
+            if (k + 1u < s->ncevt && song_cevt_mask(s, k + 1u) >> c & 1u)
+                m2 |= 1u << (pg_mood_note(c + 12u, root, pg.snd ? (pg.sad_minor ? 2u : 1u) : 0u) % 12u);
+        }
+        ui.lit_keys = keys_of(rot(m, (uint32_t)(ui.key + 12)));
+        if (tk > 0 && (uint32_t)tk % s->bar_ticks >= s->bar_ticks - s->ppq)
+            ui.dim_keys = keys_of(rot(m2, (uint32_t)(ui.key + 12))) & ~ui.lit_keys;
+        return;
+    }
+    l = pg.sad_lights == 1u ? L_MELODY : L_BASS;   /* MELODY, BASS: the note of the attack now */
+    n = attack_notes(l, tk, 0, v, SONG_VOICING_NOTES, &at);
+    if (n) {
+        uint32_t note = pick_note(l, v, n);
+        i = pg_mood_note(note, root, pg.snd ? (pg.sad_minor ? 2u : 1u) : 0u);
+        ui.lit_keys = key_bit(moved(i));
+    }
+}
+
+/* ------------------------------------------------------------------ CALL & RESPONSE --- */
+/* the call riffs (semitones above the key's home note, steps of the 12-step swung bar; "bar 1 | bar 2"); the user's table: the names, the notes. A note lasts
+ * until the next begins; the last is held to the end of bar 2. Chorus 1 plays R1, chorus 2 R2, chorus 3 R3 (R4 is spare). Original, from the blues scale.
+ *   R1  bar1 0:12 3:10 5:7 6:5 9:3 | bar2 0:0 -
+ *   R2  bar1 0:0 3:3 5:5 6:6 9:7 | bar2 0:10 3:7 -
+ *   R3  bar1 0:3 2:4 3:7 6:12 9:10 | bar2 0:7 3:5 5:3 6:0 -
+ *   R4  bar1 0:7 3:7 6:10 9:7 | bar2 0:5 2:3 3:0 -   */
+struct riff { const char *name; uint8_t n, step[8], semi[8]; };   /* step 0..23 over the two bars */
+static const struct riff RIFFS[4] = {
+    {"R1", 6, {0, 3, 5, 6, 9, 12, 0, 0}, {12, 10, 7, 5, 3, 0, 0, 0}},
+    {"R2", 7, {0, 3, 5, 6, 9, 12, 15, 0}, {0, 3, 5, 6, 7, 10, 7, 0}},
+    {"R3", 8, {0, 2, 3, 6, 9, 12, 15, 17}, {3, 4, 7, 12, 10, 7, 5, 3}},
+    {"R4", 7, {0, 3, 6, 9, 12, 14, 15, 0}, {7, 7, 10, 7, 5, 3, 0, 0}},
+};
+#define CR_ROUNDS 3u
+#define CR_FIRST_BAR 4u                  /* the file's bar where Round 1 starts (after the intro) */
+#define CR_LAST_BAR (CR_FIRST_BAR + 12u * CR_ROUNDS)   /* the ending's bar */
+
+__attribute__((noinline)) static void cr_note_off(void)
+{
+    if (pg.cr_note)
+        synth_midi(0x80u | PG_HARM_CH, (uint8_t)(pg.cr_note & 0x7Fu), 0);
+    pg.cr_note = 0;
+}
+
+/* every frame: where in the form the band is, the call's notes sent on time, the response window, the ending */
+__attribute__((noinline)) static void cr_tick(void)
+{
+    const struct song *s = ui.s;
+    int st = player_state();
+    int32_t tk = player_tick(0);
+    uint32_t bt_ = s ? s->bar_ticks : 1920u, bar, j, line_pos, round;
+    if (!s || st != PL_PLAYING || tk < 0) {
+        cr_note_off();
+        pg.resp = 0;
+        if (pg.cr_over && st == PL_STOPPED && !pg.cele_t) {   /* the ending has played: the celebration */
+            pg.cr_over = 0;
+            pg_celebrate(plat_ms());
+        }
+        pg.cr_idx = 0;
+        pg.last_bar = BT_NONE;
+        return;
+    }
+    bar = (uint32_t)tk / bt_;
+    if (bar >= CR_LAST_BAR) {            /* the ending: the band plays it alone */
+        cr_note_off();
+        pg.resp = 0;
+        pg.cr_over = 1;
+        return;
+    }
+    if (bar < CR_FIRST_BAR) {            /* (the intro: only if the song was started from the top) */
+        pg.resp = 0;
+        return;
+    }
+    j = bar - CR_FIRST_BAR;
+    round = j / 12u;
+    line_pos = j % 4u;
+    if (bar != pg.last_bar) {
+        pg.last_bar = bar;
+        if (line_pos == 0u)
+            pg.cr_idx = 0;               /* a new call begins */
+        if (line_pos == 2u)
+            cr_note_off();               /* ... and the response: the harmonica rests */
+    }
+    pg.resp = (uint8_t)(line_pos >= 2u);
+    if (!pg.resp) {                      /* the call: the riff's notes, sent when their step comes (10 ticks ahead) */
+        const struct riff *rf = &RIFFS[round < 3u ? round : 0u];
+        uint32_t t0 = (bar - line_pos) * bt_, step_t = bt_ / 12u;
+        while (pg.cr_idx < rf->n && (int32_t)(t0 + rf->step[pg.cr_idx] * step_t) <= tk + 10) {
+            uint32_t note = 60u + rf->semi[pg.cr_idx] + (uint32_t)(ui.key + 12) % 12u;
+            cr_note_off();
+            pg.cr_note = note | 0x100u;
+            synth_midi(0x90u | PG_HARM_CH, (uint8_t)note, 104);
+            pg.cr_idx++;
+        }
+    }
+}
+
+/* ------------------------------------------------------------------------ input --- */
 __attribute__((noinline)) static void pg_go(void)                  /* PLAY: the band starts (the count-in as set) */
 {
     if (pg.phase == PH_HOOK)
-        pg.phase = PH_DO;
-    if (pg.nug == 0u) {
-        ui.muted = pg_bass_mute(pg.hits);
-        player_mute(ui.muted);
+        pg.phase = PH_PLAY;
+    if (pg.nug == NG_CALL) {
+        pg.goal = 0;
+        pg.cr_over = 0;
+        pg.cr_idx = 0;
     }
     player_start(start_point(), player_count_in_of());
     ui.redraw = 1;
@@ -224,36 +595,29 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
 {
     int32_t d[NE], any = 0, e;
     int st = player_state();
-    if (pg.nug == 3u) {                  /* M13: COMPING LAB's own controls */
-        comp_input(down, now);
+    if (pg.nug == NG_COMP || pg.nug == NG_BASS) {   /* BASS LAB, COMPING LAB (comping.c) */
+        uint32_t used = comp_input(down, now);
+        if (pg.phase == PH_HOOK && used)   /* the welcome screen: any control but HOME / GLO goes on to the screen, doing its job */
+            pg.phase = PH_PLAY, ui.redraw = 1;
         return;
     }
-    for (e = 0; e < (int32_t)NE; e++)
+    for (e = 0; e < (int32_t)NE; e++) {
         d[e] = plat_enc((uint32_t)e);
-    if (pg.nug == 1u && d[EN_K1]) {            /* K1: the song (the same place, no count-in, if it was playing) */
-        pg.song = (uint8_t)bt_wrap((int32_t)pg.song + d[EN_K1], 3);
-        if (!pg_load_song(1)) {
-            if (st == PL_PLAYING || st == PL_COUNT_IN)
-                player_start(start_point(), 0);
-            vpop_show("Song", PG_SAD_NAME[pg.song], "", 0);
-        }
-        pg.last_bar = BT_NONE;
-        ui.redraw = 1;
-        d[EN_K1] = 0;
-    }
-    if (pg.nug == 1u && d[EN_K2]) {            /* K2: MOOD, a two-way switch (right: MINOR, left: MAJOR); it changes at the next bar */
-        pg.mood = (uint8_t)(d[EN_K2] > 0);
-        player_mood(pg.mood);
-        vpop_show("Mood", pg.mood ? "MINOR" : "MAJOR", "", 0);
-        d[EN_K2] = 0;
-    }
-    for (e = 0; e < (int32_t)NE; e++)
         any |= d[e];
-    if (any)
-        pg_not_here();
-    if (down >> B_SEL & 1u) {            /* SELECT: the nugget again, from its HOOK */
-        pg_open(pg.nug);
-        return;
+    }
+    if (pg.phase == PH_HOOK && (any || (down & ~(1u << B_HOME | 1u << B_GLO | 1u << B_PLAY)))) {   /* a control other than PLAY: the screen, the control does its job */
+        pg.phase = PH_PLAY;
+        ui.redraw = 1;
+    }
+    if (pg.nug == NG_SAD) {
+        sad_input(d);
+    } else {                             /* CALL & RESPONSE: PRESETS, ALGO, SELECT */
+        if (d[EN_PRESET])
+            pg_sound(d[EN_PRESET]);
+        if (d[EN_ALGO])
+            pg_key_turn(d[EN_ALGO]);
+        if (d[EN_SELECT])
+            pg_tempo_turn(d[EN_SELECT]);
     }
     if (down >> B_PLAY & 1u) {           /* start / stop */
         if (st == PL_STOPPED || st == PL_PAUSED)
@@ -269,77 +633,81 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
     pg_stats();
 }
 
+__attribute__((noinline)) static void pg_open_row(void)
+{
+    uint8_t r[PG_ROWS];
+    uint32_t n = pg_rows(r), k = pg.sel < n ? r[pg.sel] : 0xFEu;
+    if (k == 0xFEu) {                    /* "What are theory nuggets?": its info window */
+        ui.back = V_TLIST;
+        ui.view = V_HELP;
+        ui.redraw = 1;
+    } else if (k >= 0x80u) {             /* a group */
+        pg.folder = (int8_t)(k - 0x80u);
+        pg.sel = 1;
+        ui.redraw = 1;
+    } else {
+        pg_open(k);
+    }
+}
+
 __attribute__((noinline)) static void pg_list_input(uint32_t down)
 {
     int32_t d = plat_enc(EN_SELECT), e;
+    uint8_t r[PG_ROWS];
+    uint32_t n = pg_rows(r);
     for (e = 0; e < (int32_t)NE; e++)
         if (e != EN_SELECT)
             (void)plat_enc((uint32_t)e);
     if (d) {
-        pg.sel = (uint8_t)clamp((int32_t)pg.sel + d, 0, 3);
+        pg.sel = (uint8_t)clamp((int32_t)pg.sel + d, 0, (int32_t)n - 1);
         ui.redraw = 1;
     }
     if (down & (1u << B_PLAY | 1u << B_EDIT | 1u << B_SEL))
-        pg_open(pg.sel);
-    if (down >> B_HOME & 1u)             /* the list's HOME: the mode screen */
-        mode_leave();
+        pg_open_row();
+    if (down >> B_HOME & 1u) {           /* up: from a group to the groups (the cursor on it), from the groups to the mode screen */
+        if (pg.folder >= 0) {
+            pg.sel = (uint8_t)(1 + pg.folder);
+            pg.folder = -1;
+            ui.redraw = 1;
+        } else {
+            mode_leave();
+        }
+    }
     bt_stats();
     pg_stats();
 }
 
-/* a key pressed (ui.c's key loop; the sound is already on): the goals */
+/* a key pressed (ui.c's key loop; the sound is already on): CALL & RESPONSE's response sparks */
 __attribute__((noinline)) static void pg_key(uint32_t note)
 {
-    const struct song *s = ui.s;
-    int st = player_state();
-    if (pg.phase == PH_HOOK || st != PL_PLAYING || !s)
-        return;
-    if (pg.nug == 0u) {                  /* BASS: the chord's root within the window of the bar line */
-        int32_t tk = player_tick(0), nb = pg_bar_near(tk > 0 ? tk : 0, s->bar_ticks);
-        uint32_t root;
-        if (nb >= (int32_t)s->end_tick)
-            nb = (int32_t)s->start_tick;   /* (the loop's wrap: the next bar is the song's first) */
-        root = song_cevt_root(s, song_chord_at(s, (uint32_t)nb));
-        if (root != SONG_NO_CHORD && pg_bass_hit(tk, s->bar_ticks, s->ppq, player_tempo_of(), note, root)) {
-            pg.good++;
-            pg.hits++;
-            ui.muted = pg_bass_mute(pg.hits);
-            player_mute(ui.muted);
-            if (pg.hits == 2u * PG_BASS_HITS)
-                pg_celebrate(plat_ms());
-        } else {
-            pg.late++;
-        }
-    } else if (pg.nug == 2u) {           /* GAP: a note in a gap sparks; the first fills it */
-        if (pg.gg.in) {
-            uint32_t r = pg_rnd(plat_ms() + note);
-            pg.spark_x[pg.spark_n & 7u] = (uint8_t)(10u + r % 86u);
-            pg.spark_y[pg.spark_n & 7u] = (uint8_t)(28u + (r >> 8) % 36u);
-            pg.spark_c[pg.spark_n & 7u] = (uint8_t)(0x448u >> (note % 12u) & 1u);
-            pg.spark_t[pg.spark_n & 7u] = plat_ms();
-            pg.spark_n++;
-            pg.good++;
-            if (pg_gg_press(&pg.gg) && pg.gg.filled >= PG_GAPS_GOAL && !pg.goal)
-                pg_celebrate(plat_ms());
-        } else {
-            pg.late++;
-        }
+    if (pg.nug == NG_CALL && pg.phase != PH_HOOK && player_state() == PL_PLAYING && pg.resp) {
+        uint32_t r = pg_rnd(plat_ms() + note);
+        pg.spark_x[pg.spark_n & 7u] = (uint8_t)(10u + r % 86u);
+        pg.spark_y[pg.spark_n & 7u] = (uint8_t)(28u + (r >> 8) % 36u);
+        pg.spark_c[pg.spark_n & 7u] = (uint8_t)(0x448u >> (note % 12u) & 1u);
+        pg.spark_t[pg.spark_n & 7u] = plat_ms();
+        pg.spark_n++;
     }
 }
 
 /* ------------------------------------------------------------------ text --- */
-/* `t` in one line if it fits w, else two, broken at the space nearest the middle; returns the lines */
+/* `t` in one line if it fits w, else two, broken at a "\n" or at the space nearest the middle; returns the lines */
 __attribute__((noinline)) static uint32_t pg_split(const char *t, const felucca_font_t *f, int32_t w, char (*o)[48])
 {
-    uint32_t len = 0, mid, best = 0, k;
+    uint32_t len = 0, mid, best = 0, k, nl = 0;
     o[0][0] = o[1][0] = 0;
     while (t[len])
         len++;
     mid = len / 2u;
-    for (k = 1; k < len; k++)
-        if (t[k] == ' ' && (!best || (k > mid ? k - mid : mid - k) < (best > mid ? best - mid : mid - best)))
+    for (k = 1; k < len; k++) {
+        if (t[k] == '\n' && !nl) {
             best = k;
-    if (text_w(f, t) <= w || !best) {
+            nl = 1;
+        } else if (!nl && t[k] == ' ' && (!best || (k > mid ? k - mid : mid - k) < (best > mid ? best - mid : mid - best))) {
+            best = k;
+        }
+    }
+    if (!nl && (text_w(f, t) <= w || !best)) {
         text_cat(o[0], t);
         return 1;
     }
@@ -349,42 +717,44 @@ __attribute__((noinline)) static uint32_t pg_split(const char *t, const felucca_
     return 2;
 }
 
-/* the controls bar: two legend rows (draw_legend), what works in this nugget, now */
+/* the controls bar: two legend rows (draw_legend): the controls of this nugget */
 static const char *pg_ctl1(void)
 {
-    int stp = player_state() == PL_STOPPED || player_state() == PL_PAUSED;
-    if (pg.nug == 3u)
-        return "K1 prog|K2 style|K3 level|K4 hands|PLAY";
-    if (pg.nug == 1u)
-        return stp ? "K1 song|K2 major/minor|PLAY start" : "K1 song|K2 major/minor|PLAY stop";
-    return stp ? "OCT-/OCT+ octave|PLAY start" : "OCT-/OCT+ octave|PLAY stop";
+    static const char *const T[PG_N] = {"K1 prog|K2 style|K3 level|K4 listen/turn", "K1 song|K2 major/minor|K3 level|K4 lights",
+                                        "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights"};
+    return T[pg.nug];
 }
 static const char *pg_ctl2(void)
 {
-    return pg.nug == 3u ? "SEL tempo|PRESETS key|SEQ drums|HOME" : "SELECT restart|GLO help|HOME back";
+    static const char *const T[PG_N] = {"PRESETS sound|ALGO key|SEL tempo|SEQ drums|GLO info", "PRESETS sound|ALGO key|SEL tempo|GLO info",
+                                        "PLAY start|GLO info|HOME back", "PRESETS sound|ALGO key|SEL tempo|EDIT hands|SEQ drums"};
+    return T[pg.nug];
 }
 
-/* the DO THIS bar's text (plain words that change with the state); *flash: the text blinks */
-static const char *pg_do_text(int *flash)
+/* the DO THIS bar's text (plain words that change with the state) */
+static const char *pg_do_text(void)
 {
     int st = player_state();
-    *flash = 0;
+    if (pg.nug == NG_SAD) {
+        if (st == PL_STOPPED || st == PL_PAUSED)
+            return "Press PLAY to go on";
+        return pg.flip ? "Turn K2 left: hear the original" : "Turn K2 right: hear the other mood";
+    }
+    if (pg.goal && st == PL_STOPPED)
+        return "PLAY again, or HOME";
     if (st == PL_STOPPED || st == PL_PAUSED)
         return "Press PLAY to go on";
-    if (pg.nug == 0u)
-        return pg.hits < PG_BASS_HITS ? "Play the lit key on beat 1" : pg.hits < 2u * PG_BASS_HITS ? "Chords joined! Keep going" : "Melody joined! You're the bass";
-    if (pg.nug == 1u) {
-        if (pg.goal)
-            return "K1: try another song";
-        return pg.mg.st == MG_MAJOR ? "Turn K2 to MINOR and listen" : pg.mg.bars < PG_MOOD_BARS ? "Listen to MINOR..." : "Now back to MAJOR. Hear it?";
+    if (pg.cr_over)
+        return "The band plays the ending";
+    if (pg.resp)
+        return "YOUR TURN: answer with the lit keys";
+    {
+        int32_t tk = player_tick(0);
+        uint32_t bt_ = ui.s ? ui.s->bar_ticks : 1920u, bar = tk > 0 ? (uint32_t)tk / bt_ : 0u;
+        if (bar >= CR_FIRST_BAR && (bar - CR_FIRST_BAR) % 4u == 1u && (uint32_t)tk % bt_ >= bt_ * 3u / 4u)
+            return "Get ready...";
     }
-    if (pg.goal)
-        return "Keep answering the band";
-    if (pg.gg.in) {
-        *flash = 1;
-        return "YOUR TURN: play lit keys!";
-    }
-    return "Listen...";
+    return "LISTEN to the call";
 }
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -418,127 +788,92 @@ __attribute__((noinline)) static void pg_dobar(const char *t, uint16_t bg, uint1
     cv_blit(0, 0);
 }
 
-__attribute__((noinline)) static void pg_ctlbar(const char *t)
+__attribute__((noinline)) static void pg_ctlbar(void)
 {
-    draw_legend(188, t);
+    draw_legend(188, pg_ctl1());
     draw_legend(Y_LEGEND, pg_ctl2());
 }
 
-__attribute__((noinline)) static void pg_hook(int help)
+/* the welcome screen: the title, the text, the controls that work, "PLAY to start" */
+__attribute__((noinline)) static void pg_hook(void)
 {
-    char L[2][48];
+    const char *ln[8];
+    const felucca_font_t *f = &FONT_S;
     uint32_t n, i;
     cv_begin(240, 144, C_BLACK);
     text_in(0, 240, 4, &FONT_B, PG_NAME[pg.nug], C_HI);
-    n = pg_split(PG_ASK[pg.nug], &FONT_M, 230, L);
+    n = tx_wrap((char *)tx_get(PG_WID[pg.nug]), f, 226, ln, 8);
+    if (n > 6u) {
+        f = &FONT_XS;
+        n = tx_wrap((char *)tx_get(PG_WID[pg.nug]), f, 226, ln, 8);
+    }
     for (i = 0; i < n; i++)
-        text_in(0, 240, 28 + (int32_t)i * 26, &FONT_M, L[i], C_WHITE);
-    text_in(0, 240, 88, &FONT_XS, help ? "What you'll do (any button: back):" : "What you'll do:", C_GRAY);
-    n = pg_split(PG_WILL[pg.nug], &FONT_S, 230, L);
-    for (i = 0; i < n; i++)
-        text_in(0, 240, 104 + (int32_t)i * 18, &FONT_S, L[i], C_AMB);
+        text_in(0, 240, 30 + (int32_t)i * (f == &FONT_S ? 18 : 16), f, ln[i], C_WHITE);
     cv_blit(0, 0);
-    if (pg.nug == 3u) {                  /* (M13: the play screen's rows under it: the grid, the line) */
-        cv_begin(240, 44, C_BLACK);
-        cv_blit(0, 144);
-    }
-    draw_legend(pg.nug == 3u ? 188 : 158, pg_ctl1());       /* (the controls that work here: the button names amber) */
-    draw_legend(pg.nug == 3u ? Y_LEGEND : 184, pg_ctl2());
-    if (!help) {                         /* (GLO: this screen again, without the start line: the question, what to do, the controls) */
-        cv_begin(240, 30, C_BLACK);
-        text_in(0, 240, 2, &FONT_M, "PLAY to start", C_HI);
-        cv_blit(0, 210);
-    }
-}
-
-/* BASS: the band as a stack of blocks, DRUMS at the bottom; the circle is lit while a press on beat 1 counts */
-__attribute__((noinline)) static void pg_vis_bass(void)
-{
-    static const char *const NM[3] = {"MELODY", "CHORDS", "DRUMS"};
-    static const uint16_t COL[3] = {COL_ME, COL_CH, COL_DR};
-    int32_t tk = player_tick(0);
-    int on_win = 0, i, k;
-    cv_begin(240, 132, C_BLACK);
-    if (player_state() == PL_PLAYING && tk >= 0 && ui.s) {
-        int32_t off = pg_bar_off_ms(tk, ui.s->bar_ticks, ui.s->ppq, player_tempo_of());
-        on_win = off >= -PG_HIT_MS && off <= PG_HIT_MS;
-    }
-    for (i = 0; i < 3; i++) {
-        int32_t y = 4 + i * 44, got = i == 0 ? (int32_t)pg.hits - 4 : i == 1 ? (int32_t)pg.hits : 4;
-        int lit = i == 2 || (i == 1 ? pg.hits >= PG_BASS_HITS : pg.hits >= 2u * PG_BASS_HITS);
-        if (lit) {
-            cv_rect(76, y, 156, 38, COL[i]);
-        } else {
-            frame_rect(76, y, 156, 38, COL[i]);
-            frame_rect(77, y + 1, 154, 36, C_LINE);
-        }
-        text_in(76, 84, y + 11, &FONT_B, NM[i], lit ? C_BLACK : C_GRAY);
-        if (i < 2)
-            for (k = 0; k < 4; k++) {
-                int f = got > k;
-                cv_rect(168 + k * 15, y + 11, 12, 16, lit ? C_BLACK : f ? COL[i] : C_LINE);
-                if (!lit && !f)
-                    cv_rect(169 + k * 15, y + 12, 10, 14, C_BLACK);
-            }
-    }
-    pg_disc(36, 62, 26, on_win ? C_HI : C_LINE);
-    pg_disc(36, 62, 22, on_win ? C_WHITE : C_BLACK);
-    text_in(10, 52, 52, &FONT_M, "1", on_win ? C_BLACK : C_DIM);
-    text_in(0, 72, 98, &FONT_XS, "beat 1", on_win ? C_HI : C_DIM);
-    cv_blit(0, 56);
+    draw_legend(158, pg_ctl1());
+    draw_legend(184, pg_ctl2());
+    cv_begin(240, 30, C_BLACK);
+    text_in(0, 240, 2, &FONT_M, "PLAY to start", C_HI);
+    cv_blit(0, 210);
 }
 
 /* SAD: a face (smile or frown), MAJOR / MINOR, the notes that moved */
-__attribute__((noinline)) static void pg_vis_sad(uint32_t now)
+__attribute__((noinline)) static void pg_vis_sad(void)
 {
-    const uint32_t r = ui.s ? ui.s->key_root : 0u;
-    int32_t dt = (int32_t)(now - pg.face_t), s = pg.face_from, x;
-    uint16_t col = pg.snd ? COL_MINOR : C_HI;
-    char t[40] = "";
-    if (dt < (int32_t)PG_FACE_MS)
-        s = pg.face_from + (pg.face_to - pg.face_from) * dt / (int32_t)PG_FACE_MS;
-    else
-        s = pg.face_to;
+    const uint32_t r = ui.s ? (ui.s->key_root + (uint32_t)(ui.key + 12)) % 12u : 0u;
+    int minor = pg.snd != pg.sad_minor, s = minor ? -100 : 100, x;
+    uint16_t col = minor ? COL_MINOR : C_HI;
+    char t[48] = "";
     cv_begin(240, 132, C_BLACK);
-    pg_disc(62, 46, 42, col);
-    pg_disc(47, 33, 6, C_BLACK);
-    pg_disc(77, 33, 6, C_BLACK);
-    for (x = -24; x <= 24; x += 2)
-        cv_rect(61 + x, 60 + s * (576 - x * x) * 16 / 57600, 4, 4, C_BLACK);
-    cv_rect(114, 8, 4, 36, pg.snd ? C_DIM : C_HI);
-    cv_text(124, 6, &FONT_L, "MAJOR", pg.snd ? C_DIM : C_HI);
-    cv_rect(114, 52, 4, 36, pg.snd ? COL_MINOR : C_DIM);
-    cv_text(124, 50, &FONT_L, "MINOR", pg.snd ? COL_MINOR : C_DIM);
-    text_cat(t, "3rd, 6th:  ");
-    for (x = 0; x < 2; x++) {            /* the notes that moved, in this song's key: B to Bb, E to Eb */
-        uint32_t m = r + (x ? 9u : 4u);
-        text_cat(t, SHARP[m % 12u]);
-        if (pg.snd) {
+    pg_disc(46, 40, 36, col);
+    pg_disc(34, 29, 5, C_BLACK);
+    pg_disc(58, 29, 5, C_BLACK);
+    for (x = -20; x <= 20; x += 2)
+        cv_rect(45 + x, 52 + s * (400 - x * x) * 14 / 40000, 4, 4, C_BLACK);
+    cv_rect(100, 4, 4, 30, minor ? C_DIM : C_HI);
+    cv_text(110, 2, &FONT_L, "MAJOR", minor ? C_DIM : C_HI);
+    cv_rect(100, 42, 4, 30, minor ? COL_MINOR : C_DIM);
+    cv_text(110, 40, &FONT_L, "MINOR", minor ? COL_MINOR : C_DIM);
+    if (pg.snd) {                        /* the notes that moved, in this song's key */
+        uint32_t k;
+        text_cat(t, pg.sad_minor ? "b3 b6 b7:" : "3rd, 6th:");
+        for (k = 0; k < (pg.sad_minor ? 3u : 2u); k++) {
+            uint32_t m = r + (pg.sad_minor ? (k == 0 ? 3u : k == 1 ? 8u : 10u) : (k ? 9u : 4u));
+            text_cat(t, " ");
+            text_cat(t, pg.sad_minor ? FLAT[m % 12u] : SHARP[m % 12u]);
             text_cat(t, ">");
-            text_cat(t, FLAT[(m + 11u) % 12u]);
+            text_cat(t, pg.sad_minor ? SHARP[(m + 1u) % 12u] : FLAT[(m + 11u) % 12u]);
         }
-        text_cat(t, "   ");
     }
-    text_in(0, 240, 96, &FONT_XS, t, C_WHITE);
-    text_in(0, 240, 112, &FONT_XS, PG_SAD_NAME[pg.song], C_DIM);
+    text_in(0, 240, 80, &FONT_XS, t, C_WHITE);
+    text_in(0, 240, 94, text_w(&FONT_S, ui.s->title) <= 230 ? &FONT_S : &FONT_XS, ui.s->title, C_GRAY);
+    t[0] = 0;
+    text_cat(t, BT_CPLX_NAME[pg.sad_cplx + 1u]);
+    text_cat(t, " | LIGHTS ");
+    text_cat(t, SAD_LIGHTS[pg.sad_lights]);
+    text_in(0, 240, 112, &FONT_XS, t, C_DIM);
+    if (pg.sad_far)
+        text_in(0, 240, 125, &FONT_T, "This song changes key: only its first key flips.", C_DIM);
     cv_blit(0, 56);
 }
 
-/* GAP: two speech bubbles; the band's pulses, yours opens in a gap and sparks with each note; 4 dots for the gaps filled */
-__attribute__((noinline)) static void pg_vis_gap(uint32_t now)
+/* CALL & RESPONSE: two speech bubbles (BAND, YOU); a note of yours sparks; CHORUS n/3 */
+__attribute__((noinline)) static void pg_vis_call(uint32_t now)
 {
     int32_t tk = player_tick(0), i;
-    int playing = player_state() == PL_PLAYING && !pg.gg.in;
+    int playing = player_state() == PL_PLAYING && !pg.resp && !pg.cr_over;
+    char t[16] = "CHORUS ";
+    uint32_t round = pg.last_bar != BT_NONE && pg.last_bar >= CR_FIRST_BAR ? (pg.last_bar - CR_FIRST_BAR) / 12u : 0u;
     cv_begin(240, 132, C_BLACK);
     pg_bubble(6, 2, 108, 68, playing ? C_HI : C_DIM, C_BLACK);
     cv_rect(22, 70, 14, 3, playing ? C_HI : C_DIM);
     cv_rect(22, 73, 8, 3, playing ? C_HI : C_DIM);
     text_in(6, 108, 8, &FONT_B, "BAND", playing ? C_HI : C_DIM);
     pg_disc(60, 44, playing && ui.s ? 8 + (int32_t)(ui.s->ppq - (uint32_t)(tk > 0 ? tk : 0) % ui.s->ppq) * 14 / (int32_t)ui.s->ppq : 6, playing ? C_HI : C_LINE);
-    pg_bubble(126, 2, 108, 68, pg.gg.in ? C_HI : C_DIM, pg.gg.in ? RGB(40, 34, 28) : C_BLACK);
-    cv_rect(208, 70, 14, 3, pg.gg.in ? C_HI : C_DIM);
-    cv_rect(214, 73, 8, 3, pg.gg.in ? C_HI : C_DIM);
-    text_in(126, 108, 8, &FONT_B, pg.gg.in ? "YOUR TURN" : "YOU", pg.gg.in ? C_WHITE : C_DIM);
+    pg_bubble(126, 2, 108, 68, pg.resp ? C_HI : C_DIM, pg.resp ? RGB(40, 34, 28) : C_BLACK);
+    cv_rect(208, 70, 14, 3, pg.resp ? C_HI : C_DIM);
+    cv_rect(214, 73, 8, 3, pg.resp ? C_HI : C_DIM);
+    text_in(126, 108, 8, &FONT_B, pg.resp ? "YOUR TURN" : "YOU", pg.resp ? C_WHITE : C_DIM);
     for (i = 0; i < 8; i++) {
         int32_t age = (int32_t)(now - pg.spark_t[i]), sz = 5 - age / 160, x = 126 + pg.spark_x[i], y = pg.spark_y[i];
         if (i >= (int32_t)pg.spark_n || age > 800 || sz < 1)
@@ -546,16 +881,13 @@ __attribute__((noinline)) static void pg_vis_gap(uint32_t now)
         cv_rect(x - sz, y, 2 * sz + 1, 2, pg.spark_c[i] ? COL_BLUE : C_HI);
         cv_rect(x, y - sz, 2, 2 * sz + 1, pg.spark_c[i] ? COL_BLUE : C_HI);
     }
-    for (i = 0; i < (int32_t)PG_GAPS_GOAL; i++) {
-        pg_disc(75 + i * 30, 94, 9, i < (int32_t)pg.gg.filled ? C_HI : C_DIM);
-        if (i >= (int32_t)pg.gg.filled)
-            pg_disc(75 + i * 30, 94, 7, C_BLACK);
-    }
-    text_in(0, 240, 110, &FONT_XS, "gaps filled", C_DIM);
+    num_cat(t, (round < 3u ? round : 2u) + 1u);
+    text_cat(t, "/3");
+    text_in(0, 240, 96, &FONT_S, t, C_WHITE);
     cv_blit(0, 56);
 }
 
-/* one band of the celebration: fireworks (bursts of pixel particles from a small PRNG), the aha lines */
+/* the celebration: fireworks (bursts of pixel particles from a small PRNG, growing and then shrinking: nothing flashes), the mascot, "Good job!" */
 __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
 {
     static const int8_t D[12][2] = {{64, 0}, {55, 32}, {32, 55}, {0, 64}, {-32, 55}, {-55, 32}, {-64, 0}, {-55, -32}, {-32, -55}, {0, -64}, {32, -55}, {55, -32}};
@@ -563,7 +895,6 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
     int32_t age = (int32_t)(now - pg.cele_t), band, k, i;
     for (band = 0; band < 5; band++) {
         cv_begin(240, 48, C_BLACK);
-#if PG_FIREWORKS
         for (k = 0; k < 4; k++) {
             int32_t a = age - k * 350, bx, by, sz;
             uint32_t h = pg_rnd(pg.rng + (uint32_t)k * 40503u);
@@ -578,11 +909,8 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
                     cv_rect(x, y, sz, sz, COLS[(h >> 17) % 6u]);
             }
         }
-#endif
-        if (band == 3) {
-            text_in(0, 240, 6, &FONT_B, PG_AHA[pg.nug][0], C_WHITE);
-            text_in(0, 240, 26, &FONT_B, PG_AHA[pg.nug][1], C_WHITE);
-        }
+        if (band == 3)
+            text_in(0, 240, 12, &FONT_B, "Good job!", C_WHITE);
         cv_blit(0, (uint32_t)band * 48u);
     }
     draw_logo_s(&ART_MASCOT, 6);
@@ -593,54 +921,33 @@ __attribute__((noinline)) static void pg_lights(uint32_t now)
 {
     const struct song *s = ui.s;
     int st = player_state();
-    uint32_t sc, blue, root, i;
-    int32_t tk = player_tick(PL_LEAD_CHORD_MS);
+    uint32_t sc, blue;
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
-#if PG_SWEEP
     if (pg.cele_t && now - pg.cele_t < PG_SWEEP_MS) {   /* the key-light sweep: left to right and back, about a second */
         uint32_t t = now - pg.cele_t, p = t < PG_SWEEP_MS / 2u ? t * 26u / (PG_SWEEP_MS / 2u) : (PG_SWEEP_MS - t) * 26u / (PG_SWEEP_MS / 2u);
         ui.lit_keys = 7u << (p > 0u ? p - 1u : 0u) & ((1u << NKEYS) - 1u);
         return;
     }
-#endif
-    if (!s || pg.phase == PH_HOOK || st == PL_STOPPED)
+    if (!s || pg.phase == PH_HOOK || st == PL_STOPPED || st == PL_PAUSED)
         return;
-    if (pg.nug == 0u) {
-        uint32_t k = song_chord_at(s, (uint32_t)(tk > 0 ? tk : 0));
-        root = song_cevt_root(s, k);
-        if (root != SONG_NO_CHORD)
-            ui.lit_keys = keys_of(1u << root);
-        if (tk > 0 && (uint32_t)tk % s->bar_ticks >= s->bar_ticks - s->ppq) {
-            root = song_cevt_root(s, song_chord_at(s, (uint32_t)tk + s->ppq));
-            if (root != SONG_NO_CHORD)
-                ui.dim_keys = keys_of(1u << root);
-        }
-    } else if (pg.nug == 1u) {           /* the notes that move: the 3rd and 6th, or their lowered versions */
-        root = s->key_root;
-        ui.lit_keys = keys_of(pg.snd ? 1u << ((root + 3u) % 12u) | 1u << ((root + 8u) % 12u) : 1u << ((root + 4u) % 12u) | 1u << ((root + 9u) % 12u));
-    } else {                             /* the C blues scale: bright (the blue notes brighter) in a gap, dim outside; a flash the beat before */
-        int32_t rel = player_tick(0) - (int32_t)(ui.a_bar * s->bar_ticks);
-        sc = vsynth_scale_mask(VSC_BLUES, 0u);
-        blue = sc & 0x448u;
-        i = (uint32_t)(rel > 0 ? rel : 0) % s->bar_ticks;
-        if (pg.gg.in) {
+    if (pg.nug == NG_CALL) {
+        if (pg.resp) {                   /* the response: the blues scale, the blue notes (b3, b5, b7) brighter */
+            sc = vsynth_scale_mask(VSC_BLUES, (uint32_t)(ui.key + 12) % 12u);
+            blue = rot(0x448u, (uint32_t)(ui.key + 12));
             ui.lit_keys = keys_of(blue);
             ui.mid_keys = keys_of(sc & ~blue);
-        } else if (rel >= 0 && (uint32_t)rel / s->bar_ticks % 2u == 1u && i >= s->bar_ticks / 4u && i < s->bar_ticks / 2u) {
-            ui.lit_keys = keys_of(sc);
-        } else {
-            ui.dim_keys = keys_of(sc);
+        } else if (pg.cr_note) {         /* the call: the note of the riff that sounds now */
+            ui.lit_keys = keys_of(1u << ((pg.cr_note & 0x7Fu) % 12u));
         }
+    } else if (pg.nug == NG_SAD) {
+        sad_lights_set(player_tick(PL_LEAD_CHORD_MS));
     }
 }
 
-/* every frame in a nugget (a pop-up or not): the celebration's time, the goals that follow the band, the lights */
+/* every frame in a nugget (a pop-up or not): the celebration's time, CALL & RESPONSE's form, the lights */
 __attribute__((noinline)) static void pg_tick(uint32_t now)
 {
-    const struct song *s = ui.s;
-    int st = player_state();
-    int32_t tk = player_tick(0);
-    if (pg.nug == 3u) {                  /* M13: COMPING LAB (comping.c) */
+    if (pg.nug == NG_COMP || pg.nug == NG_BASS) {   /* BASS LAB, COMPING LAB (comping.c) */
         comp_tick(now);
         return;
     }
@@ -650,31 +957,19 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
         ui.redraw = 1;
         pg.shown = 0;
     }
-    if (s && pg.phase != PH_HOOK && st == PL_PLAYING && tk >= 0 && s->bar_ticks) {
-        uint32_t bar = (uint32_t)tk / s->bar_ticks;
-        if (pg.nug == 1u && bar != pg.last_bar) {
-            pg.last_bar = bar;
-            pg_mg_bar(&pg.mg, pg.snd);
+    if (pg.nug == NG_CALL)
+        cr_tick();
+    if (pg.nug == NG_SAD) {
+        uint32_t m = (uint32_t)player_mood_now() != 0u;
+        if (m != pg.snd) {               /* the mood the band plays in changed (at the bar line) */
+            pg.snd = (uint8_t)m;
+            ui.redraw = 1;
         }
-        if (pg.nug == 2u)
-            pg_gg_step(&pg.gg, pg_in_gap(tk - (int32_t)(ui.a_bar * s->bar_ticks), s->bar_ticks));
-    } else if (pg.nug == 2u && st != PL_PLAYING) {
-        pg.gg.in = 0;
-    }
-    if (pg.nug == 1u && (uint32_t)player_mood_now() != pg.snd) {   /* the mood the band plays in changed (at the bar line) */
-        pg.snd = (uint8_t)player_mood_now();
-        pg.face_to = (int8_t)(pg.snd ? -100 : 100);
-        pg.face_from = (int8_t)-pg.face_to;
-        pg.face_t = now;
-        if (pg_mg_mood(&pg.mg, pg.snd) && !pg.goal)
-            pg_celebrate(now);
     }
     pg_lights(now);
     {
-        int fl;
-        const char *d = pg_do_text(&fl);
-        vpop_text(player_stats.pg_do, d, sizeof player_stats.pg_do);
         char c[112] = "";
+        vpop_text(player_stats.pg_do, pg_do_text(), sizeof player_stats.pg_do);
         text_cat(c, pg_ctl1());
         text_cat(c, "|");
         text_cat(c, pg_ctl2());
@@ -685,13 +980,9 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
 
 __attribute__((noinline)) static void pg_frame(uint32_t now)
 {
-    uint32_t h, ph;
-    const char *d, *c;
-    int fl, st = player_state();
-    if (pg.nug == 3u) {                  /* M13: COMPING LAB (comping.c) */
-        comp_frame(now);
-        return;
-    }
+    uint32_t h;
+    const char *d;
+    int st = player_state();
     if (pg.cele_t) {                     /* the celebration covers the screen (about 3 s) */
         if (ui.redraw || now - pg.draw_ms >= 60u) {
             pg_cele_draw(now);
@@ -700,35 +991,34 @@ __attribute__((noinline)) static void pg_frame(uint32_t now)
         }
         return;
     }
-    if (pg.phase == PH_HOOK) {
+    if (pg.phase == PH_HOOK) {           /* the welcome screen */
         if (ui.redraw || pg.shown != 0xA000u + pg.nug) {
-            pg_hook(0);
+            pg_hook();
             pg.shown = 0xA000u + pg.nug;
         }
         ui.redraw = 0;
         return;
     }
-    d = pg_do_text(&fl);
-    c = pg_ctl1();
-    ph = fl ? (now / 250u) & 1u : 0u;
-    h = (uint32_t)(uintptr_t)d + ph;     /* (the texts are constants: the pointer says which) */
+    if (pg.nug == NG_COMP || pg.nug == NG_BASS) {   /* BASS LAB, COMPING LAB (comping.c) */
+        comp_frame(now);
+        return;
+    }
+    d = pg_do_text();
+    h = (uint32_t)(uintptr_t)d;          /* (the texts are constants: the pointer says which) */
     if (ui.redraw || h != pg.h_do) {
-        pg_dobar(d, ph ? C_WHITE : C_HI, C_BLACK);
+        pg_dobar(d, C_HI, C_BLACK);
         pg.h_do = h;
     }
-    h = (uint32_t)(uintptr_t)c;
-    if (ui.redraw || h != pg.h_ctl) {
-        pg_ctlbar(c);
-        pg.h_ctl = h;
+    if (ui.redraw) {
+        pg_ctlbar();
+        pg.h_ctl = 1;
     }
     if (ui.redraw || st != PL_STOPPED || pg.draw_st != st) {   /* the picture: 15 frames a second while the band plays, else when it changes */
         if (ui.redraw || now - pg.draw_ms >= 66u || pg.draw_st != st) {
-            if (pg.nug == 0u)
-                pg_vis_bass();
-            else if (pg.nug == 1u)
-                pg_vis_sad(now);
+            if (pg.nug == NG_SAD)
+                pg_vis_sad();
             else
-                pg_vis_gap(now);
+                pg_vis_call(now);
             pg.draw_ms = now;
             pg.draw_st = (uint8_t)st;
         }
@@ -737,26 +1027,40 @@ __attribute__((noinline)) static void pg_frame(uint32_t now)
     lcd_done();
 }
 
-/* GLO: the nugget's HOOK screen again, with a tip in place of "PLAY to start" */
-__attribute__((noinline)) static void pg_help(void)
-{
-    pg_hook(1);
-}
-
+/* the list: row 0 "What are theory nuggets?", then the groups (or the nuggets of the group open) */
 __attribute__((noinline)) static void draw_pg_list(void)
 {
-    uint32_t i;
-    cv_begin(240, 144, C_BLACK);         /* (M13: four rows of 29: the canvas holds 144 rows) */
+    uint8_t r[PG_ROWS];
+    uint32_t n = pg_rows(r), i, j;
+    const char *gn = pg.folder < 0 ? "GROUPS" : PG_GNAME[pg.folder];
+    cv_begin(240, 26, C_BLACK);
     cv_text(6, 1, &FONT_B, "THEORY PLAYGROUND", C_HI);
+    cv_text(234 - text_w(&FONT_XS, gn), 6, &FONT_XS, gn, C_DIM);
     cv_rect(0, 25, 240, 1, C_LINE);
-    for (i = 0; i < 4u; i++) {
-        int sel = i == pg.sel;
-        int32_t y = 27 + (int32_t)i * 29;
-        if (sel)
-            cv_rect(2, y, 236, 29, C_LINE);
-        cv_text(10, y, &FONT_B, PG_NAME[i], sel ? C_WHITE : C_GRAY);
-        cv_text(10, y + 14, &FONT_XS, PG_ASK[i], sel ? C_HI : C_DIM);
-    }
     cv_blit(0, 0);
-    draw_legend(Y_LEGEND, "SELECT choose|PLAY open|GLO help|HOME modes");
+    for (i = 0; i < PG_ROWS; i++) {
+        int sel = i == pg.sel;
+        cv_begin(240, 28, C_BLACK);
+        if (i < n) {
+            if (sel)
+                cv_rect(2, 0, 236, 28, C_LINE);
+            if (r[i] == 0xFEu) {
+                cv_text(10, 6, &FONT_B, "What are theory nuggets?", sel ? C_WHITE : C_GRAY);
+            } else if (r[i] >= 0x80u) {
+                char c[24] = "";
+                uint32_t g = r[i] - 0x80u, cnt = 0;
+                cv_text(10, 0, &FONT_B, PG_GNAME[g], sel ? C_WHITE : C_GRAY);
+                for (j = 0; j < PG_N; j++)
+                    cnt += !g || PG_GROUP[j] == g;
+                num_cat(c, cnt);
+                text_cat(c, cnt == 1u ? " nugget" : " nuggets");
+                cv_text(10, 15, &FONT_XS, c, sel ? C_HI : C_DIM);
+            } else {
+                cv_text(10, 0, &FONT_B, PG_NAME[r[i]], sel ? C_WHITE : C_GRAY);
+                cv_text(10, 15, &FONT_XS, PG_ASK[r[i]], sel ? C_HI : C_DIM);
+            }
+        }
+        cv_blit(0, 27u + i * 28u);
+    }
+    draw_legend(Y_LEGEND, "SELECT choose|PLAY open|GLO info|HOME back");
 }

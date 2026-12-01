@@ -1,20 +1,26 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* M13: COMPING LAB, the fourth item of THEORY PLAYGROUND. Included by ui.c after playground.c. A try-it build (docs/plan-M13.md).
+/* M13: COMPING LAB; M14: and BASS LAB (the same engine), items of THEORY PLAYGROUND. Included by ui.c after playground.c. A try-it build (docs/plan-M13.md, plan-M14.md).
  *
- * BACKTRACK's engine again (bt_load / bt_live: the switches are seamless, at a bar line for the level and the key, at a phrase for the progression and the
- * pattern): the progression is one of four backtracks' verse loops (1 POP, 15 MINOR, 24 JAZZ, 20 BLUES), the pattern is bt.style (a row of COMP_PATS,
- * tools/comp_patterns.txt), the level is bt.cplx. gen.c (song_comp_use) builds the harmony layer from the pattern's right-hand strings, the bass layer from
- * the left-hand ones and the drums from its groove; the player plays them on GM Acoustic Grand (both hands), the drums on the GM kit, quieter. Hands and
- * drums are the mute mask, changed at the next bar. The screen draws the pattern's squares with a playhead. */
+ * BACKTRACK's engine again (bt_load / bt_live: the switches are seamless, at a bar line for the level and the key, at a phrase for the progression): the progression
+ * is one of four backtracks' verse loops (1 POP, 15 MINOR, 24 JAZZ, 20 BLUES), the pattern is bt.style (a row of COMP_PATS, tools/comp_patterns.txt), the level is
+ * bt.cplx. gen.c (song_comp_use) builds the harmony layer from the pattern's right-hand strings, the bass layer from the left-hand ones and the drums from
+ * its groove.
+ * COMPING LAB: the patterns COMP_PATS[0 .. COMP_NCOMP), the band plays them on GM Acoustic Grand (both hands), the drums on the GM kit, quieter; EDIT picks the hands,
+ * K4 the key lights, SEQ the drums. BASS LAB: the patterns COMP_PATS[COMP_NCOMP ..): the bass line on GM Electric Bass in LISTEN (muted in YOUR TURN, K4), a quiet
+ * chord comp on the piano and the groove's drums (SEQ), the keys one octave down; the lights always show the bass note due now (bright) and the next (dim).
+ * Hands, drums and the turn are the mute mask, changed at the next bar. The screen draws the pattern's squares with a playhead. */
 #define CL_NPROG 4u
 static const uint8_t CL_NUM[CL_NPROG] = {1, 15, 24, 20};          /* the backtracks' numbers */
 static const char *const CL_PROG[CL_NPROG] = {"POP", "MINOR", "JAZZ", "BLUES"};
 static const char *const CL_HANDS[3] = {"BOTH", "RIGHT ONLY", "LEFT ONLY"};
+static const char *const CL_LIGHTS[4] = {"BOTH", "HARMONY", "BASS", "OFF"};
 #define CL_LEVEL BT_CPLX_NAME            /* (index 1..3: SIMPLE, MEDIUM, BUSY) */
-#define CL_QUIET_PCT 50u                 /* the drums play at this % of their loudness */
+#define CL_DRUMS_PCT 60u                 /* COMPING LAB's drums play at this % of their loudness (M13: 50) */
+#define CL_BASS_PCT 50u                  /* BASS LAB: the drums and the chord comp */
 static struct {
     uint8_t k, hands, drums, stage;      /* the progression (0..3), BOTH / RIGHT ONLY / LEFT ONLY, drums on, the DO THIS bar's stage */
-    uint8_t hp, dp, turns, pad_;         /* the hands and drums in the mute mask now (they follow at the next bar) */
+    uint8_t hp, dp, turns, lights;       /* the hands and drums in the mute mask now (they follow at the next bar); the key lights (K4, COMPING LAB) */
+    uint8_t bass, turn, tp, pad_;        /* BASS LAB: it is open; K4 asks YOUR TURN; YOUR TURN is in the mute mask now */
     uint16_t cp[CL_NPROG];               /* the four backtracks' list indices (0xFFFF: not in the store) */
     uint32_t bar, h_g, h_t;    /* the bar the mute mask was last set in; what is on the screen (hashes) */
 } cl;
@@ -24,7 +30,9 @@ static void cl_mutes(void)
 {
     cl.hp = cl.hands;
     cl.dp = cl.drums;
-    ui.muted = 8u | (cl.hp ? 1u << cl.hp : 0u) | (uint32_t)!cl.dp;   /* the melody always; RIGHT ONLY mutes the bass layer (bit 1), LEFT ONLY the harmony (bit 2); drums unless on */
+    cl.tp = cl.turn;
+    /* the melody always; COMPING LAB: RIGHT ONLY mutes the bass layer (bit 1), LEFT ONLY the harmony (bit 2); BASS LAB: YOUR TURN mutes the bass; drums unless on */
+    ui.muted = 8u | (cl.bass ? (cl.tp ? 2u : 0u) : (cl.hp ? 1u << cl.hp : 0u)) | (uint32_t)!cl.dp;
     player_mute(ui.muted);
 }
 
@@ -38,7 +46,8 @@ static void cl_set_tempo(void)
 static int comp_open(void)
 {
     uint32_t i, k, n = 0;
-    pg.phase = PH_PLAY;
+    cl.bass = pg.nug == NG_BASS;
+    pg.phase = PH_HOOK;
     for (k = 0; k < CL_NPROG; k++) {
         cl.cp[k] = 0xFFFFu;
         for (i = 0; i < bt.n; i++) {
@@ -53,15 +62,27 @@ static int comp_open(void)
     }
     for (cl.k = 0; cl.cp[cl.k] == 0xFFFFu; cl.k++)
         ;
-    cl.hands = cl.drums = cl.stage = cl.turns = 0;
+    cl.hands = cl.stage = cl.turns = cl.lights = cl.turn = 0;
+    cl.drums = 1;                        /* (M14: the drums are on at the start) */
     bt.prog = cl.cp[cl.k];
-    bt.style = 1;                        /* POP EIGHTHS, MEDIUM, C, the pattern's tempo */
+    bt.style = cl.bass ? COMP_NCOMP : 1;   /* BASS LAB: ROOTS; COMPING LAB: POP EIGHTHS; MEDIUM, C, the pattern's tempo */
     bt.structure = BS_LOOP;
     bt.key = 0;
     bt.cplx = 2;
     bt.bpm_turned = 0;
     bt.bpm = COMP_PATS[bt.style].bpm;
-    player_kit(0, 0, 0);                 /* both hands on GM Acoustic Grand, the drums on the GM kit */
+    player_kit(0, cl.bass ? 33u : 0u, 0);   /* the drums on the GM kit, the harmony on Acoustic Grand, the bass on Electric Bass (BASS LAB) or Acoustic Grand */
+    if (cl.bass) {
+        if (!pg.oct_set) {               /* the keys start one octave down (OCT- and OCT+ still work) */
+            pg.oct0 = (int8_t)ui.oct;
+            pg.oct_set = 1;
+        }
+        ui.oct = -1;
+        player_stats.keys_octave = ui.oct;
+        bt_sound(PG_BASSES[0]);
+    } else {
+        bt_sound(PG_EPIANO_PRESET);
+    }
     if (bt_load(0))
         return 1;
     cl_mutes();
@@ -69,11 +90,15 @@ static int comp_open(void)
     return 0;
 }
 
-static void comp_input(uint32_t down, uint32_t now)
+static uint32_t comp_input(uint32_t down, uint32_t now)
 {
     int32_t d[NE], e, st = player_state();
-    for (e = 0; e < (int32_t)NE; e++)
+    uint32_t used = 0, lo = cl.bass ? COMP_NCOMP : 0u, cnt = cl.bass ? COMP_N - COMP_NCOMP : COMP_NCOMP;
+    for (e = 0; e < (int32_t)NE; e++) {
         d[e] = plat_enc((uint32_t)e);
+        used |= d[e] != 0;
+    }
+    used |= (down & (1u << B_PLAY | 1u << B_SEQ | 1u << B_EDIT)) != 0;
     if (d[EN_K1]) {                      /* K1: the progression (the next one the store has) */
         uint32_t k = cl.k;
         int32_t n = d[EN_K1];
@@ -86,7 +111,7 @@ static void comp_input(uint32_t down, uint32_t now)
         bt_vp(VK_PROG);
     }
     if (d[EN_K2]) {                      /* K2: the pattern; its tempo too, unless SELECT has been turned */
-        bt.w_style = (uint32_t)bt_wrap((int32_t)bt.w_style + d[EN_K2], (int32_t)COMP_N);
+        bt.w_style = lo + (uint32_t)bt_wrap((int32_t)(bt.w_style - lo) + d[EN_K2], (int32_t)cnt);
         if (!bt.bpm_turned) {
             bt.bpm = COMP_PATS[bt.w_style].bpm;
             cl_set_tempo();
@@ -97,13 +122,20 @@ static void comp_input(uint32_t down, uint32_t now)
         bt.w_cplx = (uint32_t)clamp((int32_t)bt.w_cplx + d[EN_K3], 1, 3);
         bt_vp(VK_CPLX);
     }
-    if (d[EN_K4]) {                      /* K4: the hands (at the next bar) */
-        cl.hands = (uint8_t)bt_wrap((int32_t)cl.hands + d[EN_K4], 3);
-        cl.stage = 2;
-        vpop_show("Hands", CL_HANDS[cl.hands], "", 0);
+    if (d[EN_K4]) {
+        if (cl.bass) {                   /* BASS LAB: LISTEN (left) or YOUR TURN (right), at the next bar */
+            cl.turn = (uint8_t)(d[EN_K4] > 0);
+            cl.stage = 1;
+            vpop_show("Bass Lab", cl.turn ? "YOUR TURN" : "LISTEN", st == PL_PLAYING ? "will start at the next bar" : "", 0);
+        } else {                         /* COMPING LAB: the key lights */
+            cl.lights = (uint8_t)bt_wrap((int32_t)cl.lights + d[EN_K4], 4);
+            vpop_show("Key Lights", CL_LIGHTS[cl.lights], "", 0);
+        }
     }
-    if (d[EN_PRESET]) {                  /* PRESETS: the key */
-        bt.w_key = (uint32_t)bt_wrap((int32_t)bt.w_key + d[EN_PRESET], 12);
+    if (d[EN_PRESET])                    /* PRESETS: the sound of the keys (BASS LAB: its basses) */
+        pg_sound(d[EN_PRESET]);
+    if (d[EN_ALGO]) {                    /* ALGO: the key */
+        bt.w_key = (uint32_t)bt_wrap((int32_t)bt.w_key + d[EN_ALGO], 12);
         bt_vp(VK_KEY);
     }
     if (d[EN_SELECT]) {                  /* SELECT: the tempo */
@@ -112,18 +144,20 @@ static void comp_input(uint32_t down, uint32_t now)
         cl_set_tempo();
         bt_vp(VK_TEMPO);
     }
-    if (d[EN_K1] || d[EN_K2] || d[EN_K3] || d[EN_PRESET]) {
+    if (d[EN_K1] || d[EN_K2] || d[EN_K3] || d[EN_ALGO]) {
         bt.w_ms = now;                   /* (bt_live: the knobs still for BT_IDLE_MS: the next version is built) */
         if (++cl.turns >= 4u && !cl.stage)
             cl.stage = 1;
         ui.sh_top_key = 0xFFFFFFFFu;
     }
-    if (d[EN_ALGO])
-        pg_not_here();
-    if (down >> B_SEQ & 1u) {            /* SEQ: the drums (at the next bar); ALBERTI has none */
-        if (COMP_PATS[bt.w_style].drums)
-            cl.drums = !cl.drums;
-        vpop_show("Drums", !COMP_PATS[bt.w_style].drums ? "No drums for classical" : cl.drums ? "ON" : "OFF", "", 0);
+    if (down >> B_SEQ & 1u) {            /* SEQ: the drums (at the next bar) */
+        cl.drums = !cl.drums;
+        vpop_show("Drums", cl.drums ? "ON" : "OFF", st == PL_PLAYING ? "will start at the next bar" : "", 0);
+    }
+    if ((down >> B_EDIT & 1u) && !cl.bass) {   /* EDIT: the hands (at the next bar) */
+        cl.hands = (uint8_t)bt_wrap((int32_t)cl.hands + 1, 3);
+        cl.stage = 2;
+        vpop_show("Hands", CL_HANDS[cl.hands], st == PL_PLAYING ? "will start at the next bar" : "", 0);
     }
     if (down >> B_PLAY & 1u) {           /* start / stop */
         if (st == PL_STOPPED || st == PL_PAUSED)
@@ -134,6 +168,7 @@ static void comp_input(uint32_t down, uint32_t now)
     }
     if (down >> B_HOME & 1u)
         pg_to_list();
+    return used;
 }
 
 /* ----------------------------------------------------------------------------- the view --- */
@@ -164,10 +199,74 @@ __attribute__((noinline)) static void cl_look(struct cl_view *v, int playing)
     v->lh = comp_bar(v->c->lh[lv], v->len, v->bar & 1u);
 }
 
+/* BASS LAB's DO THIS text (two lines in LISTEN) and COMPING LAB's */
 static const char *cl_do_text(void)
 {
-    static const char *const T[3] = {"Turn K2 for a new style, K3 for more notes", "Try K4: one hand at a time", "SEQ adds drums"};
-    return player_state() == PL_STOPPED || player_state() == PL_PAUSED ? "Press PLAY to start" : T[cl.stage];
+    static const char *const T[3] = {"Turn K2 for a new style, K3 for more notes", "Try EDIT: one hand at a time", "SEQ adds drums"};
+    static char b[64];
+    if (player_state() == PL_STOPPED || player_state() == PL_PAUSED)
+        return "Press PLAY to start";
+    if (!cl.bass)
+        return T[cl.stage > 2u ? 0 : cl.stage];
+    if (cl.tp)
+        return "Play the lit keys";
+    b[0] = 0;
+    text_cat(b, COMP_PATS[bt.w_style].about);
+    text_cat(b, "\nTurn K4 when ready");
+    return b;
+}
+
+/* the pitch class (0..11 in the file's key) the bass letter `ch` sounds in file bar `bar` */
+static uint32_t cl_pc(const struct song *s, uint32_t bar, char ch)
+{
+    uint32_t nb = bar + 1u > ui.b_bar ? ui.a_bar : bar + 1u;
+    return song_bass_pc(s, song_chord_at(s, bar * s->bar_ticks), song_chord_at(s, nb * s->bar_ticks), ch);
+}
+
+/* the key lights (the bass note due now bright, the next dim; the chord's tones at the middle level): 100 ms ahead, as BACKTRACK's chords */
+__attribute__((noinline)) static void cl_lights(void)
+{
+    const struct song *s = ui.s;
+    int32_t tk = player_tick(PL_LEAD_CHORD_MS);
+    ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
+    if (!s || tk < 0 || player_state() != PL_PLAYING || pg.phase == PH_HOOK)
+        return;
+    {
+        uint32_t bt_ = s->bar_ticks, bar = (uint32_t)tk / bt_, lv = bt.cplx - 1u, len = COMP_PATS[bt.style].steps * 4u, step = (uint32_t)tk % bt_ * len / bt_, i, j;
+        const char *lh = comp_bar(COMP_PATS[bt.style].lh[lv], len, bar & 1u);
+        uint32_t mode = cl.bass ? 2u : cl.lights;   /* 0 BOTH 1 HARMONY 2 BASS 3 OFF */
+        if (mode == 3u)
+            return;
+        if (mode != 1u) {   /* the bass line: the note due now, the next */
+            char ch = 0;
+            for (i = step + 1u; i-- > 0;)
+                if (lh[i] != '.' && lh[i] != '-') {
+                    ch = lh[i];
+                    break;
+                }
+            if (ch)
+                ui.lit_keys = keys_of(1u << (((cl_pc(s, bar, ch) + (uint32_t)(ui.key + 12))) % 12u));
+            for (j = step + 1u; j < len && (lh[j] == '.' || lh[j] == '-'); j++)
+                ;
+            if (j < len) {
+                ui.dim_keys = keys_of(1u << (((cl_pc(s, bar, lh[j]) + (uint32_t)(ui.key + 12))) % 12u)) & ~ui.lit_keys;
+            } else {                     /* the first note of the next bar */
+                uint32_t nb = bar + 1u > ui.b_bar ? ui.a_bar : bar + 1u;
+                const char *nl = comp_bar(COMP_PATS[bt.style].lh[lv], len, nb & 1u);
+                for (j = 0; j < len && (nl[j] == '.' || nl[j] == '-'); j++)
+                    ;
+                if (j < len)
+                    ui.dim_keys = keys_of(1u << (((cl_pc(s, nb, nl[j]) + (uint32_t)(ui.key + 12))) % 12u)) & ~ui.lit_keys;
+            }
+        }
+        if (mode == 0u || mode == 1u) {  /* the chord's tones (BOTH: at the middle level under the bass note) */
+            uint32_t m = rot(song_cevt_mask(s, song_chord_at(s, bar * bt_)), (uint32_t)(ui.key + 12));
+            if (mode == 1u)
+                ui.lit_keys = keys_of(m);
+            else
+                ui.mid_keys = keys_of(m) & ~ui.lit_keys;
+        }
+    }
 }
 
 static void comp_tick(uint32_t now)
@@ -179,38 +278,42 @@ static void comp_tick(uint32_t now)
     bt_live();                           /* the progression, pattern, level and key switches */
     if (bar != cl.bar || st != PL_PLAYING) {
         cl.bar = bar;
-        if (cl.hp != cl.hands || cl.dp != cl.drums)
-            cl_mutes();                  /* hands and drums: at the next bar line */
+        if (cl.hp != cl.hands || cl.dp != cl.drums || cl.tp != cl.turn)
+            cl_mutes();                  /* hands, drums and the turn: at the next bar line */
     }
     cl_look(&v, st == PL_PLAYING);
+    cl_lights();
     pg_stats();
-    player_stats.pg_pad = v.step | (uint32_t)cl.drums << 8 | (uint32_t)cl.stage << 9 | (uint32_t)cl.hands << 12 | v.bar << 16;   /* (for the tests) */
-    player_quiet(1u, CL_QUIET_PCT);
+    player_stats.pg_pad = v.step | (uint32_t)cl.drums << 8 | (uint32_t)cl.stage << 9 | (uint32_t)cl.hands << 12 | v.bar << 16 | (uint32_t)cl.tp << 28 | (uint32_t)cl.lights << 29;   /* (for the tests) */
+    if (cl.bass)
+        player_quiet(1u << 0 | 1u << 2, CL_BASS_PCT);
+    else
+        player_quiet(1u, CL_DRUMS_PCT);
     (void)now;
 }
 
 /* ----------------------------------------------------------------------------- drawing --- */
 
-/* one step's square at (x, y): lh the left hand (its notes labelled with their degree), ch the step's character, hot the playhead's, on the hand sounds */
-__attribute__((noinline)) static void cl_square(int32_t x, int32_t y, int32_t w, int lh, char ch, int hot, int on)
+/* one step's square at (x, y) h high: lh the left hand (its notes labelled with their degree), ch the step's character, hot the playhead's, on the hand sounds */
+__attribute__((noinline)) static void cl_square(int32_t x, int32_t y, int32_t w, int32_t h, int lh, char ch, int hot, int on)
 {
-    static const char DEGC[7] = {'R', 'T', 'F', 'O', 'A', 'S', '7'};
-    static const char *const CL_DEG[7] = {"R", "3", "5", "8", "A", "6", "b7"};
+    static const char DEGC[8] = {'R', 'T', 'F', 'O', 'A', 'S', 'P', 'D'};
+    static const char *const CL_DEG[9] = {"R", "3", "5", "8", "A", "6", "P", "D", "b7"};
     const uint16_t c[3] = {lh ? COL_CH : C_HI, lh ? RGB(40, 112, 168) : DARK_AMB, lh ? RGB(26, 56, 84) : RGB(86, 52, 14)};   /* start, soft, held */
     uint32_t k;
     if (ch == '.') {
-        frame_rect(x, y, w, 19, C_LINE);
+        frame_rect(x, y, w, h, C_LINE);
         return;
     }
     if (ch == 'g') {
-        cv_rect(x + w / 2 - 1, y + 9, 3, 3, on ? c[0] : C_DIM);
+        cv_rect(x + w / 2 - 1, y + h / 2 - 1, 3, 3, on ? c[0] : C_DIM);
         return;
     }
-    cv_rect(x, y, w, 19, !on ? C_LINE : ch == '-' ? c[2] : hot ? C_WHITE : ch == 'x' || (ch >= 'A' && ch <= 'Z') || ch == '7' ? c[0] : c[1]);
+    cv_rect(x, y, w, h, !on ? C_LINE : ch == '-' ? c[2] : hot ? C_WHITE : ch == 'x' || (ch >= 'A' && ch <= 'Z') || ch == '7' ? c[0] : c[1]);
     if (lh && ch != '-' && on) {
-        for (k = 0; k < 6u && DEGC[k] != (ch & ~0x20); k++)
+        for (k = 0; k < 8u && DEGC[k] != (ch & ~0x20); k++)
             ;
-        cv_text(x + (w - text_w(&FONT_T, CL_DEG[k])) / 2, y + 4, &FONT_T, CL_DEG[k], C_BLACK);
+        cv_text(x + (w - text_w(&FONT_T, CL_DEG[k])) / 2, y + (h - 12) / 2, &FONT_T, CL_DEG[k], C_BLACK);
     }
 }
 
@@ -241,13 +344,21 @@ static void cl_grid(const struct cl_view *v)
         int32_t x = 26 + (int32_t)i * pitch;
         t[0] = BEAT[tri * 4u + i % v->c->steps];
         cv_text(x + (sw - text_w(&FONT_T, t)) / 2, 0, &FONT_T, t, i % v->c->steps ? C_DIM : C_WHITE);
-        cl_square(x, 13, sw, 0, v->rh[i], i == v->step, hp != 2u);
-        cl_square(x, 33, sw, 1, v->lh[i], i == v->step, hp != 1u);
+        if (cl.bass) {                   /* BASS LAB: one row, the bass line, bigger */
+            cl_square(x, 13, sw, 38, 1, v->lh[i], i == v->step, !cl.tp);
+        } else {
+            cl_square(x, 13, sw, 19, 0, v->rh[i], i == v->step, hp != 2u);
+            cl_square(x, 33, sw, 19, 1, v->lh[i], i == v->step, hp != 1u);
+        }
     }
-    cv_text(2, 16, &FONT_XS, "RH", hp == 2u ? C_DIM : C_HI);
-    cv_text(2, 36, &FONT_XS, "LH", hp == 1u ? C_DIM : COL_CH);
+    if (!cl.bass) {
+        cv_text(2, 16, &FONT_XS, "RH", hp == 2u ? C_DIM : C_HI);
+        cv_text(2, 36, &FONT_XS, "LH", hp == 1u ? C_DIM : COL_CH);
+    } else {
+        cv_text(2, 26, &FONT_XS, "BASS", cl.tp ? C_DIM : COL_CH);
+    }
     if (v->step < v->len)                /* the playhead: the column outlined */
-        frame_rect(25 + (int32_t)v->step * pitch, 12, sw + 2, 41, C_WHITE);
+        frame_rect(25 + (int32_t)v->step * pitch, 12, sw + 2, cl.bass ? 40 : 41, C_WHITE);
     if (v->two) {                        /* a two-bar pattern: the bar playing */
         t[0] = (char)('1' + (v->bar & 1u));
         t[1] = '/';
@@ -260,7 +371,7 @@ static void cl_grid(const struct cl_view *v)
 
 static void cl_settings(const struct cl_view *v)
 {
-    char t[40] = "";
+    char t[48] = "";
     cv_begin(240, 30, C_BLACK);
     text_cat(t, CL_PROG[cl.k]);
     text_cat(t, " | ");
@@ -269,13 +380,25 @@ static void cl_settings(const struct cl_view *v)
     num_cat(t, bt.bpm);
     text_cat(t, " BPM | DRUMS ");
     text_cat(t, cl.dp ? "ON" : "OFF");
+    if (cl.bass) {
+        char s[24] = "";
+        pl_label(bt_snd(), s);
+        text_cat(t, " | ");
+        text_cat(t, s);
+    }
     cv_text(6, 0, &FONT_XS, t, C_WHITE);
     t[0] = 0;
     text_cat(t, v->c->name);
     text_cat(t, " | ");
     text_cat(t, CL_LEVEL[bt.cplx]);
     text_cat(t, " | ");
-    text_cat(t, CL_HANDS[cl.hp]);
+    if (cl.bass) {
+        text_cat(t, cl.tp ? "YOUR TURN" : "LISTEN");
+    } else {
+        text_cat(t, CL_HANDS[cl.hp]);
+        text_cat(t, " | LIGHTS ");
+        text_cat(t, CL_LIGHTS[cl.lights]);
+    }
     cv_text(6, 15, &FONT_XS, t, C_HI);
     cv_blit(0, 56);
 }
@@ -286,24 +409,24 @@ __attribute__((noinline)) static void comp_frame(uint32_t now)
     char b[40];
     const char *d = cl_do_text(), *a;
     int playing = player_state() == PL_PLAYING;
-    uint32_t h;
+    uint32_t h, hd = hash(d, 7u);
     cl_look(&v, playing);
     bt_next_text(b, 236);
-    a = b[0] ? b : v.c->about;           /* (what waits, else the pattern's ABOUT) */
+    a = b[0] ? b : cl.bass ? "" : v.c->about;   /* (what waits, else the pattern's ABOUT) */
     h = (bt.prog | bt.style << 6 | bt.cplx << 10 | bt.key << 12 | bt.bpm << 16 | (uint32_t)cl.hp << 24 | (uint32_t)cl.dp << 26 | (uint32_t)cl.k << 27 |
-         (uint32_t)playing << 29) ^ (v.bar + 1u) * 0x9E3779B1u ^ (v.step + 1u) * 0x85EBCA6Bu ^ (uint32_t)b[0];
-    if (ui.redraw || (uint32_t)(uintptr_t)d != cl.h_t) {
+         (uint32_t)playing << 29 | (uint32_t)cl.tp << 30 | (uint32_t)cl.lights << 31) ^ (v.bar + 1u) * 0x9E3779B1u ^ (v.step + 1u) * 0x85EBCA6Bu ^ (uint32_t)b[0] ^ (uint32_t)bt.sound << 20;
+    if (ui.redraw || hd != cl.h_t) {
         pg_dobar(d, C_HI, C_BLACK);
-        cl.h_t = (uint32_t)(uintptr_t)d;
+        cl.h_t = hd;
     }
     if (ui.redraw)
-        pg_ctlbar(pg_ctl1());
+        pg_ctlbar();
     if (ui.redraw || h != cl.h_g) {      /* (the settings, the strip, the grid and the line under it: when the step, the bar or a setting changes) */
         cl_settings(&v);
         cl_strip(&v, playing);
         cl_grid(&v);
         cv_begin(240, 16, C_BLACK);
-        text_in(0, 240, 0, text_w(&FONT_XS, a) <= 236 ? &FONT_XS : &FONT_T, a, C_GRAY);
+        text_in(0, 240, 0, text_w(&FONT_S, a) <= 236 ? &FONT_S : text_w(&FONT_XS, a) <= 236 ? &FONT_XS : &FONT_T, a, C_GRAY);   /* (M14: what waits, one size bigger) */
         cv_blit(0, 172);
         cl.h_g = h;
     }

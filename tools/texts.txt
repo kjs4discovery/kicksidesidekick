@@ -1,0 +1,87 @@
+# tools/texts.txt -- every long text of the firmware (M14): the info windows (GLO), the welcome screens and "What are theory nuggets?".
+# Edit the wording here; tools/texts.py packs it (the built-in pack's LZ77, firmware/app/builtin.c decodes it on demand into a 512-byte
+# buffer) into firmware/app/texts_gen.h at every build (fm1.toml's gen). tools/texts_test.sh checks that every text decodes and fits.
+#
+# Format: a line "@ID" starts a text; the lines after it, up to the next "@ID", are the text (joined with one space; a blank line or a
+# "|" is a forced line break). Lines starting with "#" are comments. ASCII only. Keep a text at most 480 characters.
+# FIT is the screen budget the text is checked against (each text's line): "info" = an info window (title + the text + "Press any key
+# to close": 10 lines of 222 px in the 15 px font, else 13 lines in the 12 px font), "welcome" = a welcome screen (3-4 short lines, 12 px).
+
+@NUGGETS fit=info
+Theory nuggets are short, hands-on music lessons. Each one plays real music while you turn a knob or play the lit keys, so you hear an idea before you read about it. Pick one, press PLAY and follow the yellow bar at the top. Press GLO in any nugget to learn more about what you're hearing.
+
+# ---------------------------------------------------------------------------------------------------- welcome screens
+@W_BASS fit=welcome
+A bass line is the floor the band stands on.|Hear a style first, then take your turn.|K1 progression, K2 style, K3 level,|K4 switches LISTEN and YOUR TURN.
+
+@W_CALL fit=welcome
+Call and response is a conversation in music.|The band calls for 2 bars on a harmonica.|You answer for 2 bars with the lit keys.|A 12-bar blues, three times round.
+
+@W_SAD fit=welcome
+Pick a song, then switch it between major and minor and hear how the mood changes.
+
+@W_COMP fit=welcome
+Comping means playing the chords under a tune. The same chords can sound like a ballad, bossa or boogie, depending only on the rhythm. Pick a progression, then turn K2 for a style and K3 for more notes.
+
+# ---------------------------------------------------------------------------------------------------- BASS LAB: the 8 styles (GLO)
+@I_BS0 fit=info
+The plainest bass line: the root of each chord, the note the chord is named after. It tells your ear which chord is playing and leaves room for everything else.
+
+@I_BS1 fit=info
+Root on beat 1, the 5th on beat 3: the classic country and folk two-beat. The 5th is in the chord and sits far from the root, so it's the safest second note. BUSY adds a note on beat 4 that leads into the next root.
+
+@I_BS2 fit=info
+Driving eighth notes on the root under every chord: all push, no decoration. BUSY pops up an octave before the end of the bar.
+
+@I_BS3 fit=info
+The root, then the same note an octave up, bouncing on every eighth: the sound under disco's four-on-the-floor.
+
+@I_BS4 fit=info
+The chord played one note at a time: root, 3rd, 5th, octave. You hear the whole chord in the bass line.
+
+@I_BS5 fit=info
+A walking bass plays a note on every beat. The root lands on beat 1, chord or scale notes fill beats 2 and 3, and beat 4 leads into the next root, often a half step above or below it. It never stops moving. SIMPLE is the 'two-feel' (half notes) that jazz bassists use before they walk.
+
+@I_BS6 fit=info
+A pedal point holds one note, usually the key's home note, while the chords above it change. The bass refuses to move and the tension builds until it lets go.
+
+@I_BS7 fit=info
+Eight notes to the bar: root, 3rd, 5th, 6th, flat 7th, then back down. It outlines each chord and swings.
+
+# ---------------------------------------------------------------------------------------------------- CALL & RESPONSE, MAKE IT SAD (GLO)
+@I_CALL fit=info
+Call and response is a conversation in music. One player plays a phrase, the call, and another answers it, the response. The blues is built on it: in each 4-bar line the singer calls for two bars and an instrument answers for two. Copy the call, change it, or answer it your own way.
+
+@I_SAD fit=info
+Major and minor are two moods of the same scale. Lower the 3rd and the 6th by one key and a bright song turns sad; raise them and a sad one brightens. Everything else stays: the tune is still the tune, only its colour changes.
+
+# ---------------------------------------------------------------------------------------------------- COMPING LAB: the patterns (GLO)
+@I_CP0 fit=info
+Held chords leave space for a singer. Whole and half notes; the bass steps to the 5th. The simplest comp, and often the best.
+
+@I_CP1 fit=info
+A chord on every eighth note drives a pop or rock song. Keep the right hand close so the top note barely moves.
+
+@I_CP2 fit=info
+3 + 3 + 2: three hits spread over the bar, almost a triplet but still straight. It's everywhere in pop, Latin and reggaeton.
+
+@I_CP3 fit=info
+Long on beat 1, short on the 'and' of 2: the classic jazz comping rhythm from the 1920s. Flip it to the 'and' of 1 and beat 3 for the reverse Charleston.
+
+@I_CP4 fit=info
+Brazilian, calm and syncopated: the chords land just ahead of the beat over a steady root-and-5th bass. Usually a two-bar pattern.
+
+@I_CP5 fit=info
+Short chords on the off-beats; the beat itself belongs to the bass and drums. Reggae's drummer often leaves beat 1 empty (the one drop).
+
+@I_CP6 fit=info
+Short, tight stabs on the sixteenths with lots of space between. Funk is about where you DON'T play.
+
+@I_CP7 fit=info
+The left hand walks up the chord and back, eight notes to the bar, while the right hand shuffles. Swung.
+
+@I_CP8 fit=info
+Oom-pah: the left hand jumps between a low bass note on beats 1 and 3 and a chord on beats 2 and 4. Early jazz pianists such as Fats Waller made it swing.
+
+@I_CP9 fit=info
+A broken chord in the left hand: low, high, middle, high, over and over. Mozart and Haydn used it under a tune; it keeps the chord moving without a rhythm section.

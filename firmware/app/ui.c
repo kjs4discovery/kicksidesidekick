@@ -18,6 +18,8 @@
 #include "song.h"
 #include "logo_gen.h"
 #include "mascot_gen.h"
+#include "texts_gen.h"                 /* M14: the long texts, packed (tools/texts.py): tx_get decodes one with builtin.c's bi_unpack */
+#include "builtin.h"
 #include "guitar.h"
 #include "ukulele.h"
 #include "upreset.h"
@@ -76,7 +78,8 @@ enum { V_LIST, V_PLAY, V_HELP, V_SETTINGS, V_VIEWSET, V_HINT_UNUSED, V_MODE, V_S
        V_WIPE,                           /* M5.1: WIPE SONG STORE, asked first */
        V_SETUP,                          /* M8: BACKTRACK's setup (bt.c) */
        V_RESET,                          /* M10.1: FACTORY RESET DONE - SWITCH OFF AND ON: nothing more is drawn or read */
-       V_TLIST };                        /* M11: THEORY's list (M12: THEORY PLAYGROUND's, playground.c); a nugget is V_PLAY with pg.on */
+       V_TLIST,                          /* M11: THEORY's list (M12: THEORY PLAYGROUND's, playground.c); a nugget is V_PLAY with pg.on */
+       V_ABOUT };                        /* M14: the About page (Settings' last row) */
 #define WIPE_HOLD_MS 2000u               /* PLAY held this long on the WIPE screen: the songs are erased */
 static void wipe_open(int back);
 /* the play screen's views (EDIT); PV_CHORD: the part's main view (the chord, or your part's note or hit) */
@@ -123,7 +126,8 @@ enum { S_BLINK, S_COUNT_BARS, S_COUNT_VOL, S_NOTE_NAMES, S_ZOOM, S_QUIET, S_LIGH
        S_MODE,                           /* M6: back to the mode screen (LEARN / SYNTH), no value */
        S_UKE,                            /* M6: chord boxes and the melody's tab: GUITAR / UKULELE */
        S_SCALE,                          /* M8: BACKTRACK's scale guide: PENTATONIC / FULL SCALE / CHORD TONES */
-       S_WIPE,                           /* M5.1: a screen (WIPE SONG STORE), no value; the last row */
+       S_WIPE,                           /* M5.1: a screen (WIPE SONG STORE), no value */
+       S_ABOUT,                          /* M14: the About page, no value; the last row (never in the record: SV() is not saved for it) */
        S_N };
 struct settings {
     uint32_t magic, version;
@@ -142,17 +146,17 @@ struct settings {
 static const char *const SET_NAME[S_N] = {"Key lights blink", "Count-in length", "Count-in volume",
                                           "Note names (notation)", "Zoom at start", "Quiet level",
                                           "Key lights", "Views (hide some)", "Bass sound", "Pop-ups",
-                                          "Switch mode", "Chord boxes, tab", "Scale guide", "Wipe song store"};
-static const uint8_t SET_COUNT[S_N] = {2, 2, 3, 2, 2, 2, 2, 1, 2, 2, 1, 2, 3, 1};   /* how many values each has (Views: a
+                                          "Switch mode", "Chord boxes, tab", "Scale guide", "Wipe song store", "About"};
+static const uint8_t SET_COUNT[S_N] = {2, 2, 3, 2, 2, 2, 2, 1, 2, 2, 1, 2, 3, 1, 1};   /* how many values each has (Views: a
                                                                                   * screen) */
 static const char *const SET_VAL[S_N][3] = {{"OFF", "ON", ""}, {"1 BAR", "2 BARS", ""}, {"LOW", "MEDIUM", "HIGH"},
                                             {"OFF", "ON", ""}, {"1.5 BARS", "3 BARS", ""}, {"25 %", "50 %", ""},
                                             {"OFF", "ON", ""}, {">", "", ""}, {"REAL", "+1 OCTAVE", ""},
                                             {"OFF", "ON", ""}, {">", "", ""}, {"GUITAR", "UKULELE", ""},
-                                            {"PENTATONIC", "FULL SCALE", "CHORD TONES"}, {">", "", ""}};
+                                            {"PENTATONIC", "FULL SCALE", "CHORD TONES"}, {">", "", ""}, {">", "", ""}};
 /* (M4: count-in volume MEDIUM, the user's note; the quiet level 50 %, "half volume") */
 /* (M5: the bass +1 octave on the small speaker; the controls hint on) */
-static const uint8_t SET_DEFAULT[S_N] = {1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0};
+static const uint8_t SET_DEFAULT[S_N] = {1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0};
 static const uint8_t QUIET_PCT[2] = {25, 50};   /* a layer set to QUIET (D027: M3's guide volume became this) */
 #define HOME_HOLD_MS 2000u               /* M6: HOME held this long, from any screen: the mode screen */
 #define HOLD_MS 900u                     /* a layer button held this long: your part (D027); shorter: its volume */
@@ -243,23 +247,26 @@ static struct {
     uint8_t ind_blink, ind_on, ind_loop;   /* ind_loop (M10.1): the structure is LOOP: the indicator says LOOP, never blinks */
 } bt;
 
-/* M12: THEORY PLAYGROUND's state (playground.c): three nuggets on BACKTRACK's engine (bt.on stays 1 while it runs); V_TLIST is its list, V_PLAY a nugget */
-enum { PH_HOOK, PH_DO, PH_AHA, PH_PLAY };   /* a nugget's phase: the question; the goal; the celebration; free play */
+/* M12: THEORY PLAYGROUND's state (playground.c): the nuggets on BACKTRACK's engine (bt.on stays 1 while it runs); V_TLIST is its list, V_PLAY a nugget.
+ * M14: BASS LAB (0), MAKE IT SAD (1), CALL & RESPONSE (2), COMPING LAB (3); BASS LAB and COMPING LAB are comping.c's one engine (PG_COMP) */
+enum { PH_HOOK, PH_DO_UNUSED, PH_AHA, PH_PLAY };   /* a nugget's phase: the welcome screen; (unused); the celebration; the screen */
+#define PG_COMP (pg.on && (pg.nug == 0u || pg.nug == 3u))
 static struct {
-    uint8_t on, sel, nug, phase;         /* on: the mode is running; sel: the list's cursor; nug: the nugget open; phase: PH_* */
-    uint8_t song, mood, snd, goal;       /* SAD: the song (0..2), the mood K2 asks for, the mood sounding (1 MINOR); the goal is reached */
-    uint8_t hits, good, late, spark_n;   /* BASS: good hits; presses that counted / that did not; GAP: sparks made */
-    uint8_t draw_st, pad_[3];
-    int8_t face_from, face_to;           /* SAD: the smile (+100) and the frown (-100), eased over PG_FACE_MS */
+    uint8_t on, sel, nug, phase;         /* on: the mode is running; sel: the list's cursor row; nug: the nugget open; phase: PH_* */
+    int8_t folder;                       /* the list: -1 the groups, else the group shown (0 ALL NUGGETS) */
+    uint8_t goal, oct_set, spark_n;      /* CALL: the ending has been celebrated; BASS LAB's octave moved; sparks made */
+    int8_t oct0;                         /* the keys' octave before BASS LAB moved it down */
+    uint8_t flip, snd, sad_cplx, sad_lights;   /* SAD: K2 asks the other mode; it is sounding (the bar line passed); K3 (0..2); K4 (0 HARMONY, 1 MELODY, 2 BASS, 3 OFF) */
+    uint8_t sad_minor, sad_far, resp, cr_over;   /* SAD: the song is minor; its chords leave its key a lot; CALL: the response window is open; the ending is playing */
+    uint16_t sad_k, cr_idx;              /* SAD: the position in the song order (ui.fl); CALL: the next riff note to send */
     uint32_t shown, h_do, h_ctl, draw_ms;   /* the screen drawn (a hash); the bars as drawn; the picture's last time */
     uint32_t cele_t, cele_n, rng;        /* the celebration's start (0: none), how many, its PRNG seed */
-    uint32_t last_bar, face_t, spark_t[8];
-    uint8_t spark_x[8], spark_y[8], spark_c[8];
-    struct pg_mg mg;                     /* SAD's goal */
-    struct pg_gg gg;                     /* GAP's goal */
+    uint32_t last_bar, spark_t[8], cr_note;   /* CALL: the riff note sounding (0: none) */
+    uint8_t spark_x[8], spark_y[8], spark_c[8], draw_st;
     struct { uint32_t prog, style, structure, key, cplx, kit, bpm, sound_ref; uint8_t bpm_turned; } sv;   /* BACKTRACK's choices, given back on leaving */
 } pg;
 static void pg_enter(void);              /* (playground.c) */
+static uint32_t pg_count(void);          /* M14: the nuggets in THEORY PLAYGROUND (the mode screen's sub line counts them) */
 static void pg_leave(void);
 static void pg_key(uint32_t note);
 static void pg_input(uint32_t down, uint32_t now);
@@ -267,9 +274,9 @@ static void pg_list_input(uint32_t down);
 static void pg_frame(uint32_t now);
 static void pg_tick(uint32_t now);
 static void draw_pg_list(void);
-static void pg_help(void);
+static void pg_info_draw(void);          /* M14: GLO in THEORY PLAYGROUND: the info window */
 static int comp_open(void);              /* (comping.c: M13 COMPING LAB) */
-static void comp_input(uint32_t down, uint32_t now);
+static uint32_t comp_input(uint32_t down, uint32_t now);   /* (returns: a control other than HOME / GLO was used) */
 static void comp_tick(uint32_t now);
 static void comp_frame(uint32_t now);
 static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY PLAYGROUND: "NOT IN THIS NUGGET") */
@@ -279,6 +286,19 @@ static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's te
  * last turn; the music and the lights go on, the screen under it is frozen and drawn again when it closes. */
 #define VPOP_MS 1500u
 #define COL_MINOR RGB(96, 156, 240)        /* the MINOR badge (MAJOR: the amber highlight) */
+/* M14: the modal progressions are labelled by their mode, not MAJOR / MINOR, and their FULL SCALE guide is that mode's scale. A small table keyed by
+ * the backtrack's number (the files are unchanged): the number, the mode's intervals from the tonic (bit k = k semitones), its name. The first two
+ * are minor-like (blue badge), the last two major-like (amber). The badge codes of the value pop-up: 1 MAJOR, 2 MINOR, 3 + the row here. */
+static const struct { uint8_t number; uint16_t iv; const char *name; } BT_MODAL[4] = {
+    {19, 0x6AD, "DORIAN"}, {37, 0x5AB, "PHRYGIAN"}, {11, 0x6B5, "MIXOLYDIAN"}, {41, 0xAD5, "LYDIAN"}};
+static int32_t bt_modal(uint32_t number)   /* the row for a backtrack's number, or -1 */
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        if (BT_MODAL[i].number == number)
+            return (int32_t)i;
+    return -1;
+}
 static struct {
     uint8_t open, dirty, badge;          /* badge: 0 none, 1 MAJOR, 2 MINOR */
     uint8_t big_sub;                     /* M10.3: only the Start pop-up (say_from): the sub line is the section's name, big */
@@ -1282,7 +1302,7 @@ static void lm_step(int32_t d)
 static void input_play(uint32_t down, uint32_t now)
 {
     uint32_t l;
-    int32_t d;
+    int32_t d, key_d = 0;
     int st = player_state();
     if (st != PL_PAUSED)
         ui.paused_start = 0;             /* (M10.2: set by an ALGO start change while paused; any start or stop clears it) */
@@ -1358,9 +1378,8 @@ static void input_play(uint32_t down, uint32_t now)
             }
         }
         d = bt.on ? 0 : plat_enc(LAYER_ENC[l]);   /* (M9: BACKTRACK's knobs are bt.c's alone) */
-        if (d && l == L_MELODY && ui.s->layer[l].variants == 1u) {   /* M10.1: K4 = Melody Sound (a melody has one level; a song with
-                                          * more would keep the level job) */
-            lm_step(d);
+        if (d && l == L_MELODY) {        /* M14: K4 = the key (PRESETS = the melody sound, below); a melody's own levels are not reachable by knob */
+            key_d = d;
             d = 0;
         }
         if (d && ui.s->layer[l].variants) {
@@ -1453,7 +1472,7 @@ static void input_play(uint32_t down, uint32_t now)
             bt_vp_select();              /* M10: the pop-up "Tempo" */
         }
     }
-    d = bt.on ? 0 : plat_enc(EN_PRESET);   /* (M9: PRESETS is the key, bt.c's) */
+    d = bt.on ? 0 : plat_enc(EN_PRESET);   /* (M9: BACKTRACK's PRESETS is bt.c's) */
     if (d && ui.loop_step) {             /* setting the loop: A to a section's first bar, B to a section's last */
         uint32_t *m = ui.loop_step == 1 ? &ui.a_bar : &ui.b_bar, i = song_bar_section(ui.s, *m), lo, hi;
         if (ui.loop_step == 1) {
@@ -1475,7 +1494,13 @@ static void input_play(uint32_t down, uint32_t now)
         ui.sh_status = ui.sh_strip = 0xFFFFFFFFu;
         d = 0;
     }
-    if (d) {                             /* M10.2: PRESETS is the key (as in BACKTRACK): a semitone a click, all twelve keys, the nearest
+    if (d) {                             /* M14: PRESETS = the melody sound (the preset list), as in BACKTRACK */
+        lm_step(d);
+        d = key_d;
+    } else {
+        d = key_d;
+    }
+    if (d) {                             /* M10.2 (M14: K4): the key: a semitone a click, all twelve keys, the nearest
                                           * way (-5..+6); the KEY mode (SAVE, SELECT) is gone */
         char t[24] = "";
         ui.key = ((ui.key + d) % 12 + 12 + 5) % 12 - 5;
@@ -1568,8 +1593,8 @@ static uint32_t learn_jobs(void)
     case V_TLIST:                        /* M12: THEORY PLAYGROUND's list: PLAY / SELECT / EDIT open, HOME: the mode screen */
         return j | 1u << B_PLAY | 1u << B_EDIT | 1u << B_SEL | 1u << B_HOME;
     case V_PLAY:                         /* every button, but the layer buttons of layers the song does not have */
-        if (pg.on)                       /* M12: a nugget: PLAY starts / stops, SELECT restarts, HOME goes up (M13: COMPING LAB: SEQ drums) */
-            return j | 1u << B_PLAY | 1u << B_SEL | 1u << B_HOME | (pg.nug == 3u ? 1u << B_SEQ : 0u);
+        if (pg.on)                       /* M12: a nugget: PLAY starts / stops, HOME goes up; M14: BASS LAB, COMPING LAB: SEQ drums; COMPING LAB: EDIT hands (SELECT does not restart any more) */
+            return j | 1u << B_PLAY | 1u << B_HOME | (pg.nug == 0u || pg.nug == 3u ? 1u << B_SEQ : 0u) | (pg.nug == 3u ? 1u << B_EDIT : 0u);
         j = ALL_BUTTONS & ~(1u << B_SAVE);   /* (M10.2: SAVE has no job on the play screen: the controls pop-up) */
         /* (M10.3: BACKTRACK keeps SEQ: it steps the band kit, bt_play_input) */
         for (l = 0; l < SONG_LAYERS; l++)
@@ -1709,15 +1734,15 @@ static void draw_vpop(void)
     text_in(0, 216, y, f, vpop.value, C_WHITE);
     y += f->h + 8;
     if (vpop.badge) {
-        const char *t = vpop.badge == 2u ? "MINOR" : "MAJOR";
+        const char *t = vpop.badge >= 3u ? BT_MODAL[vpop.badge - 3u].name : vpop.badge == 2u ? "MINOR" : "MAJOR";
         int32_t w = text_w(&FONT_XS, t) + 8;
-        cv_rect((216 - w) / 2, y, w, 14, vpop.badge == 2u ? COL_MINOR : C_HI);
+        cv_rect((216 - w) / 2, y, w, 14, vpop.badge == 2u || vpop.badge == 3u || vpop.badge == 4u ? COL_MINOR : C_HI);
         cv_text((216 - w) / 2 + 4, y + 1, &FONT_XS, t, C_BLACK);
     }
     if (vpop.sub[0] && vpop.big_sub)     /* M10.3: the Start pop-up's section name: FONT_B, white, 6 px under the value */
         text_in(0, 216, 32 + f->h + 6, text_w(&FONT_B, vpop.sub) <= 208 ? &FONT_B : &FONT_XS, vpop.sub, C_WHITE);
     else if (vpop.sub[0])
-        text_in(0, 216, 84, text_w(&FONT_XS, vpop.sub) <= 208 ? &FONT_XS : &FONT_T, vpop.sub, C_DIM);
+        text_in(0, 216, 82, text_w(&FONT_S, vpop.sub) <= 208 ? &FONT_S : text_w(&FONT_XS, vpop.sub) <= 208 ? &FONT_XS : &FONT_T, vpop.sub, C_DIM);   /* (M14: one size bigger) */
     cv_blit(12, 68);
 }
 
@@ -1732,7 +1757,7 @@ static uint32_t held_ms(uint32_t t, uint32_t now)
 
 static void input(void)
 {
-    uint32_t keys = plat_keys(), btn = plat_buttons(), down = btn & ~ui.buttons, k, now = plat_ms();
+    uint32_t keys = plat_keys(), btn = plat_buttons(), down = btn & ~ui.buttons, k, now = plat_ms(), keys_new;
     if (ui.view == V_RESET)              /* M10.1: after a FACTORY RESET: switch off and on (nothing is read) */
         return;
     ui.seen_up |= ~btn & ALL_BUTTONS;    /* M7: a button held since power-on never opens the pop-up */
@@ -1768,6 +1793,8 @@ static void input(void)
             vpop_close(down != 0);
         ui.released = ui.buttons & ~btn;
         if (ui.view == V_MODE)
+            mode_keys(keys);             /* M14: PARKER on the keys */
+        if (ui.view == V_MODE)
             mode_input(keys, btn, down);
         else
             synth_input(keys, btn, down, now);
@@ -1775,6 +1802,7 @@ static void input(void)
         ui.buttons = btn;
         return;
     }
+    keys_new = keys & ~ui.keys;          /* M14: the keys pressed this frame (the About page and the info windows close on one) */
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
@@ -1816,8 +1844,25 @@ static void input(void)
         snum_cat(t, ui.oct);
         app_say("KEYS", ui.oct ? t : "OCTAVE 0");
     }
+    if (ui.view == V_ABOUT) {            /* M14: any key or button (HOME too) closes it: back to the settings */
+        if (down || keys_new) {
+            ui.view = V_SETTINGS;
+            ui.redraw = 1;
+        }
+        lights();
+        return;
+    }
     if (ui.view == V_HELP) {             /* GLO again: the settings; any other button closes the help */
-        if (down >> B_GLO & 1u) {
+        if (pg.on) {                     /* M14: THEORY PLAYGROUND's info window: any key or button (GLO and HOME too) closes it, back to where it was */
+            uint32_t e;
+            for (e = 0; e < NE; e++)
+                (void)plat_enc(e);       /* (the knobs turned meanwhile are dropped) */
+            if (down || keys_new) {
+                ui.view = ui.back;
+                ui.redraw = 1;
+                pg.shown = 0;
+            }
+        } else if (down >> B_GLO & 1u) {
             ui.view = V_SETTINGS;
             ui.redraw = 1;
         } else if (down & ~(1u << B_OCTDN | 1u << B_OCTUP)) {
@@ -1909,6 +1954,11 @@ static void input(void)
         }
         if (v && ui.set_row == S_WIPE) {    /* M5.1: WIPE SONG STORE, asked first */
             wipe_open(V_SETTINGS);
+            v = 0;
+        }
+        if (v && ui.set_row == S_ABOUT) {   /* M14: the About page (any key or button closes it) */
+            ui.view = V_ABOUT;
+            ui.redraw = 1;
             v = 0;
         }
         if (v) {
@@ -2009,7 +2059,6 @@ static void draw_list_top(void)
     else
         text_cat(f, ui.fname[ui.folder - 1]);
     cv_text(6, 4, &FONT_B, f, C_WHITE);
-    cv_text(234 - text_w(&FONT_XS, "v" FW_VERSION), 6, &FONT_XS, "v" FW_VERSION, C_DIM);
     if (plat_ms() < ui.msg_until) {
         char t[48] = "";
         text_cat(t, ui.msg[0]);
@@ -2141,34 +2190,34 @@ static void draw_list(void)
  * what each does here (docs/controls.md). Two bands: the canvas holds 144 rows */
 static void draw_help(void)
 {
-    if (pg.on && ui.back == V_PLAY) {    /* M12: a nugget's own one-screen help */
-        pg_help();
+    if (pg.on) {                         /* M14: THEORY PLAYGROUND: GLO is the info window of what is selected / playing */
+        pg_info_draw();
         return;
     }
     static const char *const ENC[5][2] = {{"MASTER", "volume"}, {"SELECT", "tempo / zoom"},
-                                          {"PRESETS", "key"}, {"ALGORITHM", "start: bar; loop A/B"},
+                                          {"PRESETS", "melody sound"}, {"ALGORITHM", "start: bar; loop A/B"},
                                           {"OCT- OCT+", "keys' octave"}};
     static const char *const ENC_LIST[5][2] = {{"MASTER", "volume"}, {"SELECT", "choose a song"},
                                                {"PRESETS", "-"}, {"ALGORITHM", "-"}, {"OCT- OCT+", "keys' octave"}};
-    static const char *const BTN[10][2] = {{"K1-K4", "levels"}, {"FX..LFO", "your part, volume"},
+    static const char *const BTN[10][2] = {{"K1-K3", "levels"}, {"FX..LFO", "your part, volume"},
                                           {"PLAY", "play / pause"}, {"HOME", "stop, list"}, {"SEQ", "loop: A, B, off"},
                                           {"ARP", "count-in"}, {"EDIT", "view"}, {"HOME", "held: mode"},
-                                          {"", ""}, {"", ""}};   /* (M10.2: SAVE is gone from the list: it has no job here) */   /* (M6; the keys play along: plain) */
+                                          {"K4", "key"}, {"", ""}};   /* (M10.2: SAVE is gone from the list: it has no job here) */   /* (M6; the keys play along: plain) */
     static const char *const BTN_LIST[10][2] = {{"PLAY", "open"}, {"EDIT", "open"},
                                                {"HOME", "folders"}, {"keys", "play along"}, {"", ""},
                                                {"HOME", "held: mode"},
                                                {"", ""}, {"", ""}, {"", ""}, {"", ""}};   /* (M10.4: ten rows: M10.3 left the tenth a NULL string, a crash on this help) */
-    static const char *const ENC_SETUP[5][2] = {{"SELECT", "tempo"}, {"PRESETS", "key"},
+    static const char *const ENC_SETUP[5][2] = {{"SELECT", "tempo"}, {"PRESETS", "melody sound"},
                                                 {"ALGORITHM", "structure"}, {"MASTER", "volume"},
                                                 {"OCT- OCT+", "keys' octave"}};   /* M9: BACKTRACK, the one knob map */
     static const char *const BTN_SETUP[10][2] = {{"K1", "progression"}, {"K2", "style"}, {"K3", "complexity"},
-                                                {"K4", "melody sound"}, {"PLAY", "start"}, {"HOME", "held: mode"},
+                                                {"K4", "key"}, {"PLAY", "start"}, {"HOME", "held: mode"},
                                                 {"keys", "melody sound"}, {"", ""}, {"", ""}, {"", ""}};
-    static const char *const ENC_BT[5][2] = {{"SELECT", "tempo"}, {"PRESETS", "key (bar)"},
+    static const char *const ENC_BT[5][2] = {{"SELECT", "tempo"}, {"PRESETS", "melody sound"},
                                              {"ALGORITHM", "structure*"}, {"MASTER", "volume"},
                                              {"OCT- OCT+", "keys' octave"}};
     static const char *const BTN_BT[10][2] = {{"K1", "progression*"}, {"K2", "style*"}, {"K3", "complexity"},
-                                              {"K4", "melody sound"}, {"PLAY", "play / pause"},
+                                              {"K4", "key (bar)"}, {"PLAY", "play / pause"},
                                               {"HOME", "stop, setup"}, {"SEQ", "band kit"}, {"ARP", "count-in"},
                                               {"EDIT", "view"}, {"LFO", "held: melody"}};   /* M10.3: SEQ; ten rows, 15 px apart */
     static const char *const ENC_TL[5][2] = {{"SELECT", "choose a nugget"}, {"PRESETS", "-"}, {"ALGORITHM", "-"},
@@ -2214,7 +2263,6 @@ static void draw_help(void)
             text_cat(t, "/");
             num_cat(t, player_voices_max());
             cv_text(6, 204 - y0, &FONT_XS, t, C_DIM);
-            cv_text(234 - text_w(&FONT_XS, "v" FW_VERSION), 204 - y0, &FONT_XS, "v" FW_VERSION, C_DIM);
             cv_text(6, 220 - y0, &FONT_XS, ui.flash_ok ? APP_NAME : APP_NAME "  RAM ONLY", C_DIM);
         }
         cv_blit(0, (uint32_t)y0);
@@ -2222,6 +2270,42 @@ static void draw_help(void)
 }
 
 /* ---------------------------------------------------------------------- settings --- */
+
+/* M14: the About page: the name, the version, what is installed, where to read more */
+static void draw_about(void)
+{
+    uint32_t n[4];
+    char t[48];
+    lib_tally(n);
+    lcd_fill(0, 0, 240, 240, C_BLACK);
+    cv_begin(240, 144, C_BLACK);
+    text_in(0, 240, 6, &FONT_L, "KickSide", C_HI);
+    t[0] = 0;
+    text_cat(t, "version " FW_VERSION);
+    text_in(0, 240, 46, &FONT_S, t, C_WHITE);
+    cv_rect(20, 74, 200, 1, C_LINE);
+    text_in(0, 240, 82, &FONT_XS, "installed", C_GRAY);
+    {
+        uint32_t r;
+        for (r = 0; r < 2u; r++) {
+            t[0] = 0;
+            text_cat(t, r ? "Backtracks " : "Songs ");
+            num_cat(t, n[r * 2u] + n[r * 2u + 1u]);
+            text_cat(t, "  (");
+            num_cat(t, n[r * 2u]);
+            text_cat(t, " built in, ");
+            num_cat(t, n[r * 2u + 1u]);
+            text_cat(t, " yours)");
+            text_in(0, 240, 100 + (int32_t)r * 18, &FONT_S, t, C_WHITE);
+        }
+    }
+    cv_blit(0, 0);
+    cv_begin(240, 96, C_BLACK);
+    text_in(0, 240, 8, &FONT_XS, "For more, visit", C_GRAY);
+    text_in(0, 240, 24, &FONT_B, "kicksidesidekick.com", C_HI);
+    text_in(0, 240, 68, &FONT_XS, "Press any key to close", C_DIM);
+    cv_blit(0, 144);
+}
 
 /* M5.1: the WIPE SONG STORE screen (from the settings, or GLO + HOME held at power-on) */
 static void wipe_open(int back)
@@ -4013,7 +4097,7 @@ static const char *legend_play(int st)
             return "FX-LFO: pick part|again: volume";   /* M5: the layer buttons, in short (M10.1: D066) */
         if (pg == 2u)
             return ui.loop == LOOP_SONG ? "SEQ set A-B|SELECT tempo|EDIT view|GLO help" : "SEQ loop|SELECT tempo|EDIT view|GLO help";
-        return "PLAY|ALGO start|PRESETS key|GLO help";
+        return "PLAY|ALGO start|K4 key|PRESETS sound";
     }
     if (st == PL_PAUSED)
         return "PLAY go on|HOME stop|GLO help";
@@ -4481,6 +4565,12 @@ void app_frame(void)
         ui.redraw = 0;
         return;
     }
+    if (ui.view == V_ABOUT) {            /* M14 */
+        if (ui.redraw)
+            draw_about();
+        ui.redraw = 0;
+        return;
+    }
     if (ui.view == V_HELP) {
         if (ui.redraw || now - ui.sh_stats_ms >= 500u) {
             draw_help();
@@ -4501,7 +4591,7 @@ void app_frame(void)
         return;
     }
     if (ui.view == V_TLIST) {            /* M11 */
-        uint32_t key = pg.sel * 7u + 1u;
+        uint32_t key = pg.sel * 7u + (uint32_t)(pg.folder + 1) * 64u + 1u;
         if (ui.redraw || key != pg.shown) {
             if (ui.redraw)
                 lcd_fill(0, 0, 240, 240, C_BLACK);

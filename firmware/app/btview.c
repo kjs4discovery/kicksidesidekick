@@ -21,8 +21,11 @@ static uint32_t rot(uint32_t mask, uint32_t by)   /* pitch classes moved up by s
 static const char *bt_scale_name(void)
 {
     uint32_t minor = ui.s && ui.s->key_mode == 1u, blues = ui.s && ui.s->scale == SONG_SCALE_BLUES;
+    int32_t md = ui.s ? bt_modal(ui.s->bt_number) : -1;   /* M14: a modal progression: its own mode */
     switch (SV(S_SCALE)) {
     case SG_FULL:
+        if (md >= 0)
+            return BT_MODAL[md].name;
         return blues ? (minor ? "NATURAL MINOR" : "MIXOLYDIAN") : minor ? "NATURAL MINOR" : "MAJOR SCALE";
     case SG_CHORD:
         return "CHORD TONES";
@@ -36,6 +39,8 @@ static uint32_t bt_scale_mask(void)       /* bit pc: in the scale shown (CHORD T
     uint32_t minor = ui.s && ui.s->key_mode == 1u, blues = ui.s && ui.s->scale == SONG_SCALE_BLUES, m;
     switch (SV(S_SCALE)) {
     case SG_FULL:
+        if (ui.s && bt_modal(ui.s->bt_number) >= 0)   /* M14: A Dorian has F#, A Phrygian Bb, C Mixolydian Bb, C Lydian F#: the mode's intervals from the tonic */
+            return rot(BT_MODAL[bt_modal(ui.s->bt_number)].iv, bt_tonic());
         m = minor ? VSC_MINOR : blues ? VSC_MIXO : VSC_MAJOR;
         break;
     case SG_CHORD:

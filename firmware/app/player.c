@@ -143,7 +143,7 @@ void player_pause(void)
     play_req++;
 }
 
-void player_mood(int minor) { mood_want = (uint8_t)(minor != 0); }
+void player_mood(int minor) { mood_want = (uint8_t)(minor < 0 ? 0 : minor > 2 ? 2 : minor); }   /* M14: 0 as the file, 1 a major song to minor (lowered), 2 a minor song to major (raised) */
 int player_mood_now(void) { return pub_mood; }
 void player_gaps(int on, int32_t origin_tick)
 {
@@ -350,7 +350,7 @@ static uint32_t pitch(uint32_t l, uint32_t n)
     if (song->layer[l].channel == CLICK_CH)
         return n;
     if (mood_cur && l)                    /* M12: MINOR: the key's 3rd and 6th a semitone down (not the drums) */
-        n = pg_mood_note(n, song->key_root, 1);
+        n = pg_mood_note(n, song->key_root, mood_cur);
     t = (int32_t)n + transpose_cur + (l == 1u ? bass_oct_cur : 0);   /* (layer 1: the bass) */
     return (uint32_t)(t < 0 ? t + 12 * ((11 - t) / 12) : t > 127 ? t - 12 * ((t - 116) / 12) : t);
 }

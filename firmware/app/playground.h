@@ -41,14 +41,15 @@ static inline uint32_t pg_bass_mute(uint32_t hits)
     return 1u << 1 | (hits < PG_BASS_HITS ? 1u << 2 : 0u) | (hits < 2u * PG_BASS_HITS ? 1u << 3 : 0u);
 }
 
-/* SAD: the note as sent in MINOR: the song key's 3rd and 6th (4 and 9 semitones above the root) one semitone lower */
-static inline uint32_t pg_mood_note(uint32_t n, uint32_t key_root, int minor)
+/* SAD: the note as sent in the other mood (M14: the song's mode flipped): mood 1, a major song in MINOR: the key's 3rd and 6th (4 and 9 semitones above the
+ * root) one semitone lower; mood 2, a minor song in MAJOR: its b3, b6 and b7 (3, 8 and 10) one semitone higher; 0: as written */
+static inline uint32_t pg_mood_note(uint32_t n, uint32_t key_root, uint32_t mood)
 {
-    if (minor) {
-        uint32_t d = (n + 12u - key_root % 12u) % 12u;
-        if (d == 4u || d == 9u)
-            return n - 1u;
-    }
+    uint32_t d = (n + 12u - key_root % 12u) % 12u;
+    if (mood == 1u && (d == 4u || d == 9u))
+        return n - 1u;
+    if (mood == 2u && (d == 3u || d == 8u || d == 10u))
+        return n + 1u;
     return n;
 }
 
