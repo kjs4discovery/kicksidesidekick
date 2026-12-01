@@ -175,6 +175,18 @@ static const struct vs_preset PRESETS[] = {
        64, 40, 0, 0, 0, 0, 0, 0, 3, 64, 30, 0, 90, 64, 60, 111, 0),
     PR("VHS STRINGS", AN, 60, 90, 112, 80, 60, 10, 64, 0, 0, 26, 64, 6, 0, 40, 24, 0, ARP_UP, RATE_8, 0, 64,
        100, 90, 20, 15, 0, 0, 0, 12, 3, 64, 30, 0, 64, 64, 50, 101, 0),
+    /* M14 (SIMPLE SYNTH, plan M14 Part 3): five new stock sounds, appended after the 30 so that saved references (pl_ref) do not shift. The last four values are LFO RATE
+     * (CTL = 32: rate 18 about 0.3 Hz, 55 about 2 Hz, 87 about 5 Hz), LFO DEPTH, LFO TARGET (0 PITCH, 1 FILTER) and GLIDE. LEVELs matched with tools/vsynth_test.c LEVELS=1. */
+    PR("WOBBLE BASS", AN, 0, 60, 100, 22, 44, 72, 66, 0, 0, 7, 45, 0, 30, 64, 0, 0, ARP_UP, RATE_8, 0, 64,
+       0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 64, 64, 0, 99, 0, 55, 120, LFO_FILTER, 0),
+    PR("VIBRA FLUTE", AN, 22, 70, 100, 30, 90, 8, 66, 0, 3, 3, 25, 28, 0, 80, 0, 0, ARP_UP, RATE_8, 0, 64,
+       40, 30, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 70, 60, 25, 93, 0, 87, 30, LFO_PITCH, 0),
+    PR("SIREN LEAD", AN, 4, 70, 105, 40, 96, 24, 66, 0, 0, 10, 50, 0, 30, 64, 0, 0, ARP_UP, RATE_8, 0, 64,
+       40, 30, 0, 0, 0, 0, 0, 0, 5, 50, 30, 0, 80, 50, 30, 95, 0, 30, 127, LFO_PITCH, 90),
+    PR("PULSE PAD", AN, 70, 90, 110, 85, 70, 14, 66, 0, 4, 12, 60, 0, 0, 64, 30, 40, ARP_UP, RATE_8, 0, 64,
+       80, 70, 0, 0, 0, 0, 0, 0, 3, 40, 25, 0, 100, 70, 40, 99, 0, 18, 70, LFO_FILTER, 0),
+    PR("PORTA BASS", AN, 0, 45, 55, 14, 40, 34, 100, 0, 0, 0, 0, 0, 50, 64, 0, 0, ARP_UP, RATE_8, 0, 64,
+       0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 50, 64, 0, 100, 0, 0, 0, 0, 40),
 };
 #define NPRESETS (sizeof PRESETS / sizeof PRESETS[0])
 
@@ -291,17 +303,6 @@ uint32_t vsynth_scale_mask(uint32_t kind, uint32_t tonic)
     static const uint16_t IV[VSC_N] = {0xAB5, 0x5AD, 0x6B5, 0x295, 0x4A9, 0x4E9};
     uint32_t m = IV[kind < VSC_N ? kind : 0], by = tonic % 12u;
     return ((m << by) | (m >> (12u - by))) & 0xFFFu;
-}
-
-uint32_t vsynth_snap(uint32_t note, uint32_t mask)
-{
-    uint32_t i;
-    if (!(mask & 0xFFFu))
-        return note;
-    for (i = 0; i < 12u && i <= note; i++)
-        if (mask >> ((note - i) % 12u) & 1u)
-            return note - i;
-    return note;
 }
 
 static int is_named(uint32_t e, uint32_t k)   /* a name / switch value (SHOW_NAMES, or a SOUND slot the engine names) */
@@ -1034,6 +1035,13 @@ static uint32_t drums_tick(int32_t *out)
 }
 
 /* ------------------------------------------------------------------- the render --- */
+/* M14: the waveform box (SYNTH's SCL, synthui.c): the output's left channel, 4 samples averaged (11 kHz), in a ring of VS_SCOPE_N the UI reads; only while on */
+static volatile uint8_t scope_on;
+static int16_t scope_buf[VS_SCOPE_N];
+static volatile uint32_t scope_w;
+void vsynth_scope(int on) { scope_on = (uint8_t)(on != 0); }
+int16_t vsynth_scope_at(uint32_t k) { return scope_buf[(scope_w + k) % VS_SCOPE_N]; }   /* k = 0 the oldest of the last VS_SCOPE_N samples .. VS_SCOPE_N - 1 the newest */
+
 void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static int32_t mix[CTL], dmix[CTL];
@@ -1316,4 +1324,7 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     st.voices = voices / (n / CTL ? n / CTL : 1u);
     if (st.voices > st.voices_max)
         st.voices_max = st.voices;
+    if (scope_on)
+        for (i = 0; i + 4u <= n; i += 4u)
+            scope_buf[scope_w++ % VS_SCOPE_N] = (int16_t)((lr[2u * i] + lr[2u * (i + 1u)] + lr[2u * (i + 2u)] + lr[2u * (i + 3u)]) >> 11);
 }

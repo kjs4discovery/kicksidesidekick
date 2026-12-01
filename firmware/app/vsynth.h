@@ -73,7 +73,6 @@ struct vs_stats {
 /* M11: SCALE lock (SYNTH's SCL button; BACKTRACK's scale guide uses the same masks). Pure functions. */
 enum { VSC_MAJOR, VSC_MINOR, VSC_MIXO, VSC_PENT_MAJ, VSC_PENT_MIN, VSC_BLUES, VSC_N };
 uint32_t vsynth_scale_mask(uint32_t kind, uint32_t tonic);   /* bit pc: the pitch classes of the scale on that tonic (0..11) */
-uint32_t vsynth_snap(uint32_t note, uint32_t mask);          /* a note outside the scale: the nearest scale note below it */
 
 /* M11: MORPH (pure, host-tested). dst = a at amount 0 (bit-identical), b at 127; numeric values interpolate, named / switch
  * values take b's from 64. A and B must have the same engine (else dst = a). VARY: each numeric value offset by up to
@@ -108,6 +107,9 @@ void vsynth_set(uint32_t p, int32_t v);   /* clamped to its range */
 void vsynth_tempo(uint32_t bpm);          /* 60..200: the arp, the delay and the drums */
 void vsynth_key(uint32_t note, int on);   /* a key: played, or given to the arpeggiator */
 void vsynth_all_off(void);
+#define VS_SCOPE_N 384u
+void vsynth_scope(int on);                /* M14: record the output for the waveform box (SYNTH's SCL) */
+int16_t vsynth_scope_at(uint32_t k);      /* the last VS_SCOPE_N samples (11 kHz, 15 bits): k = 0 the oldest .. VS_SCOPE_N - 1 the newest */
 void vsynth_gain(uint32_t q8);            /* M10.1: an overall gain on the output, 256 = 1 (SONG LEARN's QUIET melody on this synth); any context */
 const struct vs_stats *vsynth_stats(void);
 

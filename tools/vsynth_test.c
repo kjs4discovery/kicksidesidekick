@@ -384,41 +384,18 @@ int main(void)
     /* ----------------------------------------------------------------------------------------- M11 */
     {                                     /* the new values of every stock preset are 0 (no stock sound changes in M11) */
         uint32_t k;
-        for (p = 0; p < vsynth_presets(); p++)
+        for (p = 0; p < 30u; p++)      /* (M14: the five sounds after the first 30 have LFO / GLIDE values) */
             for (k = VP_N_V1; k < VP_N; k++)
                 check(vsynth_stock(p)->v[k] == 0, "a stock preset has a new LFO / GLIDE value");
-        printf("M11: every stock preset has LFO RATE / DEPTH / TARGET and GLIDE at 0\n");
+        printf("M11: each of the first 30 stock presets has LFO RATE / DEPTH / TARGET and GLIDE at 0\n");
     }
-    {                                     /* SCALE lock: every scale and root, and the maps of C */
-        static const uint8_t C_MAJ[12] = {0, 0, 2, 2, 4, 5, 5, 7, 7, 9, 9, 11};     /* C#, D#, F#, G#, A# fall one */
-        static const uint8_t C_PENT[12] = {0, 0, 2, 2, 4, 4, 4, 7, 7, 9, 9, 9};     /* C D E G A: F falls to E, B to A */
-        static const uint8_t C_BLUES[12] = {0, 0, 0, 3, 3, 5, 6, 7, 7, 7, 10, 10};  /* C Eb F Gb G Bb: C# D to C, E to Eb, G# A to G, B to Bb */
-        uint32_t kind, root, n, i, bad = 0;
-        for (kind = 0; kind < VSC_N; kind++)
-            for (root = 0; root < 12; root++) {
-                uint32_t mask = vsynth_scale_mask(kind, root);
-                for (n = 36; n < 100; n++) {
-                    uint32_t r = vsynth_snap(n, mask), j;
-                    if (!(mask >> (r % 12u) & 1u) || r > n || n - r > 3u)
-                        bad++;
-                    for (j = r + 1u; j < n; j++)  /* nearest below: no scale note between */
-                        if (mask >> (j % 12u) & 1u)
-                            bad++;
-                    if ((mask >> (n % 12u) & 1u) && r != n)
-                        bad++;
-                }
-            }
-        for (i = 0; i < 12; i++) {
-            check(vsynth_snap(60u + i, vsynth_scale_mask(VSC_MAJOR, 0)) == 60u + C_MAJ[i], "C MAJOR mapping");
-            check(vsynth_snap(60u + i, vsynth_scale_mask(VSC_PENT_MAJ, 0)) == 60u + C_PENT[i], "C MAJ PENTA mapping");
-            check(vsynth_snap(60u + i, vsynth_scale_mask(VSC_BLUES, 0)) == 60u + C_BLUES[i], "C BLUES mapping");
-        }
+    {                                     /* the scales (BACKTRACK's scale guide uses vsynth_scale_mask; M14: SCALE lock and vsynth_snap are gone) */
+        uint32_t bad = 0;
         check(vsynth_scale_mask(VSC_MAJOR, 0) == 0xAB5u && vsynth_scale_mask(VSC_MINOR, 9) == vsynth_scale_mask(VSC_MAJOR, 0),
               "A MINOR has the notes of C MAJOR");
         check(vsynth_scale_mask(VSC_PENT_MIN, 9) == vsynth_scale_mask(VSC_PENT_MAJ, 0), "A MIN PENTA has the notes of C MAJ PENTA");
-        check(!bad, "SCALE lock: a note snapped wrongly");
-        printf("M11 SCALE lock: %u scales x 12 roots x 64 notes, every note in the scale or the nearest below it: %u wrong; the maps of C MAJOR, MAJ PENTA, BLUES as specified\n",
-               VSC_N, bad);
+        check(!bad, "a scale mask is wrong");
+        printf("M11 scales: A MINOR = C MAJOR, A MIN PENTA = C MAJ PENTA (the scale guide's masks)\n");
     }
     {                                     /* MORPH: AMOUNT 0 is A bit for bit, 127 is B's values; another engine: A */
         uint32_t i, j, k, bad0 = 0, bad1 = 0, badn = 0, pairs = 0;

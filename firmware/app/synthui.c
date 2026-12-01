@@ -52,8 +52,8 @@ static struct {
     uint32_t sv_slot, sv_cursor, sv_confirm, sv_back;   /* M10: the SAVE screen: the slot, the name's cursor, the REPLACE question */
     char sv_name[VS_NAME + 1];
     /* M11 */
-    uint8_t scl_kind, scl_root, scl_wait, hold;   /* SCALE lock: 0 OFF, 1 + VSC_*; its root pitch class; the root key is awaited (the pop-up is open); HOLD */
-    uint32_t swallow;                    /* keys whose press set the root: not played, their release not sent */
+    uint8_t hold, scope, scope_only, pad_;   /* HOLD; M14: SCL shows the waveform box (replaces M11's SCALE lock); only the box is drawn now */
+    uint32_t scope_ms;                   /* the box's last drawing */
     struct vs_preset mo_a;               /* MORPH: A, the sound as it was when the page was entered */
     uint32_t mo_b, mo_amt, mo_vary, mo_rng, mo_new;   /* B (a list index), AMOUNT, VARY, the PRNG, NEW's count */
 } sy = {.bpm = 120};
@@ -183,8 +183,8 @@ static void mode_choose(uint32_t m)
     player_stats.mode = 2;
     lib_release();                       /* (nothing open yet; the synth takes the song buffer) */
     vsynth_start(dec, sizeof dec);
-    sy.scl_kind = sy.scl_root = sy.scl_wait = sy.hold = 0;   /* M11: SCALE lock and HOLD are off each time SYNTH is entered */
-    sy.swallow = 0;
+    sy.scope = sy.hold = 0;   /* M11, M14: the waveform box and HOLD are off each time SYNTH is entered */
+    vsynth_scope(0);
     sy.scr = SY_MAIN;
     sy.bpm = 120;
     vsynth_tempo(sy.bpm);
@@ -217,8 +217,8 @@ static void mode_leave(void)
         keys_program(0);                 /* M10.3: the keys' default program again */
     }
     sy.mode_sel = M_LEARN;               /* (M8: the cursor on SONG LEARN, as at power-on) */
-    sy.scl_kind = sy.scl_wait = sy.hold = 0;   /* M11 */
-    sy.swallow = 0;
+    sy.scope = sy.hold = 0;   /* M11, M14 */
+    vsynth_scope(0);
     plat_lights_mid(0, 0);               /* (SCALE lock's key lights) */
     synth_panic();
     ui.loop_step = 0;
@@ -376,44 +376,6 @@ static void morph_turn(uint32_t k, int32_t d)
     }
 }
 
-/* ------------------------------------------------------------------ M11: SCALE lock --- */
-static const uint8_t SCL_VSC[5] = {VSC_MAJOR, VSC_MINOR, VSC_PENT_MAJ, VSC_PENT_MIN, VSC_BLUES};   /* SCL's presses after OFF */
-static const char *const SCL_NAME[6] = {"OFF", "MAJOR", "MINOR", "MAJ PENTA", "MIN PENTA", "BLUES"};
-static const char *const PC_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-
-static uint32_t scl_mask(void) { return sy.scl_kind ? vsynth_scale_mask(SCL_VSC[sy.scl_kind - 1u], sy.scl_root) : 0; }
-
-static void scl_text(char *d)            /* "C MAJOR", or "OFF" */
-{
-    d[0] = 0;
-    if (sy.scl_kind) {
-        text_cat(d, PC_NAME[sy.scl_root % 12u]);
-        text_cat(d, " ");
-    }
-    text_cat(d, SCL_NAME[sy.scl_kind]);
-}
-
-static int scl_waiting(void)             /* the pop-up "Scale lock" is open: the next key sets the root */
-{
-    const char *t = "Scale lock";
-    uint32_t i;
-    if (!sy.scl_wait || !vpop.open)
-        return 0;
-    for (i = 0; t[i]; i++)
-        if (vpop.title[i] != t[i])
-            return 0;
-    return !vpop.title[i];
-}
-
-static void scl_press(void)              /* SCL: OFF > MAJOR > MINOR > MAJ PENTA > MIN PENTA > BLUES > OFF */
-{
-    char v[24];
-    sy.scl_kind = (uint8_t)((sy.scl_kind + 1u) % 6u);
-    scl_text(v);
-    sy.scl_wait = sy.scl_kind != 0;
-    vpop_keep("Scale lock", v, sy.scl_kind ? "(press a key to set the root)" : "", 0);   /* (always: the root is set while it is open) */
-}
-
 /* ------------------------------------------------------------------ M10 (D062): SAVE --- */
 static const char SV_CHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
 #define SV_NCH (sizeof SV_CHARS - 1u)
@@ -526,23 +488,11 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
             uint32_t raw = (uint32_t)clamp(KEY_LOW + (int32_t)k + 12 * ui.oct, 0, 127);
-            if (scl_waiting()) {         /* M11: SCALE lock: the key pressed with the pop-up open sets the root; it is not played */
-                char v[24];
-                sy.scl_root = (uint8_t)(raw % 12u);
-                sy.scl_wait = 0;
-                sy.swallow |= bit;
-                scl_text(v);
-                vpop_keep("Scale lock", v, "root set", 0);
-                continue;
-            }
-            sy.key_note[k] = (uint8_t)(sy.scl_kind ? vsynth_snap(raw, scl_mask()) : raw);   /* (outside the scale: the nearest note below) */
+            sy.key_note[k] = (uint8_t)raw;
             vsynth_key(sy.key_note[k], 1);
             player_stats.key_note_last = sy.key_note[k];
         } else if (!(keys & bit) && (ui.keys & bit)) {
-            if (sy.swallow & bit)
-                sy.swallow &= ~bit;
-            else
-                vsynth_key(sy.key_note[k], 0);
+            vsynth_key(sy.key_note[k], 0);
         }
     }
     if (popup_input(down, ALL_BUTTONS & ~synth_jobs(), now))
@@ -650,8 +600,12 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
                                                                     : synth_page(SY_PAGE, PG_FX1);
     if (down & 1u << B_LFO)              /* M11: the LFO + GLIDE page (from the main screen or any page); on it: the main screen */
         sy.scr == SY_PAGE && sy.page == PG_LFO ? synth_page(SY_MAIN, 0) : synth_page(SY_PAGE, PG_LFO);
-    if (down & 1u << B_SEL)              /* M11: SCALE lock */
-        scl_press();
+    if (down & 1u << B_SEL) {            /* M14: SCL: the waveform box on / off (it replaces M11's SCALE lock); its light is on while it is shown */
+        sy.scope = !sy.scope;
+        vsynth_scope(sy.scope);
+        sy.scope_ms = 0;
+        ui.redraw = 1;
+    }
     if (down & 1u << B_HOME) {           /* a tap: the main screen; from it the mode screen (held 2 s: the mode screen at once, ui.c) */
         if (sy.scr == SY_MAIN) {         /* M10.1: from the main screen a tap goes to the mode screen (released: a hold goes there too) */
             mode_leave();
@@ -725,8 +679,7 @@ stats:
         player_stats.preset_sel = sy.preset;
         player_stats.save_screen = sy.scr == SY_SAVE ? 1u + sy.sv_confirm : 0;
         player_stats.save_slot = sy.sv_slot;
-        player_stats.scl_kind = sy.scl_kind;   /* M11 */
-        player_stats.scl_root = sy.scl_root;
+        player_stats.scl_kind = sy.scope;      /* (M14: the waveform box is shown; the field was SCALE lock's) */
         player_stats.hold = sy.hold;
         player_stats.mo_amt = sy.mo_amt;
         player_stats.mo_vary = sy.mo_vary;
@@ -748,19 +701,13 @@ stats:
         lit |= 1u << B_PLAY;
     if (vsynth_get(VP_LFO_DEPTH))        /* M11: the LFO button's light follows DEPTH */
         lit |= 1u << B_LFO;
-    {
-        uint32_t root = 0, scale = 0;
-        if (sy.scl_kind) {               /* M11: SCALE lock: the SCL light; the scale's keys at the middle level, the root's bright */
-            lit |= 1u << B_SEL;
-            scale = keys_of(scl_mask());
-            root = keys_of(1u << sy.scl_root);
-        }
-        player_stats.lit_keys = root;
-        player_stats.mid_keys = scale & ~root;
-        player_stats.btn_lit = lit;      /* (for the tests: the buttons' lights) */
-        plat_lights(lit, keys | root, synth_jobs() & ~(1u << B_HOME | 1u << B_GLO), 0, 1);
-        plat_lights_mid(0, scale & ~(keys | root));
-    }
+    if (sy.scope)                        /* M14: the SCL light follows the waveform box */
+        lit |= 1u << B_SEL;
+    player_stats.lit_keys = 0;
+    player_stats.mid_keys = 0;
+    player_stats.btn_lit = lit;          /* (for the tests: the buttons' lights) */
+    plat_lights(lit, keys, synth_jobs() & ~(1u << B_HOME | 1u << B_GLO), 0, 1);
+    plat_lights_mid(0, 0);
 }
 
 static uint32_t synth_hash(uint32_t now)
@@ -770,7 +717,7 @@ static uint32_t synth_hash(uint32_t now)
     for (k = 0; k < VP_N; k++)
         h = h * 31u + r->v[k];
     h = h * 31u + sy.bpm * 1031u + (uint32_t)(ui.oct + 8) * 65537u + sy.menu_sel * 17u + sy.set_row * 3u;
-    h = h * 31u + sy.scl_kind * 5u + sy.scl_root * 7u + sy.hold * 3u + sy.mo_b * 11u + sy.mo_amt * 13u + sy.mo_vary * 17u + sy.mo_new * 19u;   /* M11 */
+    h = h * 31u + sy.scope * 5u + sy.hold * 3u + sy.mo_b * 11u + sy.mo_amt * 13u + sy.mo_vary * 17u + sy.mo_new * 19u;   /* M11 */
     h = h * 31u + (uint32_t)synth_drums_on() * 5u + synth_drum_pattern_of() * 257u + synth_drum_beat() * 11u;
     h = h * 31u + drum_vol_set() * 13u + drum_kit_set() * 101u + (now < sy.quick_until ? sy.quick + 1u : 0) * 999u +
         (now < sy.quick_until && !SV(S_HINT) ? vsynth_get(QUICK[sy.quick]) * 77u : 0);   /* (M10.2: OFF: the value is in the bottom row) */
@@ -788,8 +735,13 @@ static uint32_t synth_hash(uint32_t now)
 static int synth_dirty(uint32_t now)
 {
     uint32_t h = synth_hash(now);
-    if (!ui.redraw && h == sy.shown)
+    if (!ui.redraw && h == sy.shown) {
+        if (sy.scope && sy.scr == SY_MAIN && now - sy.scope_ms >= 66u && !vpop.open) {   /* M14: the waveform box: 15 frames a second, the rest of the screen as it is */
+            sy.scope_only = 1;
+            return 1;
+        }
         return 0;
+    }
     sy.shown = h;
     return 1;
 }
@@ -857,6 +809,37 @@ static void synth_drum_line(uint32_t now, int32_t y)
     cv_blit(0, (uint32_t)y);
 }
 
+/* M14: the waveform box (SCL): the synth's output, triggered on a rising zero crossing so the shape stands still, scaled to the box (220 x 34 at y 152) */
+static void draw_scope_box(void)
+{
+    uint32_t i, start = 0, peak = 1, n = 200;
+    int32_t prev;
+    cv_begin(240, 36, C_BLACK);
+    if (sy.scope) {
+        cv_rect(10, 1, 220, 34, C_LINE);
+        cv_rect(11, 2, 218, 32, C_BLACK);
+        for (i = 1; i + n < VS_SCOPE_N; i++)             /* the first rising zero crossing in the older half */
+            if (vsynth_scope_at(i - 1u) < 0 && vsynth_scope_at(i) >= 0) {
+                start = i;
+                break;
+            }
+        for (i = 0; i < n; i++) {
+            int32_t v = vsynth_scope_at(start + i);
+            uint32_t a = (uint32_t)(v < 0 ? -v : v);
+            peak = a > peak ? a : peak;
+        }
+        if (peak < 400u)                                  /* (silence: a flat line, not the noise floor scaled up) */
+            peak = 400u;
+        prev = 17;
+        for (i = 0; i < n; i++) {
+            int32_t y = 17 - (int32_t)vsynth_scope_at(start + i) * 14 / (int32_t)peak, x = 12 + (int32_t)i * 216 / (int32_t)n, y0 = prev < y ? prev : y, y1 = prev < y ? y : prev;
+            cv_rect(x, y0, 2, y1 - y0 + 1, C_HI);         /* (a vertical run joins the points) */
+            prev = y;
+        }
+    }
+    cv_blit(0, 152);
+}
+
 static void draw_synth_main(uint32_t now)
 {
     const struct vs_preset *r = vsynth_now();
@@ -877,7 +860,7 @@ static void draw_synth_main(uint32_t now)
     }
     text_cat(t, "  ");
     text_cat(t, vsynth_engine_name(r->engine));
-    synth_top("SYNTH", t);
+    synth_top("SIMPLE SYNTH", t);
     cv_begin(240, 112, C_BLACK);         /* the preset, big */
     text_in(0, 240, 24, &FONT_L, name, C_WHITE);
     t[0] = 0;
@@ -892,20 +875,11 @@ static void draw_synth_main(uint32_t now)
         snum_cat(t, ui.oct);
     }
     text_in(0, 240, 76, &FONT_XS, t, C_GRAY);
-    if (sy.scl_kind || sy.hold) {        /* M11: SCALE lock and HOLD, when on */
-        t[0] = 0;
-        if (sy.scl_kind) {
-            char v[24];
-            text_cat(t, "SCALE ");
-            scl_text(v);
-            text_cat(t, v);
-        }
-        if (sy.hold)
-            text_cat(t, sy.scl_kind ? "   HOLD" : "HOLD");
-        text_in(0, 240, 92, &FONT_XS, t, C_AMB);
-    }
+    if (sy.hold)                         /* M11: HOLD, when on */
+        text_in(0, 240, 92, &FONT_XS, "HOLD", C_AMB);
     cv_blit(0, 40);
-    synth_drum_line(now, 170);
+    draw_scope_box();                    /* M14: the waveform (SCL), else the band is cleared */
+    synth_drum_line(now, sy.scope ? 188 : 170);
     if (!SV(S_HINT) && now < sy.quick_until) {   /* M10.2: Pop-ups OFF: the turned value in the bottom row again (as before M10.1) */
         char v[16] = "";
         t[0] = 0;
@@ -1003,7 +977,7 @@ static void draw_synth_help(void)
     static const char *const R[11][2] = {{"EDIT", "next page"}, {"ENV", "envelope"}, {"FX", "effect pages"},
                                          {"ARP", "arp on/off"}, {"PLAY", "drums"}, {"SEQ", "pattern"},
                                          {"HOME", "main / mode"}, {"GLO", "again: settings"},
-                                         {"SAVE", "save sound"}, {"LFO", "lfo + glide"}, {"SCL", "scale lock"}};
+                                         {"SAVE", "save sound"}, {"LFO", "lfo + glide"}, {"SCL", "waveform"}};
     uint32_t r, band;
     char t[32] = "CPU ";
     synth_top("SYNTH CONTROLS", "any button: back");
@@ -1109,6 +1083,14 @@ static void draw_synth_save(void)
 static void draw_synth(void)
 {
     uint32_t now = plat_ms();
+    if (sy.scope_only && !ui.redraw && sy.scr == SY_MAIN && sy.drawn_scr == sy.scr * 16u + sy.page) {   /* M14: just the waveform box */
+        sy.scope_only = 0;
+        sy.scope_ms = now;
+        draw_scope_box();
+        return;
+    }
+    sy.scope_only = 0;
+    sy.scope_ms = now;
     if (ui.redraw || sy.drawn_scr != sy.scr * 16u + sy.page) {
         lcd_fill(0, 0, 240, 240, C_BLACK);
         sy.drawn_scr = sy.scr * 16u + sy.page;
