@@ -31,6 +31,13 @@ PATTERNS = [
          3: {'rh': ['x----x......', '..x---x.....'], 'lh': ['R..T..F..A..'], 'what': 'Bar 2 flips it (reverse Charleston); the bass walks.'},
      },
      'drums': [('Y', 'x..x.xx..x.x'), ('H', '...x.....x..')]},
+    {'name': 'STRIDE', 'steps': 4, 'swing': False, 'bpm': 112, 'about': 'Oom-pah: bass on 1 and 3, chord on 2 and 4.', 'groove': None,
+     'levels': {
+         1: {'rh': ['....x.......x...'], 'lh': ['R.......R.......'], 'what': 'The oom-pah, root on 1 and 3.'},
+         2: {'rh': ['....x.......x...'], 'lh': ['R.......F.......'], 'what': 'The bass alternates root and 5th.'},
+         3: {'rh': ['....x.......x...'], 'lh': ['R.......F.F.....'], 'what': 'Oom-oom-pah: an extra bass note.'},
+     },
+     'drums': [('K', 'x.......x.......'), ('S', '....x.......x...')]},
     {'name': 'BOSSA NOVA', 'steps': 4, 'swing': False, 'bpm': 128, 'about': 'The chords land ahead of the beat.', 'groove': None,
      'levels': {
          1: {'rh': ['x---x-----x-----'], 'lh': ['R-------F-------'], 'what': 'Three hits: 1, 2 and the "and" of 3.'},
@@ -59,6 +66,13 @@ PATTERNS = [
          3: {'rh': ['x.ox.ox.ox.o'], 'lh': ['R.TF.S7.SF.T'], 'what': 'The right hand shuffles too.'},
      },
      'drums': [('K', 'x.....x.....'), ('S', '...x.....x..'), ('H', 'x.ox.ox.ox.o')]},
+    {'name': 'ALBERTI', 'steps': 4, 'swing': False, 'bpm': 96, 'about': "Low, high, middle, high: Mozart's broken chord.", 'groove': None,
+     'levels': {
+         1: {'rh': ['o-------o-------'], 'lh': ['R...F...T...F...'], 'what': 'The pattern in quarters.'},
+         2: {'rh': ['o-------o-------'], 'lh': ['R.F.T.F.R.F.T.F.'], 'what': 'In eighths.'},
+         3: {'rh': ['o-------o-------'], 'lh': ['RFTFRFTFRFTFRFTF'], 'what': "In sixteenths, as in Mozart's K. 545."},
+     },
+     'drums': []},
     {'name': 'ROOTS', 'steps': 4, 'swing': False, 'bpm': 72, 'about': "Play the chord's root.", 'groove': 'BALLAD',
      'levels': {
          1: {'rh': ['x-------x-------'], 'lh': ['R---------------'], 'what': 'The root, held.'},

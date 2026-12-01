@@ -151,7 +151,7 @@ def c_text(pats):
            " * string holds bar 1, a NUL, then bar 2 (a one-bar string: the NUL and an empty second bar: use comp_bar). drums: per row a letter, its steps",
            " * and a NUL; an empty row ends them (0: none). See tools/comp_patterns.txt for the characters. */",
            "#ifndef COMP_WHAT",
-           "#define COMP_WHAT 0                      /* the per-level \"what changed\" lines in the firmware: 0 = dropped (the budget's first drop, plan M13; M13-04) */",
+           "#define COMP_WHAT 1                      /* the per-level \"what changed\" lines in the firmware (M14 Part 8: back) */",
            "#endif",
            f"#define COMP_N {len(pats)}u                      /* every pattern: the comping ones (COMP_NCOMP), then BASS LAB's (M14) */",
            f"#define COMP_NCOMP {sum(1 for p in pats if not p['groove'])}u",

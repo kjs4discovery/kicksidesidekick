@@ -22,7 +22,7 @@ static struct {
     uint8_t hp, dp, turns, lights;       /* the hands and drums in the mute mask now (they follow at the next bar); the key lights (K4, COMPING LAB) */
     uint8_t bass, turn, tp, pad_;        /* BASS LAB: it is open; K4 asks YOUR TURN; YOUR TURN is in the mute mask now */
     uint16_t cp[CL_NPROG];               /* the four backtracks' list indices (0xFFFF: not in the store) */
-    uint32_t bar, h_g, h_t;    /* the bar the mute mask was last set in; what is on the screen (hashes) */
+    uint32_t bar, h_g, h_t, what_until;    /* the bar the mute mask was last set in; what is on the screen (hashes); the level's "what changed" line is shown until */
 } cl;
 
 /* ------------------------------------------------------------------------------ engine --- */
@@ -118,9 +118,10 @@ static uint32_t comp_input(uint32_t down, uint32_t now)
         }
         bt_vp(VK_STYLE);
     }
-    if (d[EN_K3]) {                      /* K3: the level */
+    if (d[EN_K3]) {                      /* K3: the level (M14: the line under the grid says what it changed, for 4 s) */
         bt.w_cplx = (uint32_t)clamp((int32_t)bt.w_cplx + d[EN_K3], 1, 3);
         bt_vp(VK_CPLX);
+        cl.what_until = now + 4000u;
     }
     if (d[EN_K4]) {
         if (cl.bass) {                   /* BASS LAB: LISTEN (left) or YOUR TURN (right), at the next bar */
@@ -150,9 +151,10 @@ static uint32_t comp_input(uint32_t down, uint32_t now)
             cl.stage = 1;
         ui.sh_top_key = 0xFFFFFFFFu;
     }
-    if (down >> B_SEQ & 1u) {            /* SEQ: the drums (at the next bar) */
-        cl.drums = !cl.drums;
-        vpop_show("Drums", cl.drums ? "ON" : "OFF", st == PL_PLAYING ? "will start at the next bar" : "", 0);
+    if (down >> B_SEQ & 1u) {            /* SEQ: the drums (at the next bar); ALBERTI has none */
+        if (COMP_PATS[bt.w_style].drums)
+            cl.drums = !cl.drums;
+        vpop_show("Drums", !COMP_PATS[bt.w_style].drums ? "No drums for classical" : cl.drums ? "ON" : "OFF", COMP_PATS[bt.w_style].drums && st == PL_PLAYING ? "will start at the next bar" : "", 0);
     }
     if ((down >> B_EDIT & 1u) && !cl.bass) {   /* EDIT: the hands (at the next bar) */
         cl.hands = (uint8_t)bt_wrap((int32_t)cl.hands + 1, 3);
@@ -321,14 +323,36 @@ __attribute__((noinline)) static void cl_square(int32_t x, int32_t y, int32_t w,
 static void cl_strip(const struct cl_view *v, int playing)
 {
     const struct song *s = ui.s;
+    const struct lib_item *it = bt_item(bt.prog);
     uint32_t i, line = v->bar / 4u;
     cv_begin(240, 30, C_BLACK);
     for (i = 0; i < 4u && s && line * 4u + i < v->nbars; i++) {
         int on = playing && line * 4u + i == v->bar, x = 24 + (int32_t)i * 54;
+        char num[8] = "";
+        const char *p = it ? it->numerals : "";
+        uint32_t want = line * 4u + i, at = 0;
         cv_rect(x, 0, 52, 30, on ? C_HI : C_LINE);
         if (!on)
             cv_rect(x + 1, 1, 50, 28, C_BLACK);
-        text_in(x, 52, 7, &FONT_B, chord_name(song_chord_at(s, (ui.a_bar + line * 4u + i) * s->bar_ticks)), on ? C_BLACK : C_WHITE);
+        text_in(x, 52, 1, &FONT_B, chord_name(song_chord_at(s, (ui.a_bar + want) * s->bar_ticks)), on ? C_BLACK : C_WHITE);
+        while (*p && *p != '|' && at < want) {   /* (M14: the Roman numeral of the chord, one a bar: the verse's numerals, the line's bar) */
+            if (*p == ' ' && p[1] != ' ' && p[1] != '|')
+                at++;
+            p++;
+        }
+        while (*p == ' ')
+            p++;
+        for (at = 0; *p && *p != ' ' && *p != '|' && at < 7u; p++)
+            num[at++] = *p;
+        num[at] = 0;
+        text_in(x, 52, 17, &FONT_T, num, on ? C_BLACK : C_GRAY);
+    }
+    if (v->nbars > 4u) {                 /* (M14: the 12-bar BLUES: which line of 3) */
+        char t[8] = "";
+        num_cat(t, line + 1u);
+        text_cat(t, "/");
+        num_cat(t, (v->nbars + 3u) / 4u);
+        cv_text(2, 9, &FONT_T, t, C_GRAY);
     }
     cv_blit(0, 86);
 }
@@ -412,9 +436,9 @@ __attribute__((noinline)) static void comp_frame(uint32_t now)
     uint32_t h, hd = hash(d, 7u);
     cl_look(&v, playing);
     bt_next_text(b, 236);
-    a = b[0] ? b : cl.bass ? "" : v.c->about;   /* (what waits, else the pattern's ABOUT) */
+    a = b[0] ? b : now < cl.what_until ? v.c->what[bt.w_cplx - 1u] : cl.bass ? "" : v.c->about;   /* (what waits, else the level's what changed, else the pattern's ABOUT) */
     h = (bt.prog | bt.style << 6 | bt.cplx << 10 | bt.key << 12 | bt.bpm << 16 | (uint32_t)cl.hp << 24 | (uint32_t)cl.dp << 26 | (uint32_t)cl.k << 27 |
-         (uint32_t)playing << 29 | (uint32_t)cl.tp << 30 | (uint32_t)cl.lights << 31) ^ (v.bar + 1u) * 0x9E3779B1u ^ (v.step + 1u) * 0x85EBCA6Bu ^ (uint32_t)b[0] ^ (uint32_t)bt.sound << 20;
+         (uint32_t)playing << 29 | (uint32_t)cl.tp << 30 | (uint32_t)cl.lights << 31) ^ (v.bar + 1u) * 0x9E3779B1u ^ (v.step + 1u) * 0x85EBCA6Bu ^ (uint32_t)b[0] ^ (uint32_t)bt.sound << 20 ^ (now < cl.what_until ? 0x77u : 0u);
     if (ui.redraw || hd != cl.h_t) {
         pg_dobar(d, C_HI, C_BLACK);
         cl.h_t = hd;
