@@ -237,3 +237,18 @@ generator; two new LH letters (S 6th, 7 flat 7th) for that table only; band_styl
 D079, test only the new section (no regression suites; the full suite before a publish); D080, trial builds may go
 down to 10 KB of free app space (16 KB again before a publish). Version 0.13.0-m13. Judgment calls in
 docs/decisions-M13.md. Never run a device command.
+
+---
+
+## 2026-12-01 — from the planning chat — Milestone M14 planned: docs/plan-M14.md (a try-it build)
+
+The user's M13 notes, one build. **Part 1 makes room first** (-Os for every non-audio unit, gc-sections, duplicates,
+long texts compressed with the built-in pack's decoder from a new tools/texts.txt), then in priority order: fixes in every
+mode (SIMPLE SYNTH name, About page, PARKER on the mode screen, PRESETS/K4 swap in SONG LEARN and BACKTRACK, names-only
+progression list, "will start at the next phrase / bar", modal labels and scales, one control map and pop-up for THEORY,
+a calmer celebration); SIMPLE SYNTH (the LFO-to-filter fix, a waveform view on SCL replacing scale lock, 5 new presets);
+THEORY's list with groups and "What are theory nuggets?", info windows and welcome screens; BASS LAB (replaces BE THE BASS
+PLAYER: hear it, then your turn); CALL & RESPONSE (replaces FILL THE GAP: a harmonica call for 2 bars, your answer for 2,
+36 bars then an ending); MAKE IT SAD and COMPING LAB updates; then M13's drops if room is left. Every drop goes in the
+install note's "Dropped" list. Testing: new or changed screens only (D079). Version 0.14.0-m14. Judgment calls in
+docs/decisions-M14.md. Never run a device command.
