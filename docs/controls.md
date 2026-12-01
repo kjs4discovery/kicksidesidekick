@@ -1273,3 +1273,21 @@ THEORY PLAYGROUND's list has a fourth item, **COMPING LAB** (a try-it build, not
 - **The screen:** DO THIS bar, settings, chord strip, RH / LH rhythm squares with a playhead (the left hand's with their degrees), the pattern's about line, the controls bar.
 - **Patterns:** `tools/comp_patterns.txt` (edit by ear) -> `tools/comp_patterns.py` -> `firmware/app/comp_patterns.h` and `tools/fm1song/comp_patterns_data.py`. Eight patterns of ten fit; ALBERTI and STRIDE are commented out.
 - SONG LEARN, BACKTRACK, SYNTH and the three nuggets behave as in 0.12.0.
+
+## M14 (0.14.0-m14: making room, the user's M13 notes; docs/plan-M14.md; decisions docs/decisions-M14.md)
+
+The current controls are in docs/reference.md; this is what M14 changed, for the history.
+
+- **The mode screen:** the keys play PARKER; THEORY PLAYGROUND's sub line counts its nuggets ("4 nuggets"); SYNTH is **SIMPLE SYNTH** ("a simple synth & drums").
+- **Version:** only on the splash and on the new **About** page (Settings' last row: KickSide, the version, the songs and backtracks installed, kicksidesidekick.com; any key closes it).
+- **SONG LEARN and BACKTRACK: PRESETS and K4 swapped.** PRESETS = the melody sound, K4 = the key (SONG LEARN's loop-setting mode keeps PRESETS = section while a loop is being set).
+  Hint rows, help screens, docs updated. **The website's guides are out of date** for this and the renamed modes.
+- **BACKTRACK:** the progression is named without its number ("POP 3"); every change that waits says "will start at the next phrase" (K1, K2, ALGO) or "will start at the next bar" (K3, K4) in its pop-up, one
+  size bigger (the old line was missing when the wanted value equalled the playing one at that instant); the modal progressions are labelled DORIAN (19), PHRYGIAN (37), MIXOLYDIAN (11), LYDIAN (41) and their
+  FULL SCALE guide uses that mode's scale.
+- **THEORY PLAYGROUND:** a list with groups (ALL NUGGETS, PLAY ALONG, HARMONY, RHYTHM) and "What are theory nuggets?"; welcome screens; info windows on GLO; one control map (PRESETS sound, ALGO key,
+  SELECT tempo, PLAY, GLO info, HOME back); the standard NOT IMPLEMENTED box; a calmer celebration. **BASS LAB** (replaces BE THE BASS PLAYER): hear a bass line, then play it (K4 LISTEN / YOUR TURN).
+  **CALL & RESPONSE** (replaces FILL THE GAP): a harmonica calls for 2 bars, you answer for 2, three choruses and the ending. **MAKE IT SAD:** any song, K2 major / minor (a minor song flips to major),
+  K3 complexity, K4 lights. **COMPING LAB:** drums on at 60 %, K4 lights, EDIT hands, PRESETS sound, ALGO key, GLO pattern info; the numerals, the level lines, the "1/3" label, STRIDE and ALBERTI are back.
+- **SIMPLE SYNTH:** the LFO on FILTER now sweeps about +-4 octaves and is audible on every preset; **SCL** shows a live waveform box (it replaces scale lock); five new presets (31-35: WOBBLE BASS,
+  VIBRA FLUTE, SIREN LEAD, PULSE PAD, PORTA BASS).
