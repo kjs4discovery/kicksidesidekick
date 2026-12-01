@@ -720,14 +720,14 @@ __attribute__((noinline)) static uint32_t pg_split(const char *t, const felucca_
 /* the controls bar: two legend rows (draw_legend): the controls of this nugget */
 static const char *pg_ctl1(void)
 {
-    static const char *const T[PG_N] = {"K1 prog|K2 style|K3 level|K4 listen/turn", "K1 song|K2 major/minor|K3 level|K4 lights",
-                                        "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights"};
+    static const char *const T[PG_N] = {"K1 prog|K2 style|K3 level|K4 turn", "K1 song|K2 major/minor|K3 level|K4 lights",
+                                        "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights|SEQ drums"};
     return T[pg.nug];
 }
 static const char *pg_ctl2(void)
 {
-    static const char *const T[PG_N] = {"PRESETS sound|ALGO key|SEL tempo|SEQ drums|GLO info", "PRESETS sound|ALGO key|SEL tempo|GLO info",
-                                        "PLAY start|GLO info|HOME back", "PRESETS sound|ALGO key|SEL tempo|EDIT hands|SEQ drums"};
+    static const char *const T[PG_N] = {"PRESETS sound|ALGO key|SEL tempo|SEQ drums", "PRESETS sound|ALGO key|SEL tempo|GLO info",
+                                        "PLAY start|GLO info|HOME back", "PRESETS sound|ALGO key|SEL tempo|EDIT hands"};
     return T[pg.nug];
 }
 
@@ -1040,10 +1040,10 @@ __attribute__((noinline)) static void draw_pg_list(void)
     cv_blit(0, 0);
     for (i = 0; i < PG_ROWS; i++) {
         int sel = i == pg.sel;
-        cv_begin(240, 28, C_BLACK);
+        cv_begin(240, 31, C_BLACK);
         if (i < n) {
             if (sel)
-                cv_rect(2, 0, 236, 28, C_LINE);
+                cv_rect(2, 0, 236, 31, C_LINE);
             if (r[i] == 0xFEu) {
                 cv_text(10, 6, &FONT_B, "What are theory nuggets?", sel ? C_WHITE : C_GRAY);
             } else if (r[i] >= 0x80u) {
@@ -1060,7 +1060,7 @@ __attribute__((noinline)) static void draw_pg_list(void)
                 cv_text(10, 15, &FONT_XS, PG_ASK[r[i]], sel ? C_HI : C_DIM);
             }
         }
-        cv_blit(0, 27u + i * 28u);
+        cv_blit(0, 27u + i * 31u);
     }
     draw_legend(Y_LEGEND, "SELECT choose|PLAY open|GLO info|HOME back");
 }

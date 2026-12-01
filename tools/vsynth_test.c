@@ -141,6 +141,77 @@ static int cmp_d(const void *a, const void *b)
 static uint8_t mem_main[VS_MEM_BYTES];
 static double steal_ratio[5];
 
+/* M14 (Part 3.1): the LFO on FILTER must be audible. Each stock preset holds C4 for 3 s with LFO TARGET FILTER, RATE 64, DEPTH 127, and again with DEPTH 0 (the same
+ * note, the same envelope). Per 46 ms window the brightness is the sum of the second differences over the sum of the samples (about the sound's
+ * high-frequency share: a filter sweep moves it a lot). The LFO's effect = the largest |ln(brightness with LFO / brightness without)| over the windows
+ * (after the first 0.1 s) where both sounds are still above a floor: a sweep of about 4 octaves must change the brightness by at least LFO_MIN_RATIO on every
+ * preset, whichever engine (a sound that CUT 20 itself changes by less than that, CHROME ARP, needs 0.6 of what the cutoff does). */
+#define LFO_MIN_RATIO 1.6
+#define LFO_WIN 64u                       /* windows of 2048 samples in 3 s */
+static void lfo_windows(uint32_t p, int depth, int cut, double *br, double *en)
+{
+    const uint32_t win = 2048u / N, total = LFO_WIN * win;
+    double d = 0, sa = 0;
+    uint32_t b, i, n = 0, w = 0;
+    int32_t prev = 0, prev2 = 0;
+    vsynth_load(vsynth_stock(p));
+    vsynth_render(buf, N, 4096);              /* (the loaded sound is taken at the next block: then the settings below stay) */
+    vsynth_set(VP_ARP_ON, 0);
+    if (cut >= 0)
+        vsynth_set(VP_CUT, cut);
+    vsynth_set(VP_LFO_DEST, LFO_FILTER);
+    vsynth_set(VP_LFO_DEPTH, depth);
+    vsynth_set(VP_LFO_RATE, 64);
+    vsynth_set(VP_GLIDE, 0);
+    vsynth_key(60, 1);
+    for (b = 0; b < total; b++) {
+        vsynth_render(buf, N, 4096);
+        for (i = 0; i < 2 * N; i += 2) {
+            double x = buf[i];
+            d += fabs(x - 2.0 * prev + prev2);        /* (the second difference: it weighs the high harmonics, which a filter sweep moves) */
+            sa += fabs(x);
+            prev2 = prev;
+            prev = buf[i];
+        }
+        if (++n == win) {
+            br[w] = sa > 0 ? d / sa : 0;
+            en[w++] = sa;
+            d = sa = 0;
+            n = 0;
+        }
+    }
+    vsynth_key(60, 0);
+    for (b = 0; b < 1800u; b++)
+        vsynth_render(buf, N, 4096);        /* (the tail ends: 10 s) */
+    vsynth_set(VP_LFO_DEPTH, 0);
+}
+
+static double lfo_ratio(const double *b1, const double *e1, const double *b2, const double *e2)   /* the largest change between two runs */
+{
+    double best = 1;
+    uint32_t w;
+    for (w = 2; w < LFO_WIN; w++)
+        if (e1[w] > 2e6 && e2[w] > 2e6 && b1[w] > 0 && b2[w] > 0) {
+            double r = b1[w] / b2[w], l = e1[w] / e2[w];   /* the brightness, and the loudness: a sweep can show as either */
+            r = r < 1 ? 1 / r : r;
+            l = l < 1 ? 1 / l : l;
+            r = l > r ? l : r;
+            best = r > best ? r : best;
+        }
+    return best;
+}
+
+/* the LFO's effect, and (*stat) what the cutoff alone does to this preset (CUT 20 against its own): a sound a filter hardly changes cannot show a sweep */
+static double lfo_effect(uint32_t p, double *stat)
+{
+    static double bo[LFO_WIN], eo[LFO_WIN], bf[LFO_WIN], ef[LFO_WIN], bc[LFO_WIN], ec[LFO_WIN];
+    lfo_windows(p, 127, -1, bo, eo);
+    lfo_windows(p, 0, -1, bf, ef);
+    lfo_windows(p, 0, 20, bc, ec);
+    *stat = lfo_ratio(bc, ec, bf, ef);
+    return lfo_ratio(bo, eo, bf, ef);
+}
+
 int main(void)
 {
     uint8_t *mem = mem_main;
@@ -653,6 +724,21 @@ int main(void)
         vsynth_stop();
         vsynth_start(mem_main, sizeof mem_main);
         vsynth_tempo(120);
+    }
+    {                                     /* M14: the LFO on FILTER, every preset */
+        double worst = 1e9;
+        uint32_t n = vsynth_presets();
+        printf("LFO TARGET FILTER, DEPTH 127, RATE 64: the largest change of the brightness it makes on a held C4 (x ratio, brightness or loudness), per preset\n");
+        for (p = 0; p < n; p++) {
+            double st, r = lfo_effect(p, &st), need = LFO_MIN_RATIO < st * 0.6 ? LFO_MIN_RATIO : st * 0.6;
+            char name[VS_NAME + 1];
+            memcpy(name, vsynth_stock(p)->name, VS_NAME);
+            name[VS_NAME] = 0;
+            printf("  lfo %2u %-12s %-6s x%6.2f   (the cutoff alone, CUT 20: x%6.2f)\n", p, name, vsynth_engine_name(vsynth_stock(p)->engine), r, st);
+            worst = r < worst ? r : worst;
+            check(r >= need, "the LFO on FILTER at DEPTH 127 is not clearly audible (change < LFO_MIN_RATIO, or 0.6 of what the cutoff alone does)");
+        }
+        printf("LFO on FILTER: the smallest effect over %u presets x%.2f (need x%.2f)\n", n, worst, LFO_MIN_RATIO);
     }
     printf("voices at most %u, notes %u: %s\n", vsynth_stats()->voices_max, vsynth_stats()->notes,
            fails ? "FAILURES" : "ALL PASS");

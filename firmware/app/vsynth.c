@@ -1105,14 +1105,22 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lfo = (lfo < 0 ? -lfo : lfo) * 2 - 32768;            /* a triangle, Q15 */
         lfo_p = lfo_c = 0;
         if (ldepth) {                                        /* M11: the preset's LFO (0.1 .. 10 Hz): pitch +-1 semitone, cutoff +-2 octaves at 127 */
-            int32_t tri;
+            int32_t tri, amp, cut0, lo, hi;
             mod_ph += (uint32_t)(100 + lrate * lrate * 9900 / 16129) * 3117u;
             tri = (int32_t)(mod_ph >> 16) - 32768;
-            tri = ((tri < 0 ? -tri : tri) * 2 - 32768) * ldepth / 127;   /* a triangle, Q15, scaled */
+            tri = (tri < 0 ? -tri : tri) * 2 - 32768;        /* a triangle, Q15 */
             if (ldest != LFO_FILTER)
-                lfo_p = tri * 2;                             /* 1/65536 semitone: +-65536 */
-            if (ldest != LFO_PITCH)
-                lfo_c = tri * 3 >> 4;                        /* cutoff, Q8 steps: +-6144 = 24 steps, about 2 octaves */
+                lfo_p = tri * ldepth / 127 * 2;              /* 1/65536 semitone: +-65536 */
+            if (ldest != LFO_PITCH) {
+                /* M14 (the LFO on FILTER was inaudible: +-24 steps around a mostly open cutoff changed nothing a note could show): the cutoff sweeps +-51 steps (about
+                 * +-4 octaves) at DEPTH 127, and its centre is the preset's cutoff moved inside [amp, 127 - amp] so the whole sweep stays in the filter's range
+                 * (a cutoff of 127 gets a centre of 76: the wobble goes down from there and up again, never past open) */
+                amp = ldepth * (51 * 256) / 127;
+                cut0 = cv[VP_CUT] << 8;
+                lo = amp;
+                hi = (127 << 8) - amp;
+                lfo_c = (cut0 < lo ? lo : cut0 > hi ? hi : cut0) - cut0 + (tri * amp >> 15);
+            }
         }
         for (i = 0; i < CTL; i++)
             mix[i] = dmix[i] = 0;
