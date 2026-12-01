@@ -1371,3 +1371,18 @@ Not run, and why: regression suites (D079); m12_test is stale (list has 4 items)
 Hardware touched: none
 Questions for the planning chat: bring back the dropped pieces (needs ~1.3 KB, i.e. a 16 KB budget again or other savings)? Raise the margin (76 B)?
 Next: the user pushes, installs per docs/step-M13-install.md and tries it.
+
+2026-12-01 23:30 — Step M14 (making room; the user's M13 notes; try-it build 0.14.0-m14) —
+Status: done (not installed; nothing pushed: no credentials)
+Did:
+- Part 0: committed plan and HANDOFF note (bd56131), tag pre-m14 on 7e7663f (local only: push failed, no credentials). Part 1: unity build at -Oz, song / store / upreset / builtin / gen into it, -fdata-sections for the o2 units: 575,412 -> 549,096 B before any feature; tools/texts.txt + texts.py (25 long texts packed), tools/m14_measure.py.
+- Part 2: mode screen (PARKER on the keys, "4 nuggets", SIMPLE SYNTH), About page (version off the lists), PRESETS / K4 swap in SONG LEARN and BACKTRACK, names-only progressions, "will start at the next phrase / bar" always (cause of the K2 gap found), modal labels and scales, one control map, calmer celebration. Part 3: LFO FILTER fixed (+-4 octaves, centre kept in range; vsynth_test case), waveform box on SCL (scale lock removed), five presets (31-35). Parts 4-7: list with groups, info windows, welcome screens (tools/texts.txt), BASS LAB (8 bass styles: a BASS section in comp_patterns.txt, letters P and D), CALL & RESPONSE (harmonica call, 36 bars, ending, celebration), MAKE IT SAD (any song, major <-> minor), COMPING LAB updates. Part 8: all five M13 drops restored. Part 9: docs (reference, controls, README, decisions-M14, step-M14-install), release build twice (same sha256), tests.
+Learned / measured:
+- Release image 561,944 B = **23,784 B app space free** (MUST 10,240; baseline 10,316), RAM 92,604 B = 5,700 B free, CPU worst SYNTH 36 %, BACKTRACK ELECTRO 53 %, BASS LAB / CALL / COMPING LAB BUSY 21-22 %, bt_prepare 72 -> 96 ms. Package build/step-M14/fm1acc-0.14.0-m14.fwsc, sha256 228bdfd1...e5b7, FM-1_84001400.
+- Part 1 savings: -Oz 11,752 B, song/store/upreset/builtin 5,120, gen.c 5,552, -fdata-sections 3,892 (RAM -272). Reverted: EAS non-render units in the unity (RAM overflow 12,788 B). Parts 2-8 cost +12,848 B on top.
+- LFO on FILTER before: smallest effect x1.02 (ten presets under x1.6); after x1.12 (CHROME ARP, a sound the filter barely changes) and every other x1.56+. FW_VERSION in app.h had stayed 0.12.0-m12 through M13 (fixed: 0.14.0-m14).
+- Tests: texts_test, comp_test (814,028 checks, 0 failures), playground_test, vsynth_test ALL PASS; m14_test.py once on the final package via the test-runner: ALL PASS (227 s).
+- Dropped: nothing from the plan's drop order. Departures: the C&R ending is one bar (the file's), VIBRA FLUTE (12-char name), bass letter D unused, MAKE IT SAD has no goal, presets not voiced by ear.
+Hardware touched: none
+Questions for the planning chat: the 1-bar ending (or a 2-bar one needs a backtrack file change); should MAKE IT SAD get a goal back; the other modal-ish progressions (12 CLASSIC ROCK, 13 HEROIC, 14 BITTERSWEET, 17 ANDALUSIAN) in decisions-M14 M14-11; the website guides need the PRESETS / K4 swap and the renamed modes.
+Next: the user pushes, installs per docs/step-M14-install.md and tries it.
