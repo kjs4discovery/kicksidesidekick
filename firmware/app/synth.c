@@ -186,6 +186,8 @@ static volatile uint8_t dr_on, dr_kit;
 static volatile uint32_t dr_pat = JAM_DEFAULT, dr_vol = 89, dr_bpm = 120;
 static uint8_t sq_run, sq_kit, sq_vol_sent = 0xFF;
 static uint32_t sq_pat, sq_step, sq_left, sq_beat = 0xFFu, eas_tail;
+static volatile uint8_t dr_fill_req;      /* M15: a fill (1, 2) or the ending (3) asked for: it plays from the next bar line */
+static uint8_t sq_fill;                   /* the bar playing is a fill (1, 2) or the ending (3) */
 static volatile uint32_t sq_hits;         /* hits sent, every kit (for the tests) */
 static uint8_t sq_off[8];                 /* the GM notes sounding (note-offs at the next step) */
 static uint32_t sq_noff;
@@ -199,6 +201,7 @@ uint32_t synth_drum_pattern_of(void) { return dr_pat; }
 uint32_t synth_patterns(void) { return JAM_PATTERNS; }
 const char *synth_pattern_name(uint32_t i) { return JAM[i < JAM_PATTERNS ? i : 0].name; }
 uint32_t synth_pattern_beats(uint32_t i) { return JAM[i < JAM_PATTERNS ? i : 0].beats; }
+void synth_drum_fill(uint32_t kind) { dr_fill_req = (uint8_t)(dr_on && kind >= 1u && kind <= 3u ? kind : 0u); }   /* M15: FILL 1, FILL 2, ENDING (the drums playing) */
 void synth_drum_kit(uint32_t kit) { dr_kit = (uint8_t)(kit < KITS ? kit : KIT_ACOUSTIC); }
 void synth_drum_volume(uint32_t v) { dr_vol = v > 127u ? 127u : v; }
 void synth_drum_tempo(uint32_t bpm) { dr_bpm = bpm < 60u ? 60u : bpm > 200u ? 200u : bpm; }
@@ -217,7 +220,7 @@ static void gm_offs(void)
 static void seq_hits(uint32_t ctl)
 {
     const struct jam_pattern *p = &JAM[sq_pat];
-    uint32_t w = p->step[sq_step], i;
+    uint32_t w = sq_fill ? JAM_FILL[p->fam % JAM_FAMILIES][sq_fill - 1u][sq_step % p->steps % 16u] : p->step[sq_step], i;
     if (sq_kit == KIT_ACOUSTIC)
         gm_offs();
     for (i = 0; i < DR_N; i++) {
@@ -247,6 +250,9 @@ static int seq_block(uint32_t n)
         if (sq_run) {
             gm_offs();
             sq_run = 0;
+            sq_fill = 0;
+            dr_fill_req = 0;
+            vsynth_grid(0, 0);            /* M15: the grid the arpeggiator and the LFO share ends */
             eas_tail = 44100u * 2u / n;   /* (EAS mixed 2 s more: the last hits ring out) */
         }
         if (!eas_tail)
@@ -263,11 +269,16 @@ static int seq_block(uint32_t n)
         sq_pat = dr_pat;
         sq_step = 0;
         sq_left = 0;
+        sq_fill = 0;
+        dr_fill_req = 0;
+        vsynth_grid(1, 0);                /* M15: the arpeggiator and the LFO share the drums' clock from here */
     }
     for (c = 0; c < ticks; c++) {
-        while (sq_left < 256u) {          /* a step due in this control tick */
+        while (sq_left < 256u && dr_on) { /* a step due in this control tick */
             const struct jam_pattern *p = &JAM[sq_pat];
             uint32_t per_beat = p->steps / p->beats;
+            if (sq_step % p->steps == 0)
+                vsynth_grid(2, c);        /* a bar line (the LFO restarts; the arpeggio's steps are on this grid) */
             seq_hits(c);
             sq_beat = sq_step % p->steps / per_beat;
             player_stats.drum_bar = sq_step / p->steps;
@@ -275,9 +286,20 @@ static int seq_block(uint32_t n)
             sq_left += 44100u * 60u * 8u / (dr_bpm * per_beat) * 32u / CTL_FRAMES;   /* (1/256 control ticks) */
             if (++sq_step >= (uint32_t)p->steps * p->bars)
                 sq_step = 0;
-            if (sq_step % p->steps == 0 && dr_pat != sq_pat) {   /* the next bar: a new pattern */
-                sq_pat = dr_pat;
-                sq_step = 0;
+            if (sq_step % p->steps == 0) {    /* the next bar line: the ending was this bar (the drums stop), a fill was (the pattern goes on), a fill or the ending asked for starts, a new pattern */
+                if (sq_fill == 3u) {
+                    dr_on = 0;
+                    sq_fill = 0;
+                } else {
+                    sq_fill = dr_fill_req;
+                    if (sq_fill)
+                        player_stats.drum_fills++, player_stats.drum_fill_last = sq_fill;
+                    dr_fill_req = 0;
+                }
+                if (dr_pat != sq_pat) {
+                    sq_pat = dr_pat;
+                    sq_step = 0;
+                }
             }
         }
         sq_left -= 256u;

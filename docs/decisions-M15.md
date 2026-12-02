@@ -26,3 +26,17 @@ muted with EDIT (`ui.muted`). BASS LAB: one bass key, next note dim when it come
 voicing at the middle level, HARMONY / BASS one layer, OFF. MAKE IT SAD: the chosen layer's sounding notes (mood, transposition and voicing are the player's, so exactly what is heard; no dim next note).
 CALL & RESPONSE: the call lights `key_bit` of the harmonica's note; the response lights the blues scale of ALGO's key, all fully lit, every octave (`blues_mask`). The blues mask was right for all 12
 keys (host test in tools/vsynth_test.c); only the two light levels were confusing. Cost: +0 B RAM (player_stats +4 B), the image shrank 224 B.
+
+**M15-05 (Part 3.1-3.3, 3.5) ARP SYNC, LFO SYNC, the main screen's pop-up, fills.** *The grid:* synth.c's drum sequencer tells vsynth (`vsynth_grid`: stopped / started / a bar line at control tick c of the block)
+and vsynth counts `g_pos`, the position from the bar line in 1/256 control ticks. ARP SYNC's steps are the arp's own accumulator (the same arithmetic as the drums' `sq_left`), started at the next grid step
+(`arp_align`: `arp_left` = the ticks to the next multiple of the step length) when a key is pressed or the arp or the drums start; with the drums off the first key starts the grid (a step now). The
+8T rate is on the beat grid (a 16-step bar has no triplet steps). `player_stats.arp_grid_off` is the farthest a SYNC step fell from the grid (control ticks; the test expects <= 2). ARP button: OFF -> SYNC ->
+FREE -> OFF, values 0 / 2 / 1 ("Arp: SYNC"); the light follows VP_ARP_ON != 0. An older firmware reads the 2 in a saved preset as out of range and takes the default (OFF) *(recorded as asked)*.
+*LFO RATE 128..132* = SYNC 1 BAR, 1/2, 1/4, 1/8, 1/16: one cycle in that division of the 4-beat bar, `bpm x d x 12986` phase units a control tick (5 ppm off), restarted at its peak on every
+drum bar line (from `vsynth_grid`); 0.14.0 reads 128+ as out of range and takes the default (0), harmless for a rollback. The page shows "SYNC 1/8" etc. (`vsynth_value_text`).
+*PRESETS* on the SIMPLE SYNTH main screen: no pop-up (the other pages keep it). *Fills:* `docs/drum-patterns.txt` has `family NAME PATTERN...` lines (8 families: ROCKPOP, DANCE, FUNK, LATIN, REGGAE,
+SHUFFLE, BALLAD, TRIPLE, as the plan's table) and the plan's 24 `fill FAMILY KIND BEATS STEPS` blocks (one bar each); `tools/jam_patterns.py` generates `JAM_FILL[family][FILL1, FILL2, END][16]` (768 B) and the
+family number in the pattern record (the old pad byte). The plan said endings land on KICK + SNARE + OHH: five drafts lacked the SNARE (DANCE, LATIN, REGGAE, BALLAD, TRIPLE: the landing step got a SNARE row), the rest were as drafted;
+the 3/4 drafts for TRIPLE fit 6/8's 2 x 6 steps as they are (a fill on the last third of the bar), so they were not rewritten. synth.c: a request (`synth_drum_fill`, only while the drums play) starts at the next bar line, replaces
+that one bar's hits (the pattern's phase goes on), the ending's bar is followed by the drums stopping. On the drum menu page FX = FILL 1, SCL = FILL 2, ENV = ENDING (pop-ups "Fill 1 at the next bar", "Ending at
+the next bar"; with the drums off "Fills need drums"); the page shows 7 rows now and a second hint row.

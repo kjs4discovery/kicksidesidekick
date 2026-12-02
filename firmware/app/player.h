@@ -217,6 +217,8 @@ struct player_stats {
     uint32_t nlog[PL_NLOG];               /* each: the event's tick (20 bits) | the note as sent << 20 | the layer << 27 */
     /* M15 (tools/m15_test.py): after nlog */
     uint32_t splash_seq;                  /* the splash light show's sequence (0..4) */
+    uint32_t drum_fills, drum_fill_last;  /* fills and endings started; the last one's kind (1, 2, 3) */
+    uint32_t arp_grid_off, lfo_sync;      /* SYNC arp: steps fired (count) and the distance (control ticks, signed) of the last from the drums' grid; the LFO's sync rate now (0 none) */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

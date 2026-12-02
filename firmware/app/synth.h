@@ -21,6 +21,7 @@ uint32_t synth_drum_pattern_of(void);     /* the one chosen */
 uint32_t synth_patterns(void);
 const char *synth_pattern_name(uint32_t i);
 uint32_t synth_pattern_beats(uint32_t i);
+void synth_drum_fill(uint32_t kind);      /* M15: the drums playing: 1 FILL 1, 2 FILL 2, 3 ENDING, from the next bar line (the ending: then the drums stop) */
 void synth_drum_kit(uint32_t kit);
 void synth_drum_volume(uint32_t v);       /* 0..127 */
 void synth_drum_tempo(uint32_t bpm);

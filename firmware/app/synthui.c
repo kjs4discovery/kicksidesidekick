@@ -267,7 +267,7 @@ static uint32_t synth_jobs(void)
     uint32_t oct = 1u << B_OCTDN | 1u << B_OCTUP;
     switch (sy.scr) {
     case SY_MENU:                        /* SEQ / PLAY choose, HOME back; ARP and the octave as ever */
-        return oct | 1u << B_SEQ | 1u << B_PLAY | 1u << B_HOME | 1u << B_ARP;
+        return oct | 1u << B_SEQ | 1u << B_PLAY | 1u << B_HOME | 1u << B_ARP | 1u << B_FX | 1u << B_SEL | 1u << B_ENV;   /* (M15: FX, SCL, ENV: fill 1, fill 2, ending) */
     case SY_HELP:                        /* any button: back (GLO: the settings) */
         return ALL_BUTTONS;
     case SY_SET:                         /* PLAY / EDIT change, GLO / HOME back */
@@ -505,8 +505,10 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         synth_say("KEYS", ui.oct ? t : "OCTAVE 0");
     }
     if (down & 1u << B_ARP && sy.scr != SY_HELP && sy.scr != SY_SET) {   /* the arpeggiator on / off */
-        vsynth_set(VP_ARP_ON, !vsynth_get(VP_ARP_ON));
-        synth_say("ARPEGGIATOR", vsynth_get(VP_ARP_ON) ? "ON" : "OFF");
+        static const uint8_t NEXT[3] = {2, 0, 1};   /* M15: OFF -> SYNC -> FREE -> OFF (1 is FREE, today's arp; 2 SYNC) */
+        uint32_t a = NEXT[vsynth_get(VP_ARP_ON) % 3u];
+        vsynth_set(VP_ARP_ON, (int32_t)a);
+        synth_say(a == 2u ? "Arp: SYNC" : a == 1u ? "Arp: FREE" : "Arp: OFF", a == 2u ? "on the drums' grid" : a == 1u ? "free running" : "");
     }
     switch (sy.scr) {
     case SY_HELP:                        /* GLO: the settings; any other button (not the octave): back */
@@ -545,6 +547,16 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         d = plat_enc(EN_SELECT);
         if (d)
             sy.menu_sel = (uint32_t)clamp((int32_t)sy.menu_sel + d, 0, (int32_t)synth_patterns() - 1);
+        if (down & (1u << B_FX | 1u << B_SEL | 1u << B_ENV)) {   /* M15: a fill (FX, SCL) or the ending (ENV), from the next bar line; the drums playing */
+            uint32_t kind = down & 1u << B_FX ? 1u : down & 1u << B_SEL ? 2u : 3u;
+            if (synth_drums_on()) {
+                synth_drum_fill(kind);
+                synth_say(kind == 3u ? "Ending at the next bar" : kind == 2u ? "Fill 2 at the next bar" : "Fill 1 at the next bar", "");
+            } else {
+                synth_say("Fills need drums", "press PLAY");
+            }
+            goto stats;
+        }
         if (down & (1u << B_SEQ | 1u << B_PLAY)) {
             synth_drum_pattern(sy.menu_sel);
             if (down & 1u << B_PLAY)
@@ -565,7 +577,8 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         char lab[24];
         synth_load((uint32_t)((((int32_t)sy.preset + d) % n + n) % n));
         pl_label(sy.preset, lab);
-        vpop_show("Preset", lab, "", 0);   /* M10.1: the value pop-up */
+        if (sy.scr != SY_MAIN)           /* M15: no pop-up on the main screen (the preset's name is big there); every other page keeps it */
+            vpop_show("Preset", lab, "", 0);   /* M10.1: the value pop-up */
     }
     d = plat_enc(EN_SELECT);
     if (d) {                             /* the tempo: 1 BPM a click, turned quickly 5 */
@@ -660,6 +673,8 @@ stats:
         player_stats.synth_notes = s->notes;
         player_stats.synth_voices_max = s->voices_max;
         player_stats.arp_steps = s->arp_steps;
+        player_stats.arp_grid_off = s->arp_grid_off;
+        player_stats.lfo_sync = s->lfo_sync;
         player_stats.synth_peak = s->peak;
         player_stats.shift = 0;
         player_stats.fx_reverb = (uint32_t)vsynth_get(VP_REV_MIX);
@@ -954,7 +969,7 @@ static void draw_synth_menu(void)
 {
     uint32_t i, n = synth_patterns(), top = sy.menu_sel >= 7u ? sy.menu_sel - 6u : 0;
     synth_top("DRUM PATTERN", synth_drums_on() ? "playing: next bar" : "PLAY: choose, play");
-    for (i = top; i < n && i < top + 8u; i++) {
+    for (i = top; i < n && i < top + 7u; i++) {
         int sel = i == sy.menu_sel, cur = i == synth_drum_pattern_of();
         char t[24] = "";
         num_cat(t, synth_pattern_beats(i));
@@ -966,6 +981,7 @@ static void draw_synth_menu(void)
         cv_text(230 - text_w(&FONT_XS, t), 3, &FONT_XS, t, cur ? C_AMB : C_DIM);
         cv_blit(0, 34 + (i - top) * SET_ROW_H);
     }
+    draw_legend(188, "FX fill 1|SCL fill 2|ENV ending");   /* M15: while the drums play */
     draw_legend(Y_LEGEND, "SEQ choose|PLAY play|HOME back");
 }
 

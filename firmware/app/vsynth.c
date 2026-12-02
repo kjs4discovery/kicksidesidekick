@@ -32,7 +32,8 @@ static const char *const N_FTYPE[] = {"LP", "BP", "HP"};
 static const char *const N_ARP[] = {"UP", "DOWN", "UP-DOWN", "RANDOM"};
 static const char *const N_RATE[] = {"1/4", "1/8", "1/8T", "1/16"};
 static const char *const N_DLY[] = {"1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2"};
-static const char *const N_OFFON[] = {"OFF", "ON"};
+static const char *const N_ARPON[] = {"OFF", "FREE", "SYNC"};   /* M15: 1 is today's arpeggio (FREE), 2 SYNC: on the drum grid (an older firmware reads 2 as out of range: its default, OFF) */
+static const char *const N_LFOS[] = {"SYNC 1 BAR", "SYNC 1/2", "SYNC 1/4", "SYNC 1/8", "SYNC 1/16"};   /* M15: LFO RATE 128..132 (an older firmware: out of range, the default) */
 static const char *const N_LFOD[] = {"PITCH", "FILTER", "BOTH"};
 static const char *const PAGE_NAME[VS_PAGES] = {"ENVELOPE", "FILTER", "SOUND A", "SOUND B", "ARP",
                                                 "FX 1", "FX 2", "FX 3", "FX 4", "LFO + GLIDE", "MORPH"};
@@ -51,8 +52,8 @@ static const struct vs_param VS_PARAMS[VP_N] = {
     NUM("FUZZ", PG_FX3),
     NUM("REVERB SIZE", PG_FX4), NUM("DAMPING", PG_FX4), NUM("REVERB MIX", PG_FX4),
     NUM("LEVEL", PG_FX4),                 /* (100: as made; half a dB a step) */
-    {"ARP", PG_NONE, 0, 1, SHOW_NAMES, N_OFFON},
-    NUM("LFO RATE", PG_LFO), NUM("LFO DEPTH", PG_LFO), {"LFO TARGET", PG_LFO, 0, LFO_DESTS - 1u, SHOW_NAMES, N_LFOD},   /* M11: 0 = off / as before */
+    {"ARP", PG_NONE, 0, 2, SHOW_NAMES, N_ARPON},
+    {"LFO RATE", PG_LFO, 0, 132, SHOW_NUM, 0}, NUM("LFO DEPTH", PG_LFO), {"LFO TARGET", PG_LFO, 0, LFO_DESTS - 1u, SHOW_NAMES, N_LFOD},   /* M11: 0 = off / as before */
     NUM("GLIDE", PG_LFO),
 };
 typedef char vs_rec_size[sizeof(struct vs_preset) == VS_REC_BYTES ? 1 : -1];
@@ -267,6 +268,13 @@ void vsynth_value_text(char *d, uint32_t p, int32_t v)
     char t[8];
     uint32_t i = 0, k, u;
     int neg = 0;
+    if (p == VP_LFO_RATE && v >= 128) {   /* M15: the sync divisions */
+        const char *n = N_LFOS[v > 132 ? 4 : v - 128];
+        for (k = 0; n[k]; k++)
+            d[k] = n[k];
+        d[k] = 0;
+        return;
+    }
     if (q->show == SHOW_NAMES && q->names) {
         const char *s = q->names[v < q->lo ? q->lo : v > q->hi ? q->hi : v];
         for (k = 0; s[k] && k < 11u; k++)
@@ -594,6 +602,14 @@ static void env_tick(voice_t *v)
     }
 }
 
+/* M15: the LFO's phase step a control tick for LFO RATE 128..132: one cycle in 1 bar, 1/2, 1/4, 1/8, 1/16 of a bar (4 beats / 1, 2, 4, 8, 16) at the tempo:
+ * 2^32 / (44100 * 60 * 4 / (bpm * d) / 32 control ticks) = bpm * d * 12986 (2^32 * 32 / (44100 * 240) = 12985.9: 5 ppm) */
+static uint32_t lfo_sync_inc(uint32_t rate)
+{
+    static const uint8_t DIV[5] = {1, 2, 4, 8, 16};
+    return c_bpm * DIV[rate > 132u ? 4u : rate - 128u] * 12986u;
+}
+
 /* ------------------------------------------------------------------ the arpeggiator --- */
 static uint8_t held[16], nheld;           /* keys held, in the order pressed */
 static uint32_t arp_left, arp_gate_left, arp_i, arp_frac;
@@ -601,6 +617,10 @@ static int32_t arp_dir = 1;
 static int32_t arp_note = -1;
 static uint32_t arp_rng = 0x1234567u;
 static uint8_t arp_was;                   /* the arp on in the last block */
+/* M15: the drums' grid (synth.c tells at the drums' start, stop and every bar line): g_pos is the position in 1/256 control ticks from the bar line (negative:
+ * the bar line is later in this block), what ARP SYNC's steps and the LFO's sync division are counted from */
+static int32_t g_pos;
+static uint8_t g_drums, g_realign;
 
 static void held_add(uint32_t n)
 {
@@ -666,13 +686,47 @@ static int32_t arp_next(void)
     return s[arp_i < n ? arp_i : 0];
 }
 
+static uint32_t arp_step256(void)         /* a step's length in 1/256 control ticks */
+{
+    static const uint32_t PER_BEAT[RATES] = {1, 2, 3, 4};
+    uint32_t r = cv[VP_ARP_RATE] < RATES ? cv[VP_ARP_RATE] : 1u;
+    return 44100u * 60u * 8u / (c_bpm * PER_BEAT[r]) * 32u / CTL;
+}
+
+/* the arpeggio's first step: FREE (and SYNC with the drums off: the grid starts with the first key) now; SYNC while the drums play: at the next step of their grid */
+static void arp_align(void)
+{
+    arp_frac = 0;
+    arp_left = 0;
+    if (cv[VP_ARP_ON] == 2u && g_drums) {
+        int32_t s = (int32_t)arp_step256(), r = g_pos % s;
+        if (r < 0)
+            r += s;
+        arp_left = r ? (uint32_t)(s - r) / 256u : 0u;
+    }
+}
+
+void vsynth_grid(uint32_t ev, uint32_t c)   /* the drums' clock (synth.c, the audio interrupt): 0 stopped, 1 started, 2 a bar line at control tick c of this block */
+{
+    uint32_t r = cv[VP_LFO_RATE];
+    if (ev == 0u) {
+        g_drums = 0;
+    } else if (ev == 1u) {
+        g_drums = 1;
+        g_pos = 0;
+        g_realign = 1;
+    } else {
+        g_pos = -(int32_t)c * 256;
+        if (r >= 128u)                    /* the LFO restarts on the bar line, at its peak */
+            mod_ph = 0u - c * lfo_sync_inc(r);
+    }
+}
+
 /* one control tick of the arpeggiator: a step every 1/4, 1/8, 1/8 triplet or 1/16 at the tempo, the note held GATE
  * / 128 of it. The steps counted in 1/256 control ticks, so the triplets keep time */
 static void arp_tick(void)
 {
-    static const uint32_t PER_BEAT[RATES] = {1, 2, 3, 4};
-    uint32_t r = cv[VP_ARP_RATE] < RATES ? cv[VP_ARP_RATE] : 1u;
-    uint32_t step256 = 44100u * 60u * 8u / (c_bpm * PER_BEAT[r]) * 32u / CTL;
+    uint32_t step256 = arp_step256();
     uint32_t step = step256 >> 8, g;
     if (arp_gate_left && --arp_gate_left == 0 && arp_note >= 0) {
         voice_stop((uint32_t)arp_note);
@@ -692,6 +746,13 @@ static void arp_tick(void)
     if (arp_note >= 0) {
         voice_start((uint32_t)arp_note);
         st.arp_steps++;
+        if (cv[VP_ARP_ON] == 2u && g_drums) {   /* (for the tests: how far a SYNC step is from the drums' grid, in control ticks) */
+            int32_t s = (int32_t)step256, d = g_pos % s;
+            d = d < 0 ? d + s : d;
+            d = d > s / 2 ? s - d : d;
+            if ((uint32_t)(d / 256) > st.arp_grid_off)
+                st.arp_grid_off = (uint32_t)(d / 256);
+        }
     }
     arp_frac += step256 & 255u;          /* (the fraction carried: whole ticks on average) */
     arp_left = (step ? step - 1u : 0) + (arp_frac >> 8);
@@ -735,8 +796,10 @@ static void keys_in(void)
                 latched = 1;
             if (!arp)
                 voice_start(note);
-            else if (nheld == 1u)
-                arp_left = 0, arp_i = cv[VP_ARP_PAT] == ARP_DOWN ? 0 : 0xFFFFFFFFu, arp_dir = 1;   /* from the start */
+            else if (nheld == 1u) {
+                arp_i = cv[VP_ARP_PAT] == ARP_DOWN ? 0 : 0xFFFFFFFFu, arp_dir = 1;   /* from the start */
+                arp_align();
+            }
         } else {
             if (keys_down)
                 keys_down--;
@@ -754,8 +817,10 @@ static void keys_in(void)
         voice_stop((uint32_t)arp_note);
         arp_note = -1;
     }
-    if (arp && !arp_was)                  /* turned on with keys held: from the start */
-        arp_left = 0, arp_i = 0xFFFFFFFFu, arp_dir = 1;
+    if (arp && !arp_was) {                /* turned on with keys held: from the start */
+        arp_i = 0xFFFFFFFFu, arp_dir = 1;
+        arp_align();
+    }
     arp_was = (uint8_t)arp;
 }
 
@@ -1059,6 +1124,7 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     keys_in();
     ldepth = cv[VP_LFO_DEPTH];
     lrate = cv[VP_LFO_RATE];
+    st.lfo_sync = lrate >= 128 ? (uint32_t)lrate - 127u : 0u;
     ldest = cv[VP_LFO_DEST];
     cho_mix = cv[VP_CHO_MIX];
     cho_depth = cv[VP_CHO_DEPTH];
@@ -1106,15 +1172,22 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         fx |= 1u << FXB_REVERB;
     for (b = 0; b + CTL <= n; b += CTL) {
         int32_t lfo;
+        if (g_realign) {                 /* M15: the drums started: ARP SYNC's held keys go on at the grid */
+            g_realign = 0;
+            if (nheld && cv[VP_ARP_ON] == 2u)
+                arp_align();
+        }
         if (cv[VP_ARP_ON])
             arp_tick();
+        if (g_drums)
+            g_pos += 256;
         lfo_ph += (uint32_t)cv[VP_S6] * 4096u;              /* ~0.04 .. 5 Hz at the control rate (ANALOG: LFO RATE) */
         lfo = (int32_t)(lfo_ph >> 16) - 32768;
         lfo = (lfo < 0 ? -lfo : lfo) * 2 - 32768;            /* a triangle, Q15 */
         lfo_p = lfo_c = 0;
         if (ldepth) {                                        /* M11: the preset's LFO (0.1 .. 10 Hz): pitch +-1 semitone, cutoff +-2 octaves at 127 */
             int32_t tri, amp, cut0, lo, hi;
-            mod_ph += (uint32_t)(100 + lrate * lrate * 9900 / 16129) * 3117u;
+            mod_ph += lrate >= 128 ? lfo_sync_inc((uint32_t)lrate) : (uint32_t)(100 + lrate * lrate * 9900 / 16129) * 3117u;   /* (M15: 128..132: a division of the bar, at the tempo) */
             tri = (int32_t)(mod_ph >> 16) - 32768;
             tri = (tri < 0 ? -tri : tri) * 2 - 32768;        /* a triangle, Q15 */
             if (ldest != LFO_FILTER)

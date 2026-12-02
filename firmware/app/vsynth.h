@@ -65,6 +65,7 @@ struct vs_stats {
     uint32_t notes;                       /* voices started */
     uint32_t voices, voices_max;          /* sounding now, the most at once */
     uint32_t arp_steps;
+    uint32_t arp_grid_off, lfo_sync;      /* M15: the farthest an ARP SYNC step fell from the drums' grid (control ticks); the LFO's sync division now (1..5, 0 none) */
     uint32_t peak;                        /* the loudest output sample's magnitude (24-bit) since start */
     uint32_t fx;                          /* FXB_* bits: the effects that ran in the last block */
     uint32_t drum_hits, drum_voices, drum_voices_max;   /* the synthesized kits' */
@@ -108,6 +109,7 @@ void vsynth_tempo(uint32_t bpm);          /* 60..200: the arp, the delay and the
 void vsynth_key(uint32_t note, int on);   /* a key: played, or given to the arpeggiator */
 void vsynth_all_off(void);
 #define VS_SCOPE_N 384u
+void vsynth_grid(uint32_t ev, uint32_t c);   /* M15 (synth.c, the audio interrupt): the drums' clock: 0 stopped, 1 started, 2 a bar line at control tick c of this block */
 void vsynth_scope(int on);                /* M14: record the output for the waveform box (SYNTH's SCL) */
 int16_t vsynth_scope_at(uint32_t k);      /* the last VS_SCOPE_N samples (11 kHz, 15 bits): k = 0 the oldest .. VS_SCOPE_N - 1 the newest */
 void vsynth_gain(uint32_t q8);            /* M10.1: an overall gain on the output, 256 = 1 (SONG LEARN's QUIET melody on this synth); any context */

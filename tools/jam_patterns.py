@@ -16,16 +16,34 @@ ROOT = Path(__file__).resolve().parent.parent
 INSTR = ["KICK", "SNARE", "CHH", "OHH", "CLAP", "TOMLO", "TOMHI", "RIM"]
 VEL = {".": 0, "g": 1, "o": 2, "x": 3}
 ROCK1 = "ROCK1"
+FAMS = []
+
+
+KINDS = ["FILL1", "FILL2", "END"]
+FILLS = []                               # (M15) the fills parsed last: {"fam", "kind", "beats", "steps", "words"}; FAMS: family name -> its patterns
 
 
 def parse(text):
     pats, cur = [], None
+    FILLS.clear()
+    fams = {}
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         where = f"line {n}"
         w = line.split()
+        if w[0] == "family":             # family NAME PATTERN...
+            if len(w) < 3 or w[1] in fams:
+                raise SystemExit(f"{where}: family NAME PATTERN...")
+            fams[w[1]] = w[2:]
+            continue
+        if w[0] == "fill":               # fill FAMILY KIND BEATS STEPS: one bar
+            if len(w) != 5 or w[2] not in KINDS:
+                raise SystemExit(f"{where}: fill FAMILY FILL1|FILL2|END BEATS STEPS")
+            cur = {"fam": w[1], "kind": w[2], "name": f"{w[1]} {w[2]}", "beats": int(w[3]), "steps": int(w[4]), "rows": {}, "bars": None, "line": n, "fill": True}
+            FILLS.append(cur)
+            continue
         if w[0] == "pattern":
             if len(w) != 4:
                 raise SystemExit(f"{where}: pattern NAME BEATS STEPS")
@@ -64,6 +82,32 @@ def parse(text):
     names = [p["name"] for p in pats]
     if len(set(names)) != len(names):
         raise SystemExit("two patterns with one name")
+    famof = {}
+    for f, members in fams.items():
+        for m in members:
+            if m not in names or m in famof:
+                raise SystemExit(f"family {f}: {m}: not a pattern, or in two families")
+            famof[m] = f
+    if sorted(famof) != sorted(names):
+        raise SystemExit("every pattern needs a family: " + " ".join(sorted(set(names) - set(famof))))
+    FAMS.clear()
+    FAMS.extend(fams)
+    for p in pats:
+        p["fam"] = FAMS.index(famof[p["name"]])
+    for f in FILLS:
+        if f["fam"] not in fams or f["bars"] != 1:
+            raise SystemExit(f"{f['name']}: unknown family or not one bar")
+    for f in FILLS:
+        n = f["steps"]
+        f["words"] = [sum(f["rows"].get(inst, [0] * n)[k] << 2 * i for i, inst in enumerate(INSTR)) for k in range(n)]
+    for f in FAMS:
+        for k in KINDS:
+            got = [x for x in FILLS if x["fam"] == f and x["kind"] == k]
+            if len(got) != 1:
+                raise SystemExit(f"family {f}: needs exactly one {k}")
+            for m in fams[f]:
+                if next(p for p in pats if p["name"] == m)["steps"] != got[0]["steps"]:
+                    raise SystemExit(f"family {f}: {k} has {got[0]['steps']} steps, {m} has another number")
     for p in pats:
         if not p["rows"]:
             raise SystemExit(f"{p['name']}: no rows")
@@ -84,7 +128,7 @@ def header(pats):
            "#pragma once", "#include <stdint.h>", "",
            "struct jam_pattern {",
            "    char name[12];",
-           "    uint8_t beats, steps, bars, pad;     /* beats a bar, steps a bar (12 or 16), 1 or 2 bars */",
+           "    uint8_t beats, steps, bars, fam;     /* beats a bar, steps a bar (12 or 16), 1 or 2 bars, the style family (JAM_FILL's) */",
            "    uint16_t step[32];",
            "};", "",
            f"#define JAM_PATTERNS {len(pats)}u",
@@ -92,7 +136,18 @@ def header(pats):
            "static const struct jam_pattern JAM[JAM_PATTERNS] = {"]
     for p in pats:
         words = ", ".join(f"0x{w:04x}" for w in p["words"])
-        out.append(f'    {{"{p["name"]}", {p["beats"]}, {p["steps"]}, {p["bars"]}, 0, {{{words}}}}},')
+        out.append(f'    {{"{p["name"]}", {p["beats"]}, {p["steps"]}, {p["bars"]}, {p["fam"]}, {{{words}}}}},')
+    out += ["};", "",
+            f"/* M15: the fills, one bar each: JAM_FILL[family][FILL1, FILL2, END][step] (a family's patterns share their steps a bar: 12 or 16) */",
+            f"#define JAM_FAMILIES {len(FAMS)}u",
+            "static const uint16_t JAM_FILL[JAM_FAMILIES][3][16] = {"]
+    for fam in FAMS:
+        out.append(f"    {{ /* {fam} */")
+        for k in KINDS:
+            f = next(x for x in FILLS if x["fam"] == fam and x["kind"] == k)
+            w = f["words"] + [0] * (16 - len(f["words"]))
+            out.append("        {" + ", ".join(f"0x{x:04x}" for x in w) + "},")
+        out.append("    },")
     out += ["};", ""]
     return "\n".join(out)
 
@@ -107,6 +162,12 @@ def markdown(pats):
                 cells = "".join(".gox"[v] for v in p["rows"][inst])
                 bars = [cells[k:k + p["steps"]] for k in range(0, len(cells), p["steps"])]
                 out.append(f"{inst:<6}" + "|".join(bars))
+        out.append("```\n")
+    for f in FILLS:
+        out.append(f"**{f['fam']} {f['kind']}** ({f['steps']} steps, one bar)\n\n```text")
+        for inst in INSTR:
+            if inst in f["rows"]:
+                out.append(f"{inst:<6}" + "".join(".gox"[v] for v in f["rows"][inst]))
         out.append("```\n")
     return "\n".join(out)
 
