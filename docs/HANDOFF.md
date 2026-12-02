@@ -252,3 +252,18 @@ PLAYER: hear it, then your turn); CALL & RESPONSE (replaces FILL THE GAP: a harm
 36 bars then an ending); MAKE IT SAD and COMPING LAB updates; then M13's drops if room is left. Every drop goes in the
 install note's "Dropped" list. Testing: new or changed screens only (D079). Version 0.14.0-m14. Judgment calls in
 docs/decisions-M14.md. Never run a device command.
+
+---
+
+## 2026-12-01 (night) — from the planning chat — Milestone M15 planned: docs/plan-M15.md (a try-it build)
+
+The user's M14 notes. THEORY key lights show only the exact keys of the notes sounding, in rhythm (the pages used
+pitch-class masks; SONG LEARN already does it right and BACKTRACK's scale guide is meant to show every octave: both stay).
+A random splash light show (5 sequences); "synth & drums"; bigger welcome fonts and "Press PLAY to continue"; one ending
+("Great job!" + fireworks, no mascot); no silent controls on THEORY pages. SIMPLE SYNTH: ARP OFF / SYNC / FREE, LFO SYNC
+divisions past 127, no preset pop-up on the main screen, a taller box on by default with 7 views on SCL, drum fills and an
+ending on the drum page (FX / SCL / ENV, per style family). BASS LAB: PASSING NOTES and SMOOTH LINE back, a boogie fix
+(diatonic 6th/7th except on BLUES), 50S added (also COMPING LAB). COMPING LAB: EDIT = PARTS (BOTH / HARMONY / BASS),
+instant. CALL & RESPONSE: the chord name by CHORUS n/3, key names only. MAKE IT SAD: K2 toggles every click, 8 chosen
+songs; Oh! Susanna to 110 BPM (the only song change). New RAM <= 1,200 B. Short smoke test (D079 amended). Version
+0.15.0-m15. Judgment calls in docs/decisions-M15.md. Never run a device command.
