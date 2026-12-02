@@ -2,7 +2,7 @@
 <!-- Copyright: The KickSide author -->
 # KickSide - Your Musical SideKick: controls reference
 
-**For firmware 0.14.0 (0.14.0-m14, a try-it build). controls.md is the history.** M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
+**For firmware 0.15.0 (0.15.0-m15, a try-it build). controls.md is the history.** M15: THEORY lights follow the notes, SIMPLE SYNTH views / ARP SYNC / LFO SYNC / drum fills, BASS LAB and COMPING LAB additions (below). M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
 `learn_jobs`, the legends, the settings rows, the pop-up texts), not from controls.md. Every control is named as printed on the
 panel. No screenshots.
 
@@ -176,7 +176,7 @@ The settings are the same rows as in SONG LEARN.
 
 "NO BACKTRACKS / Please visit our website / to download songs." (the BACKTRACK screen); PLAY does nothing.
 
-## THEORY PLAYGROUND (for firmware 0.14.0, a try-it build)
+## THEORY PLAYGROUND (for firmware 0.15.0, a try-it build)
 
 Short, hands-on music lessons ("nuggets"): the band plays real music while you turn a knob or play the lit keys, nothing is scored, a miss costs nothing. It runs on BACKTRACK's engine; BACKTRACK's choices are kept and given back when you leave. The wording of every info window and welcome screen is `tools/texts.txt` (edit it, rebuild).
 
@@ -195,16 +195,16 @@ It opens in **ALL NUGGETS**. The first row is "What are theory nuggets?" (PLAY: 
 
 ### The welcome screen and the info window
 
-Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "PLAY to start". PLAY starts the band; any other control (but HOME and GLO) leaves the welcome screen for the nugget's screen and does its job. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
+Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "Press PLAY to continue"; the text is in the biggest font that fits (M15). PLAY starts the band; any other control (but HOME and GLO) leaves the welcome screen for the nugget's screen and does its job. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
 
 ### BASS LAB (PLAY ALONG)
 
-Hear a bass line, then play it. Four progressions (POP, MINOR, JAZZ, BLUES), eight bass **styles** at three **levels** (SIMPLE, MEDIUM, BUSY), the band's drums and a quiet chord comp, the keys one octave down (OCT- is applied on entry, OCT+ / OCT- still work; given back when you leave). In **LISTEN** the band plays the bass line; in **YOUR TURN** the bass layer is muted and you play it.
+Hear a bass line, then play it. Five progressions (POP, 50S, MINOR, JAZZ, BLUES), ten bass **styles** at three **levels** (SIMPLE, MEDIUM, BUSY), the band's drums and a quiet chord comp, the keys one octave down (OCT- is applied on entry, OCT+ / OCT- still work; given back when you leave). In **LISTEN** the band plays the bass line; in **YOUR TURN** the bass layer is muted and you play it.
 
 | Control | Does |
 |---|---|
-| K1 | the progression: at the next phrase |
-| K2 | the bass style: ROOTS, ROOT & FIFTH, ROCK EIGHTHS, OCTAVE BOUNCE, ARPEGGIO, WALKING, PEDAL POINT, BOOGIE-WOOGIE (its tempo too, unless SELECT has been turned): at the next bar |
+| K1 | the progression (POP, 50S, MINOR, JAZZ, BLUES): at the next phrase |
+| K2 | the bass style: ROOTS, ROOT & FIFTH, ROCK EIGHTHS, OCTAVE BOUNCE, ARPEGGIO, WALKING, PEDAL POINT, BOOGIE-WOOGIE, PASSING NOTES, SMOOTH LINE (its tempo too, unless SELECT has been turned): at the next bar |
 | K3 | the level: at the next bar |
 | K4 | LISTEN (left) or YOUR TURN (right), starts on LISTEN: at the next bar |
 | PRESETS | your bass sound: DRIVE BASS, OUTRUN BASS, EDS, WOBBLE BASS, PORTA BASS |
@@ -227,36 +227,36 @@ A 12-bar blues (backtrack 20, SHUFFLE, 92 BPM), three choruses (36 bars) and the
 | SELECT | the tempo (default 92) |
 | PLAY | start / stop; HOME the list |
 
-The ending is the backtrack's own ending bar (one bar, the I chord held). The celebration is the mascot, fireworks, "Good job!" (nothing blinks) and a sweep of the key lights, about 3 s; then "PLAY again, or HOME".
+The ending is the backtrack's own ending bar (one bar, the I chord held). **The shared celebration (M15, every nugget): fireworks and "Great job!", nothing blinks, no mascot,** about 3 s; then "PLAY again, or HOME". **The chord playing** ("C7", "F7": as the file spells it) is shown left of "CHORUS n/3". K1-K4 have no job here: the NOT IMPLEMENTED pop-up (as every knob or button with no job on a THEORY page).
 
 ### MAKE IT SAD (HARMONY)
 
-Pick a song, then switch it between major and minor. **Every song** (built in and yours) in the library's order (folder, then title). The screen shows the mode the file says; **K2** switches to the other: a **major** song flips to MINOR (the key's 3rd and 6th lowered a semitone), a **minor** song flips to MAJOR (its b3, b6 and b7 raised), on bass, harmony and melody (never the drums), at the next bar. A song that changes key or leaves its key a lot says "This song changes key: only its first key flips."
+Pick a song, then switch it between major and minor. **Eight songs (M15), in this order:** Happy Birthday, When the Saints, Auld Lang Syne, Clementine, Oh! Susanna, Scarborough Fair, Amazing Grace, Michael Row the Boat Ashore (one the unit does not have is skipped; the first is the start). The screen shows the mode the file says; **K2** switches to the other: a **major** song flips to MINOR (the key's 3rd and 6th lowered a semitone), a **minor** song flips to MAJOR (its b3, b6 and b7 raised), on bass, harmony and melody (never the drums), at the next bar. A song that changes key or leaves its key a lot says "This song changes key: only its first key flips."
 
 | Control | Does |
 |---|---|
 | K1 | the song |
-| K2 | MAJOR / MINOR (the other mode, right; the song's own, left) |
+| K2 | MAJOR <-> MINOR: every detent, either way, toggles (M15) |
 | K3 | the band's complexity, harmony, bass and drums together: SIMPLE (harmony 1, bass 1, drums 1), MEDIUM (3, 2, 2), BUSY (5, 4, 3), limited to what the song has |
-| K4 | the key lights: HARMONY (default: the chord playing), MELODY, BASS, OFF |
+| K4 | the key lights: HARMONY (default: the keys of the voicing sounding), MELODY, BASS, OFF: only the exact keys of the notes sounding, in rhythm (M15) |
 | PRESETS, ALGORITHM, SELECT | the sound of your keys, the key, the tempo |
 | PLAY | start / stop |
 
 ### COMPING LAB (RHYTHM)
 
-How a pianist plays behind a band, to hear and to see: no goal. The band is one of four progressions' verse loops (backtracks 1, 15, 24, 20); your two hands are the band's harmony layer (right hand) and bass layer (left hand) on GM Acoustic Grand, from the **pattern** (BALLAD, POP EIGHTHS, TRESILLO, CHARLESTON, STRIDE, BOSSA NOVA, REGGAE SKANK, FUNK STABS, BOOGIE-WOOGIE, ALBERTI) at one of three levels. The melody is silent; the **drums are on at the start**, 60 % of their loudness (M13: off, 50 %).
+How a pianist plays behind a band, to hear and to see: no goal. The band is one of four progressions' verse loops (backtracks 1, 15, 24, 20); your two hands are the band's harmony layer (right hand) and bass layer (left hand) on GM Acoustic Grand (M15: five progressions, K1: POP, 50S, MINOR, JAZZ, BLUES), from the **pattern** (BALLAD, POP EIGHTHS, TRESILLO, CHARLESTON, STRIDE, BOSSA NOVA, REGGAE SKANK, FUNK STABS, BOOGIE-WOOGIE, ALBERTI) at one of three levels. The melody is silent; the **drums are on at the start**, 60 % of their loudness (M13: off, 50 %).
 
 | Control | Does |
 |---|---|
 | K1 | the progression: at the next phrase |
 | K2 | the pattern (its default tempo too, unless SELECT has been turned): at the next bar |
 | K3 | the level: at the next bar; the line under the grid says what the level changed, for 4 s |
-| K4 | the key lights: BOTH (default: the bass note bright, the chord's tones at the middle level), HARMONY, BASS, OFF |
-| EDIT | the hands: BOTH / RIGHT ONLY / LEFT ONLY: at the next bar |
+| K4 | the key lights: BOTH (default: the bass note bright, the harmony's voicing at the middle level), HARMONY, BASS, OFF: the exact keys of the notes sounding, in the pattern's rhythm; a part muted with EDIT is never lit (M15) |
+| EDIT | **PARTS** (M15, was HANDS): BOTH / HARMONY / BASS, at once (on a piano the right hand is the harmony, the left hand the bass; pop-up "Parts: HARMONY") |
 | PRESETS | the sound of your keys (default E-PIANO) |
 | ALGORITHM | the key: at the next bar |
 | SELECT | the tempo, 60-160 BPM |
-| SEQ | the drums on / off, at the next bar (ALBERTI has none: "No drums for classical") |
+| SEQ | the drums on / off, at once (ALBERTI has none: "No drums for classical") |
 | PLAY | start / stop |
 | GLO | the pattern's info window |
 
@@ -270,21 +270,21 @@ The keys play a synthesizer with 35 stock presets and 30 places for your own (U0
 
 | Control | Does |
 |---|---|
-| PRESETS | the sound (the list: 1 E-PIANO, 2 E-GUITAR, 3 E-SITAR, 4 PARKER, 5 POTATO, 6 EDS, 7 STAB 84, 8 NEON PAD, 9 DUSK STRINGS, 10 OCT BOUNCE, 11 SUNSET LEAD, 12 SYNC SCREAM, 13 CHROME BRASS, 14 GLASS PLUCK, 15 VAPOR KEYS, 16 RISER, 17 CHIP BLIP, 18 DRIVE BASS, 19 ZUNJET, 20 LASER ARP, 21 NIGHT DRIVE, 22 SAW STRINGS, 23 HORIZON PWM, 24 TAPE CHOIR, 25 GRID PULSE, 26 OUTRUN BASS, 27 MIAMI PAD, 28 CHROME ARP, 29 NEON BELLS, 30 VHS STRINGS, **31 WOBBLE BASS, 32 VIBRA FLUTE, 33 SIREN LEAD, 34 PULSE PAD, 35 PORTA BASS (M14; LFO and GLIDE set)**, then U01...) |
+| PRESETS | the sound (a pop-up on every page but the main screen, where the name is big already, M15; the list: 1 E-PIANO, 2 E-GUITAR, 3 E-SITAR, 4 PARKER, 5 POTATO, 6 EDS, 7 STAB 84, 8 NEON PAD, 9 DUSK STRINGS, 10 OCT BOUNCE, 11 SUNSET LEAD, 12 SYNC SCREAM, 13 CHROME BRASS, 14 GLASS PLUCK, 15 VAPOR KEYS, 16 RISER, 17 CHIP BLIP, 18 DRIVE BASS, 19 ZUNJET, 20 LASER ARP, 21 NIGHT DRIVE, 22 SAW STRINGS, 23 HORIZON PWM, 24 TAPE CHOIR, 25 GRID PULSE, 26 OUTRUN BASS, 27 MIAMI PAD, 28 CHROME ARP, 29 NEON BELLS, 30 VHS STRINGS, **31 WOBBLE BASS, 32 VIBRA FLUTE, 33 SIREN LEAD, 34 PULSE PAD, 35 PORTA BASS (M14; LFO and GLIDE set)**, then U01...) |
 | SELECT | the tempo (arpeggio, delay and drums follow) |
 | K1-K4 | cutoff, resonance, reverb mix, delay mix (pop-up with the name and value) |
 | ALGORITHM | the edit pages, forward and back through the main screen |
 | EDIT | the next edit page; after the last, the main screen |
 | ENV | the ENVELOPE page (on it: the main screen) |
 | FX | the first FX page; on an FX page the next, after FX 4 the main screen |
-| ARP | the arpeggiator on / off |
+| ARP | the arpeggiator: **OFF -> SYNC -> FREE -> OFF** (M15; pop-up "Arp: SYNC"; the light is on in SYNC and FREE). FREE is the arpeggio as before; **SYNC** puts every step on the drum sequencer's grid (steps start at the next grid step; with the drums off the grid starts with the first key); 1/8T is on the beat grid. Saved in the preset (0 off, 1 FREE, 2 SYNC: 0.14.0 reads a 2 as out of range, its default) |
 | PLAY | the drums on / off |
-| SEQ | the drum pattern menu: SELECT, SEQ chooses, PLAY chooses and plays, HOME back |
+| SEQ | the drum pattern menu: SELECT, SEQ chooses, PLAY chooses and plays, HOME back; **while the drums play (M15): FX = FILL 1, SCL = FILL 2, ENV = ENDING**, each at the next bar line (a fill replaces one bar and the pattern goes on; the ending plays one bar, then the drums stop; the families are in docs/drum-patterns.txt: ROCKPOP, DANCE, FUNK, LATIN, REGGAE, SHUFFLE, BALLAD, TRIPLE) |
 | SAVE | save this sound (below) |
 | HOME, a tap | an edit page: the main screen; the main screen: the mode screen |
 | GLO | the SYNTH help; GLO again: SYNTH settings |
 | LFO | the LFO + GLIDE page (on it: the main screen); its light is on while LFO DEPTH is above 0 |
-| SCL | the **waveform** box on / off (M14; it replaces M11's scale lock): the synth's output, live, triggered on a rising zero crossing so the shape stands still and scaled to the box, between the BPM line and the drum line; the SCL light is on while it is shown; off each time SIMPLE SYNTH is entered |
+| SCL | the **visualizer** box (M15: 220 x 100 px, on by default, replaces M14's waveform box): SCL cycles **WAVEFORM, EQ (10 bands with falling peak caps), VOICES (8 meters, each with its note), STEREO XY (right against left, dots), SYNTHWAVE (a striped sun over a grid scrolling at the tempo; the sun follows the level, a note flashes the horizon), FIREWORKS (a burst a note: height and colour from the pitch, size from the level), RIPPLES (a ring a note; drum hits shake the pond), OFF**; the view's name shows for 1 s; the choice lasts until power-off; the SCL light is on while a view is shown |
 | REC | no job |
 
 ### The edit pages
@@ -292,7 +292,7 @@ The keys play a synthesizer with 35 stock presets and 30 places for your own (U0
 ENVELOPE, FILTER, SOUND A, SOUND B, ARP, **LFO + GLIDE**, FX 1, FX 2, FX 3, FX 4, **MORPH** (the order EDIT and ALGORITHM step through): K1-K4 are the page's four values. The title
 names the preset ("ENVELOPE - E-PIANO", "ENVELOPE - U05 ZUNJET"); the page's place in the order is at the right.
 
-**LFO + GLIDE**: K1 RATE (0.1-10 Hz, a triangle), K2 DEPTH (0 = off; pitch up to +-1 semitone; the cutoff up to about +-4 octaves, its centre moved so the whole sweep stays in the filter's range: a preset with an open cutoff sweeps down from its middle and back; M14: it was +-2 octaves and, on an open cutoff, inaudible), K3 TARGET (PITCH, FILTER, BOTH), K4 GLIDE (0 = none, up to about 1 s,
+**LFO + GLIDE**: K1 RATE (0.1-10 Hz, a triangle; **past 127 (M15): SYNC 1 BAR, 1/2, 1/4, 1/8, 1/16**: the LFO's phase locks to the tempo and restarts on the drums' bar line; 0.14.0 reads these as out of range, its default), K2 DEPTH (0 = off; pitch up to +-1 semitone; the cutoff up to about +-4 octaves, its centre moved so the whole sweep stays in the filter's range: a preset with an open cutoff sweeps down from its middle and back; M14: it was +-2 octaves and, on an open cutoff, inaudible), K3 TARGET (PITCH, FILTER, BOTH), K4 GLIDE (0 = none, up to about 1 s,
 the new note slides from the last one). Saved with the preset; 0 means off, so older presets sound as before.
 
 **MORPH**: A is the sound when you came to the page. K1 B (a preset with the same engine; "NO PRESET WITH THE SAME ENGINE" when there is none), K2 AMOUNT (0 = A, 127 = B; names and switches change

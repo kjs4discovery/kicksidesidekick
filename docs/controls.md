@@ -1291,3 +1291,17 @@ The current controls are in docs/reference.md; this is what M14 changed, for the
   K3 complexity, K4 lights. **COMPING LAB:** drums on at 60 %, K4 lights, EDIT hands, PRESETS sound, ALGO key, GLO pattern info; the numerals, the level lines, the "1/3" label, STRIDE and ALBERTI are back.
 - **SIMPLE SYNTH:** the LFO on FILTER now sweeps about +-4 octaves and is audible on every preset; **SCL** shows a live waveform box (it replaces scale lock); five new presets (31-35: WOBBLE BASS,
   VIBRA FLUTE, SIREN LEAD, PULSE PAD, PORTA BASS).
+
+## M15 (0.15.0-m15: the user's M14 notes; docs/plan-M15.md; decisions docs/decisions-M15.md)
+
+The current controls are in docs/reference.md; this is what M15 changed, for the history. A try-it build: not for the Hub or the website.
+
+- **Everywhere:** a random **splash light show** (5 sequences of about 1.5 s on the key lights, picked at power-on); the mode screen says "synth & drums"; welcome screens use the biggest font that fits and end "Press PLAY to continue";
+  one shared ending celebration, fireworks and "Great job!"; THEORY key pop-ups show the key's name only; a knob or button with no job on a THEORY page opens the NOT IMPLEMENTED pop-up (CALL & RESPONSE's K1-K4, the list's knobs).
+- **THEORY lights:** BASS LAB, COMPING LAB, MAKE IT SAD and CALL & RESPONSE's call light only the exact key of each note sounding (the player's own note-ons and note-offs), so rests are dark and the lights follow the rhythm;
+  CALL & RESPONSE's response lights the blues scale of the key in every octave, all fully lit. SONG LEARN's and BACKTRACK's lights are unchanged.
+- **SIMPLE SYNTH:** ARP OFF / SYNC / FREE; LFO RATE SYNC divisions (128-132); no preset pop-up on the main screen; the visualizer box (seven views on SCL, taller, on by default); drum fills and an ending on the drum page (FX / SCL / ENV).
+- **BASS LAB:** PASSING NOTES and SMOOTH LINE (new letter V); BOOGIE-WOOGIE's 6th and 7th are the key's own notes except on BLUES; a fifth progression, 50S (also COMPING LAB).
+- **COMPING LAB:** EDIT = PARTS (BOTH / HARMONY / BASS), applied at once; the drums too.
+- **CALL & RESPONSE:** the chord name left of "CHORUS n/3". **MAKE IT SAD:** K2 toggles on every detent; eight songs; Oh! Susanna's tempo 110 BPM.
+
