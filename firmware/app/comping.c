@@ -25,7 +25,6 @@ static struct {
     uint16_t cp[CL_NPROG];               /* the four backtracks' list indices (0xFFFF: not in the store) */
     int8_t fit, pad2_[3];                /* M16: BASS LAB: the octave the fit chose (the user's OCT+- are on top of it) */
     uint32_t fit_sig;                    /* ... for which progression, pattern, level, key and bar */
-    struct lheld hold[2];                /* M16: the lights' bridges: the bass, the harmony */
     uint32_t bar, h_g, h_t, what_until;    /* the bar the mute mask was last set in; what is on the screen (hashes); the level's "what changed" line is shown until */
 } cl;
 
@@ -276,26 +275,27 @@ static const char *cl_do_text(void)
     return b;
 }
 
-/* the key lights (M15): the exact keys of the notes sounding, from the player's note-ons and note-offs, so a rest is dark and the lights follow the rhythm: the bass
- * note (bright; BASS LAB's YOUR TURN: the note due), the harmony's voicing (the middle level under the bass in BOTH). A part muted with EDIT is never lit. The next
- * bass note shows dim in its last beat */
+/* the key lights (M17): of the notes of each part's pattern (lit_press): full when struck and while held, half between a struck note and the next, dark just
+ * before a key is struck again. LIGHTS BOTH: both parts the same way, in their halves of the keyboard. A part muted with EDIT is never lit (BASS LAB's YOUR
+ * TURN: the note due). The next bass note shows dim in its last beat */
 __attribute__((noinline)) static void cl_lights(void)
 {
-    int32_t tk = player_tick(0);
-    uint32_t mode = cl.bass ? 2u : cl.lights, b = 0, h = 0;   /* 0 BOTH 1 HARMONY 2 BASS 3 OFF */
+    int32_t tk = player_tick(0), step, top;
+    uint32_t mode = cl.bass ? 2u : cl.lights, b = 0, h = 0, bh = 0, hh = 0, bg = 0, hg = 0;   /* 0 BOTH 1 HARMONY 2 BASS 3 OFF */
     int split = mode == 0u;              /* M16: BOTH is a split keyboard, as a pianist's hands: the bass on the lowest 12 keys (F3..E4), the harmony on the upper 15 (F4..G5) */
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
     if (!ui.s || tk < 0 || player_state() != PL_PLAYING || pg.phase == PH_HOOK || mode == 3u)
         return;
+    step = (int32_t)(ui.s->ppq / COMP_PATS[bt.style].steps);
+    top = split ? CL_SPLIT - 1 : (int32_t)NKEYS - 1;
     if (mode != 1u && (cl.bass || !(ui.muted >> L_BASS & 1u))) {
-        b = lit_in(L_BASS, tk, 0, split ? CL_SPLIT - 1 : (int32_t)NKEYS - 1, &cl.hold[0]);
-        ui.dim_keys = next_key(L_BASS, tk, 0, split ? CL_SPLIT - 1 : (int32_t)NKEYS - 1) & ~b;
+        b = lit_press(L_BASS, tk, 0, top, step * 3 / 2, step, &bh, &bg);
+        ui.dim_keys = next_key(L_BASS, tk, 0, top) & ~(b | bh | bg);
     }
     if (mode < 2u && !(ui.muted >> L_HARM & 1u))
-        h = lit_in(L_HARM, tk, split ? CL_SPLIT : 0, (int32_t)NKEYS - 1, &cl.hold[1]);
-    ui.lit_keys = mode == 1u ? h : b;
-    if (mode == 0u)
-        ui.mid_keys = h & ~b;
+        h = lit_press(L_HARM, tk, split ? CL_SPLIT : 0, (int32_t)NKEYS - 1, step * 3 / 2, step, &hh, &hg);
+    ui.lit_keys = b | h;
+    ui.mid_keys = (bh | hh) & ~ui.lit_keys;
 }
 
 static void comp_tick(uint32_t now)

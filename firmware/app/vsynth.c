@@ -1136,6 +1136,7 @@ COLD int16_t vsynth_scope_at(uint32_t k) { return scope_buf[(scope_w + k) % VS_S
 void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static int32_t mix[CTL], dmix[CTL];
+    int32_t sc_l = 0, sc_r = 0;
     uint32_t b, i, k, voices = 0, fx = 0, dvoices = 0;
     int32_t cho_mix, cho_depth, send, dfb, dlen, rev, crush, cr_bits, cr_every, level, dpk = 0, rpk = 0;
     int32_t fuzz, fz_gain, fz_tone, tdepth, pmix, tr_g0;
@@ -1401,6 +1402,15 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             /* LEVEL (100: as is), to 24 bits at MASTER (16-bit x master / 16), a soft limit, then the clamp */
             l = clamp(l, -300000, 300000);                   /* (LEVEL up to x 4.76, Q12: within 2^31) */
             r = clamp(r, -300000, 300000);
+            if (scope_on) {                                  /* M17: the visualizer's ring: the synth without the drums (4 frames a sample) */
+                sc_l += clamp((l >> 2) * level / 1024, -98304, 98304);
+                sc_r += clamp((r >> 2) * level / 1024, -98304, 98304);
+                if ((i & 3u) == 3u) {
+                    scope_r[scope_w % (VS_SCOPE_N / 2u)] = (int16_t)(sc_r * (int32_t)master_q12 / 16 >> 11);
+                    scope_buf[scope_w++ % VS_SCOPE_N] = (int16_t)(sc_l * (int32_t)master_q12 / 16 >> 11);
+                    sc_l = sc_r = 0;
+                }
+            }
             l = clamp((l >> 2) * level / 1024 + (dmix[i] >> 3), -98304, 98304) * (int32_t)master_q12 / 16;   /* (M7:
                                                               * the drums after the preset's LEVEL) */
             r = clamp((r >> 2) * level / 1024 + (dmix[i] >> 3), -98304, 98304) * (int32_t)master_q12 / 16;
@@ -1429,10 +1439,4 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     st.voices = voices / (n / CTL ? n / CTL : 1u);
     if (st.voices > st.voices_max)
         st.voices_max = st.voices;
-    if (scope_on)
-        for (i = 0; i + 4u <= n; i += 4u)
-        {
-            scope_r[scope_w % (VS_SCOPE_N / 2u)] = (int16_t)((lr[2u * i + 1u] + lr[2u * (i + 1u) + 1u] + lr[2u * (i + 2u) + 1u] + lr[2u * (i + 3u) + 1u]) >> 11);
-            scope_buf[scope_w++ % VS_SCOPE_N] = (int16_t)((lr[2u * i] + lr[2u * (i + 1u)] + lr[2u * (i + 2u)] + lr[2u * (i + 3u)]) >> 11);
-        }
 }

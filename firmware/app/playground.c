@@ -459,11 +459,14 @@ __attribute__((noinline)) static void sad_input(int32_t *d)
         pg_tempo_turn(d[EN_SELECT]);
 }
 
-/* SAD's key lights (K4): the exact keys of the notes the chosen layer sounds now, in the mood and key sounding, in its rhythm (M15: from the player's note-ons) */
+/* SAD's key lights (K4): the exact keys of the chosen layer's notes, in the mood and key sounding, in its rhythm (M17: lit_press, struck and held; a "step"
+ * is a sixteenth, held anything over a third of a beat) */
 __attribute__((noinline)) static void sad_lights_set(void)
 {
-    if (pg.sad_lights != 3u)
-        ui.lit_keys = lit_in(pg.sad_lights == 0u ? L_HARM : pg.sad_lights == 1u ? L_MELODY : L_BASS, player_tick(0), 0, (int32_t)NKEYS - 1, &pg.hold);
+    uint32_t gap;
+    if (pg.sad_lights != 3u && ui.s)
+        ui.lit_keys = lit_press(pg.sad_lights == 0u ? L_HARM : pg.sad_lights == 1u ? L_MELODY : L_BASS, player_tick(0), 0, (int32_t)NKEYS - 1,
+                                (int32_t)ui.s->ppq / 3, (int32_t)ui.s->ppq / 4, &ui.mid_keys, &gap);
 }
 
 /* ------------------------------------------------------------------ CALL & RESPONSE --- */
@@ -588,6 +591,11 @@ __attribute__((noinline)) static void cr_tick(void)
             player_stats.pg_hits++;          /* (for the tests: the call's notes sent, and the last one) */
             player_stats.pg_pad = note;
             pg.cr_idx++;
+        }
+        pg.cr_dark = 0;                  /* M17: the same note comes again: its light goes dark just before */
+        if (pg.cr_note && pg.cr_idx && rf[2u * pg.cr_idx] != -128 && rf[2u * pg.cr_idx + 1u] == rf[2u * pg.cr_idx - 1u]) {
+            pg.cr_dark = (uint8_t)press_gap(tk, (int32_t)(t0 + (uint32_t)rf[2u * pg.cr_idx - 2u] * step_t), (int32_t)(t0 + (uint32_t)rf[2u * pg.cr_idx] * step_t));
+            player_stats.press_gaps += pg.cr_dark;
         }
     }
 }
@@ -983,7 +991,7 @@ __attribute__((noinline)) static void pg_lights(uint32_t now)
     if (pg.nug == NG_CALL) {
         if (pg.resp) {                   /* the response: the blues scale, the blue notes (b3, b5, b7) brighter */
             ui.lit_keys = keys_of(blues_mask());   /* (M15: every allowed key fully lit, in every octave) */
-        } else if (pg.cr_note) {         /* the call: the exact key of the harmonica's note that sounds now */
+        } else if (pg.cr_note && !pg.cr_dark) {   /* the call: the exact key of the harmonica's note that sounds now */
             ui.lit_keys = key_bit(pg.cr_note & 0x7Fu);
         }
     } else if (pg.nug == NG_SAD) {

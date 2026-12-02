@@ -26,7 +26,6 @@ void synth_drum_kit(uint32_t kit);
 void synth_drum_volume(uint32_t v);       /* 0..127 */
 void synth_drum_tempo(uint32_t bpm);
 uint32_t synth_drum_beat(void);           /* the beat playing in its bar (0..), 0xFF: off */
-uint32_t synth_drum_kicks(void);
 uint32_t synth_drum_strip(uint16_t words[16], uint32_t *steps, uint32_t *at);   /* the pattern's instruments (bits); the bar playing's steps */
 uint32_t synth_drum_hits(void);           /* hits played since start-up, every kit */
 void synth_midi(uint8_t status, uint8_t d1, uint8_t d2);   /* main loop: queue a channel message */

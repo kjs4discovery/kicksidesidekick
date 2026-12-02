@@ -141,7 +141,7 @@ struct settings {
     uint8_t v2[8];                       /* M5: S_* values 8.. */
     uint8_t hint_count, pad[3];          /* M5: times the controls hint was shown. M10.2: the firmware marker (a 32-bit hash of FW_VERSION,
                                           * little-endian over these 4 bytes): S_HINT is now "Pop-ups" and is set ON again after each update */
-    uint8_t synth[4];                    /* M7: SYNTH's settings: drum volume 0..10, drum kit (KIT_*); 2 spare */
+    uint8_t synth[4];                    /* M7: SYNTH's settings: drum volume 0..10, drum kit (KIT_*); M17: drum strip (1: OFF); 1 spare */
 };
 #define SET_SIZE_M4 24u                  /* M4's record: read too, the M5 fields then get their defaults */
 #define SET_SIZE_M5 36u                  /* M5..M6's: read too, the M7 fields then get their defaults */
@@ -254,11 +254,6 @@ static struct {
     uint8_t ind_blink, ind_on, ind_loop;   /* ind_loop (M10.1): the structure is LOOP: the indicator says LOOP, never blinks */
 } bt;
 
-/* M16 Part 2.4: two different notes that fold onto one key, one straight after the other: the key stays lit through both (lit_in, below) */
-struct lheld {
-    uint32_t keys, pitch[4];             /* the keys lit, and the pitches that lit them */
-};
-
 /* M12: THEORY PLAYGROUND's state (playground.c): the nuggets on BACKTRACK's engine (bt.on stays 1 while it runs); V_TLIST is its list, V_PLAY a nugget.
  * M14: BASS LAB (0), MAKE IT SAD (1), CALL & RESPONSE (2), COMPING LAB (3); BASS LAB and COMPING LAB are comping.c's one engine (PG_COMP) */
 enum { PH_HOOK, PH_DO_UNUSED, PH_AHA, PH_PLAY };   /* a nugget's phase: the welcome screen; (unused); the celebration; the screen */
@@ -271,10 +266,10 @@ static struct {
     uint8_t flip, snd, sad_cplx, sad_lights;   /* SAD: K2 asks the other mode; it is sounding (the bar line passed); K3 (0..2); K4 (0 HARMONY, 1 MELODY, 2 BASS, 3 OFF) */
     uint8_t sad_minor, sad_far, resp, cr_over;   /* SAD: the song is minor; its chords leave its key a lot; CALL: the response window is open; the ending is playing */
     uint16_t sad_k, cr_idx;              /* SAD: the position in the song order (ui.fl); CALL: the next riff note to send */
+    uint8_t cr_dark;                     /* M17: CALL: its note's light is dark (the same note comes again) */
     uint16_t cr_used;                    /* M16: CALL: the riffs this run has played (bits) */
     uint8_t cr_a, cr_b, cr_round, hpage; /* ... this chorus's two and which chorus they are for (0xFF: none yet); the welcome screen's page */
     uint32_t shown, h_do, h_ctl, draw_ms;   /* the screen drawn (a hash); the bars as drawn; the picture's last time */
-    struct lheld hold;                   /* M16: MAKE IT SAD's lights' bridges */
     uint32_t cele_t, cele_n, rng;        /* the celebration's start (0: none), how many, its PRNG seed */
     uint32_t last_bar, spark_t[8], cr_note;   /* CALL: the riff note sounding (0: none) */
     uint8_t spark_x[8], spark_y[8], spark_c[8], draw_st;
@@ -911,32 +906,77 @@ static uint32_t next_key(uint32_t l, int32_t tk, int32_t lo, int32_t hi)
     return key_bit_in(player_pitch_of(l, pick_note(L_BASS, v, n)), lo, hi);
 }
 
-/* M16 Part 2.4: two different notes that fold onto one key, one straight after the other: the key stays lit through both (no double flash). A key lit in
- * the last frame, dark now, stays lit when the layer's next attack, at most a quarter of a beat away, lights it again from a pitch that was not sounding.
- * (The same pitch again flashes again: the lights follow the rhythm.) */
-static uint32_t lit_in(uint32_t l, int32_t tk, int32_t lo, int32_t hi, struct lheld *h)
+/* M17 PART 2: THEORY's key lights tell WHEN to press and WHICH keys in between. Of layer l's last attack: a note HELD in the pattern (longer than `thr`
+ * ticks) is full for its whole length; one STRUCK and not held is full for its first 120 ms (a step, if that is shorter), then half (*half) until the
+ * layer's next attack, a chord change or a bar. A note of an earlier attack still sounding is full. RE-PRESS: a lit key the next attack strikes again goes
+ * dark 80 ms before it (never more than half the time between the two attacks), so the new press is seen (*gap: those keys). Returns the full keys */
+#define LG_GAP_MS 80u
+#define LG_ATTACK_MS 120u
+static int32_t ms_ticks(uint32_t ms) { return (int32_t)(ms * ui.s->ppq * player_tempo_of() / 60000u); }
+
+static int press_gap(int32_t tk, int32_t a, int32_t b)
 {
-    uint32_t m = sounding_in(l, lo, hi), gone = h->keys & ~m, w, i, n, at;
+    int32_t g = ms_ticks(LG_GAP_MS);
+    g = g > (b - a) / 2 ? (b - a) / 2 : g;
+    return b > tk && b - tk <= g;
+}
+
+__attribute__((noinline)) static uint32_t lit_press(uint32_t l, int32_t tk, int32_t lo, int32_t hi, int32_t thr, int32_t step, uint32_t *half, uint32_t *gap)
+{
+    const struct song_stream *st = ui.s ? layer_stream(l) : 0;
     uint8_t v[SONG_VOICING_NOTES];
-    if (gone && ui.s && tk >= 0) {
-        n = attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &at);
-        if (n && (int32_t)at - tk <= (int32_t)ui.s->ppq / 4)
-            for (i = 0; i < n; i++) {
-                uint32_t p = player_pitch_of(l, v[i]) & 127u;
-                if (!(h->pitch[p >> 5] >> (p & 31u) & 1u) && (gone & key_bit_in(p, lo, hi))) {
-                    m |= gone & key_bit_in(p, lo, hi);
-                    player_stats.key_bridges++;
-                }
+    struct song_event e;
+    uint32_t a = 0, b = 0, lf, lt, i, k, n, full = 0, mine = 0, again = 0;
+    int32_t att;
+    int looping, found;
+    *half = *gap = 0;
+    if (!st || tk < 0)
+        return 0;
+    looping = player_loop_of(&lf, &lt);
+    att = ms_ticks(LG_ATTACK_MS);
+    att = att > step ? step : att;
+    n = attack_notes(l, tk, 0, v, SONG_VOICING_NOTES, &a);
+    for (i = 0; i < n; i++) {
+        uint32_t bit = key_bit_in(player_pitch_of(l, v[i]) & 127u, lo, hi), off = a + (uint32_t)step;
+        for (k = song_seek(st, a + 1u); k < st->count; k++) {
+            song_event_get(st, k, &e);
+            if (e.d1 == v[i] && (e.status == 0x80u || (e.status == 0x90u && !e.d2))) {
+                off = e.tick;
+                break;
             }
+            if (e.tick > a + 4u * ui.s->bar_ticks)
+                break;
+        }
+        mine |= bit;
+        if ((int32_t)(off - a) > thr) {
+            if ((uint32_t)tk < off)
+                full |= bit;
+        } else if (tk - (int32_t)a < att) {
+            full |= bit;
+        } else if (tk - (int32_t)a < (int32_t)ui.s->bar_ticks && song_chord_at(ui.s, (uint32_t)tk) == song_chord_at(ui.s, a)) {
+            *half |= bit;
+        }
     }
-    for (w = 0; w < 4u; w++)
-        if (player_sounding(l, w))
-            break;
-    if (w < 4u)
-        for (w = 0; w < 4u; w++)
-            h->pitch[w] = player_sounding(l, w);
-    h->keys = m;
-    return m;
+    full |= sounding_in(l, lo, hi) & ~mine;
+    *half &= ~full;
+    found = attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &b) != 0;
+    if (looping && (!found || b >= lt)) {          /* the next attack is after the loop's jump */
+        found = (n = attack_notes(l, (int32_t)lf - 1, 1, v, SONG_VOICING_NOTES, &b)) != 0;
+        b += lt - lf;
+    } else {
+        n = found ? attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &b) : 0;
+    }
+    if (found && press_gap(tk, (int32_t)a, (int32_t)b))
+        for (i = 0; i < n; i++)
+            again |= key_bit_in(player_pitch_of(l, v[i]) & 127u, lo, hi);
+    *gap = again & (full | *half);
+    if (*gap) {
+        full &= ~*gap;
+        *half &= ~*gap;
+        player_stats.press_gaps++;
+        player_stats.press_gap_last = (uint32_t)((int32_t)b - tk) | (b - a) << 16;
+    }
+    return full;
 }
 
 /* the voicing of chord event k for the harmony's level (L1: level 1, L2 and L3: level 2), moved to the key now */

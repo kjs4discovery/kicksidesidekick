@@ -228,6 +228,7 @@ struct player_stats {
     uint32_t key_bridges, bass_fit;       /* frames a folded key stayed lit through; BASS LAB: the keys' octave chosen (+8) | the loop's lowest << 8 | highest << 16 | notes outside << 24 */
     /* M17 (tools/m17_test.py) */
     uint32_t rx_from;                     /* the last song command that stopped a mode: the view | the mode << 8 | playing << 16 | the synth on << 17 | drums on << 18 | arp on << 19 | commands that did << 20 */
+    uint32_t press_gaps, press_gap_last;  /* frames a key was dark before being struck again; the last: ticks to the attack | ticks between the two attacks << 16 */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

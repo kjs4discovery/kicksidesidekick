@@ -222,7 +222,7 @@ static void circle_tick(uint32_t now)
         if (cf.hints || now - cf.wait_ms >= 4000u)
             ui.lit_keys = keys_of(1u << cf.want);
     } else if (st == PL_PLAYING) {
-        ui.lit_keys = cf.lights == 0u ? keys_of(pg_fifth_mask(landed)) : cf.lights == 1u ? lit_in(L_HARM, tk, 0, (int32_t)NKEYS - 1, &pg.hold) : 0u;
+        ui.lit_keys = cf.lights == 0u ? keys_of(pg_fifth_mask(landed)) : cf.lights == 1u ? sounding_in(L_HARM, 0, (int32_t)NKEYS - 1) : 0u;
     }
     if (cf.flash_ms && now - cf.flash_ms < 2000u) {   /* the note that changed flashes */
         uint32_t k = keys_of(1u << cf.newpc);

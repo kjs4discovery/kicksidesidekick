@@ -34,7 +34,7 @@ enum { M_LEARN, M_BACKTRACK, M_THEORY, M_SYNTH, MODES };   /* M8: the mode scree
 /* M15: the visualizer box's views, SCL cycles them */
 enum { VW_WAVE, VW_EQ, VW_VOICES, VW_XY, VW_SYNTHWAVE, VW_FIREWORKS, VW_OFF, VW_N };
 #define QUICK_MS 1200u                   /* the bottom row shows a quick knob's value this long */
-#define SY_SET_ROWS 3u                   /* SYNTH's settings: drum volume, drum kit, (M11) hold */
+#define SY_SET_ROWS 4u                   /* SYNTH's settings: drum volume, drum kit, (M11) hold, (M17) drum strip */
 static const uint8_t QUICK[4] = {VP_CUT, VP_RES, VP_REV_MIX, VP_DLY_MIX};
 static const char *const KIT_NAME[KITS] = {"ACOUSTIC", "808", "CHIP"};
 
@@ -71,6 +71,7 @@ static void draw_legend(int32_t y, const char *t);   /* (ui.c, below) */
 /* the synth settings, in the settings record (ui.c struct settings: synth[]) */
 static uint32_t drum_vol_set(void) { return ui.set.synth[0] <= 10u ? ui.set.synth[0] : 7u; }
 static uint32_t drum_kit_set(void) { return ui.set.synth[1] < KITS ? ui.set.synth[1] : KIT_ACOUSTIC; }
+static int drum_strip_set(void) { return ui.set.synth[2] != 1u; }   /* M17: DRUM STRIP (0: ON, as every record before it holds; 1: OFF) */
 static void drum_settings_apply(void)
 {
     synth_drum_volume(drum_vol_set() * 127u / 10u);
@@ -534,7 +535,9 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
             sy.hold = !sy.hold;
             vsynth_hold(sy.hold);
         } else if (d) {
-            if (sy.set_row == 0)
+            if (sy.set_row == 3u)
+                ui.set.synth[2] = (uint8_t)drum_strip_set();
+            else if (sy.set_row == 0)
                 ui.set.synth[0] = (uint8_t)clamp((int32_t)drum_vol_set() + d, 0, 10);
             else
                 ui.set.synth[1] = (uint8_t)((drum_kit_set() + KITS + (d > 0 ? 1u : KITS - 1u)) % KITS);
@@ -743,7 +746,7 @@ static uint32_t synth_hash(uint32_t now)
     h = h * 31u + sy.bpm * 1031u + (uint32_t)(ui.oct + 8) * 65537u + sy.menu_sel * 17u + sy.set_row * 3u;
     h = h * 31u + sy.scope * 5u + sy.vw * 23u + (now < sy.vw_until) * 29u + sy.hold * 3u + sy.mo_b * 11u + sy.mo_amt * 13u + sy.mo_vary * 17u + sy.mo_new * 19u;   /* M11 */
     h = h * 31u + (uint32_t)synth_drums_on() * 5u + synth_drum_pattern_of() * 257u + synth_drum_beat() * 11u;
-    h = h * 31u + drum_vol_set() * 13u + drum_kit_set() * 101u + (now < sy.quick_until ? sy.quick + 1u : 0) * 999u +
+    h = h * 31u + drum_vol_set() * 13u + drum_kit_set() * 101u + (uint32_t)drum_strip_set() * 8191u + (now < sy.quick_until ? sy.quick + 1u : 0) * 999u +
         (now < sy.quick_until && !SV(S_HINT) ? vsynth_get(QUICK[sy.quick]) * 77u : 0);   /* (M10.2: OFF: the value is in the bottom row) */
     if (sy.scr == SY_SAVE) {             /* M10 */
         h = h * 31u + sy.sv_slot * 7u + sy.sv_cursor * 13u + sy.sv_confirm * 17u;
@@ -843,9 +846,9 @@ static const char *const VW_NAME[VW_N] = {"WAVEFORM", "EQ", "VOICES", "STEREO XY
 static const uint16_t VZ_COL[6] = {RGB(255, 90, 90), RGB(255, 200, 60), RGB(110, 230, 120), RGB(90, 170, 255), RGB(220, 120, 255), RGB(255, 255, 255)};
 static struct {
     uint8_t eq_h[10], eq_pk[10], vm[8];  /* EQ's bars and their peak caps; VOICES' meters (px, by voice) */
-    uint8_t flash, kick, lv, nfw;        /* SYNTHWAVE's horizon flash and kick flash (frames), the output level (0..100), the next firework slot */
+    uint8_t flash, lv, nfw;              /* SYNTHWAVE's horizon flash (frames), the output level (0..100), the next firework slot */
     struct { uint8_t x, y, age, col, sz; } fw[4];   /* FIREWORKS: up to 4 bursts (age 0..14, 0xFF: none) */
-    uint32_t seen, kicks;                /* the note-on log read so far; the kicks seen */
+    uint32_t seen;                       /* the note-on log read so far */
     int32_t h;                           /* the view's height now (VZ_H; less above the drum strip) */
     /* SYNTHWAVE (M16) */
     uint8_t ln_pos[6], ln_pc[6];         /* a note's coloured grid line on its way down (pos 1..255, 0: none), its pitch class */
@@ -868,8 +871,7 @@ static void vz_reset(void)
     for (i = 0; i < 6u; i++)
         vz.ln_pos[i] = 0;
     vz.seen = vsynth_note_log(lg);
-    vz.kicks = synth_drum_kicks();
-    vz.flash = vz.kick = vz.lv = vz.rate = vz.mh = vz.star = vz.run_n = 0;
+    vz.flash = vz.lv = vz.rate = vz.mh = vz.star = vz.run_n = 0;
     vz.car_t0 = vz.surf_t0 = 0;
     vz.h = VZ_H;
 }
@@ -902,7 +904,7 @@ static void vz_note_on(uint32_t note, uint32_t now)
 static void vz_step(uint32_t now)
 {
     uint8_t lg[8];
-    uint32_t n = vsynth_note_log(lg), i, m = 0, k = synth_drum_kicks(), dt = now - vz.ms;
+    uint32_t n = vsynth_note_log(lg), i, m = 0, dt = now - vz.ms;
     dt = dt > 200u ? 66u : dt;
     vz.ms = now;
     for (i = 0; i < 64u; i++) {
@@ -920,10 +922,6 @@ static void vz_step(uint32_t now)
             vz.fw[i].age = 0xFFu;
     if (vz.flash)
         vz.flash--;
-    if (k != vz.kicks)
-        vz.kick = 3, vz.kicks = k;
-    else if (vz.kick)
-        vz.kick--;
     vz.rate = (uint8_t)(vz.rate - (vz.rate + 23u) / 24u);
     vz.gph += dt * sy.bpm * (64u + vz.rate) / (60000u * 64u / 256u);
     for (i = 0; i < 6u; i++)
@@ -1095,7 +1093,7 @@ static void vz_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 
 /* SYNTHWAVE: a striped sunset over a perspective grid scrolling toward you, one cell a beat; the sun swells with the output level, a note-on flashes the
  * horizon. M16: each note sends a line in its pitch class's colour down the grid; a chord raises mountains; fast playing speeds the grid and brings stars;
- * a kick lights the grid; and some things for those who keep playing */
+ * M17: the drums change nothing here; and some things for those who keep playing */
 static void vz_synthwave(uint32_t now)
 {
     static const uint16_t WHEEL[12] = {RGB(255, 60, 60), RGB(255, 130, 40), RGB(255, 200, 40), RGB(220, 240, 50), RGB(130, 235, 60), RGB(50, 230, 130),
@@ -1141,11 +1139,11 @@ static void vz_synthwave(uint32_t now)
     vr(11, hy, 218, 43, C_BLACK);
     for (i = 0; i < 6; i++) {                            /* the cross lines, nearer ones further apart */
         int32_t t = (i * 256 + ph) / 6, y = hy + 2 + 40 * t * t / 65536;
-        vr(11, y, 218, 1, vz.kick ? RGB(255, 120, 255) : RGB(150, 30, 170));
+        vr(11, y, 218, 1, RGB(150, 30, 170));
     }
     for (i = -4; i <= 4; i++)                            /* the lines to the vanishing point */
         for (k = hy + 1; k < 98; k += 2)
-            vr(120 + i * (k - hy) * 28 / 42, k, 1, 2, vz.kick ? RGB(220, 80, 255) : RGB(110, 24, 140));
+            vr(120 + i * (k - hy) * 28 / 42, k, 1, 2, RGB(110, 24, 140));
     for (i = 0; i < 6; i++)                              /* the notes' lines */
         if (vz.ln_pos[i])
             vr(11, hy + 2 + 40 * vz.ln_pos[i] * vz.ln_pos[i] / 65536, 218, vz.ln_pos[i] > 150u ? 2 : 1, WHEEL[vz.ln_pc[i]]);
@@ -1237,7 +1235,7 @@ static void draw_viz_box(uint32_t now)
 {
     uint16_t words[16];
     uint32_t steps = 16, at = 0, mask = 0;
-    int drums = synth_drums_on();
+    int drums = synth_drums_on() && drum_strip_set();   /* (M17: the strip OFF: the whole box stays the view's) */
     vz.h = VZ_H;
     cv_begin(240, VZ_H, C_BLACK);
     if (drums) {
@@ -1434,11 +1432,11 @@ static void draw_synth_set(void)
     num_cat(v, drum_vol_set());
     for (i = 0; i < SY_SET_ROWS; i++) {
         int sel = i == sy.set_row;
-        const char *val = i == 2u ? (sy.hold ? "ON" : "OFF") : i ? KIT_NAME[drum_kit_set()] : v;
+        const char *val = i == 3u ? (drum_strip_set() ? "ON" : "OFF") : i == 2u ? (sy.hold ? "ON" : "OFF") : i ? KIT_NAME[drum_kit_set()] : v;
         cv_begin(240, SET_ROW_H, C_BLACK);
         if (sel)
             cv_rect(2, 1, 236, SET_ROW_H - 2, C_LINE);
-        cv_text(10, (SET_ROW_H - 16) / 2, &FONT_B, i == 2u ? "Hold" : i ? "Drum kit" : "Drum volume", sel ? C_WHITE : C_GRAY);
+        cv_text(10, (SET_ROW_H - 16) / 2, &FONT_B, i == 3u ? "Drum strip" : i == 2u ? "Hold" : i ? "Drum kit" : "Drum volume", sel ? C_WHITE : C_GRAY);
         cv_text(230 - text_w(&FONT_B, val), (SET_ROW_H - 16) / 2, &FONT_B, val, sel ? C_HI : C_AMB);
         cv_blit(0, 32 + i * SET_ROW_H);
     }
