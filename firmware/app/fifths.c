@@ -49,7 +49,7 @@ static int cf_song(void)
     pg_sad_build();
     if (ui.nfl && !sad_load(0))
         return 0;
-    vpop_keep("Needs songs", "", "send the songs (the laptop)", 0);
+    vpop_keep("Needs songs", "", "", 0);   /* (not with the built-in songs) */
     return 1;
 }
 
@@ -191,7 +191,7 @@ static void circle_input(const int32_t *d, uint32_t down, uint32_t now)
         char v[8] = "";
         cf.jump = (int8_t)clamp((int32_t)cf.jump + d[EN_K2], -6, 6);
         snum_cat(v, cf.jump);
-        vpop_show("Jump", v, cf.jump < 0 ? "notches back" : "notches clockwise", 0);
+        vpop_show("Jump", v, "notches", 0);
         ui.redraw = 1;
     }
     if (d[EN_K3] && cf.ch == CH_CHANGES) {
@@ -288,9 +288,9 @@ static const char *circle_do_text(void)
     uint32_t a = (uint32_t)(cf.jump < 0 ? -cf.jump : cf.jump);
     char n[5], m[5];
     if (cf.ch == CH_CHORDS)
-        return "PLAY: hear the key's 7 chords\nALGO: change key";
+        return "PLAY: hear 7 chords\nALGO: change key";
     if (cf.ch == CH_SHARPS)
-        return "ALGO: turn the circle and\nwatch the sharps and flats";
+        return "ALGO: turn the circle,\nwatch sharps and flats";
     b[0] = 0;
     if (cf.ch == CH_RELATIVE) {
         pg_cf_name(cf.k & ~1u, n);
@@ -369,8 +369,12 @@ static void cf_wheel(void)
     cv_begin(240, 117, C_BLACK);
     cf_ring(57, C_GRAY);
     cf_ring(39, C_GRAY);
-    if (cf.ch == CH_RELATIVE)            /* the line from the major key to its relative minor */
-        cf_ray(k / 2u, 40, k / 2u, 33, C_WHITE);
+    if (cf.ch == CH_RELATIVE) {          /* the link from the major key to its relative minor: one blue shape round both (the glow is drawn over it) */
+        cf_at(k / 2u, 49, &x, &y);
+        pg_disc(x, y, 13, COL_BLUE);
+        cf_at(k / 2u, 29, &x, &y);
+        pg_disc(x, y, 12, COL_BLUE);
+    }
     for (i = 0; i < 12u; i++) {
         uint32_t d = (i + 12u - k / 2u) % 12u, near = d <= 1u || d == 11u, maj = !d && !(k & 1u), mnr = !d && (k & 1u);
         const felucca_font_t *f = !d ? &FONT_B : near ? &FONT_S : &FONT_XS;   /* (FONT_T has no lower case) */

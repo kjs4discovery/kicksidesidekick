@@ -116,10 +116,10 @@ PRESETS=the sound|SELECT=tempo|ALGO=pages|K1-K4=quick / page|OCT- OCT+=keys' oct
 
 # ---------------------------------------------------------------------------------------------------- THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME (M16)
 @W_FIFTH fit=welcome
-The 12 keys on one wheel, in four short chapters (K1): the chords of a key, key changes, relative minors, and sharps and flats.
+The 12 keys on one wheel, in four chapters (K1): chords of a key, key changes, relative minors, sharps and flats.
 
 @W_GAME fit=welcome
-Can you hear major from minor? Press a key on the left half for MAJOR, on the right half for MINOR. K3: six levels, harder from 1 to 6.
+Can you hear major from minor? Press a key on the left half for MAJOR, the right half for MINOR. K3: six levels, harder from 1 to 6.
 
 @I_F1 fit=info
 Every key has 7 chords built from its own notes. On the circle, its main chords sit side by side: the key, its two neighbours, and the minor chords inside them. Only the diminished chord sits off the wheel.

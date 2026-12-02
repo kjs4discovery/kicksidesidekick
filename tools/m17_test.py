@@ -92,12 +92,12 @@ def states():
         "song-learn": (m5.open_song(0) + P(7000, "PLAY"), "LEARN", V_PLAY, 1, 1, 0, 0),
         "backtrack": (m8.BT + P(5500, "PLAY"), None, V_PLAY, 3, 1, 0, 0),
         "synth": (["4050:e0:3", "4200:PLAY", "4260:PLAY^"] + P(5000, "PLAY") + P(5400, "ARP") + ["6000:C4", "6000:E4"], None, V_SYNTH, 2, 0, 1, 1),
-        "bass-lab": (*th("BASS", P(5800, "PLAY") + P(T, "PLAY")), V_PLAY, 3, 1, 0, 0),
-        "call": (*th("CALL", P(T, "PLAY")), V_PLAY, 3, 1, 0, 0),
-        "sad": (*th("SAD", P(T, "PLAY")), V_PLAY, 3, 1, 0, 0),
-        "comping": (*th("COMP", P(T, "PLAY")), V_PLAY, 3, 1, 0, 0),
-        "circle": (*th("CIRCLE", P(T, "PLAY")), V_PLAY, 3, 0, 0, 0),       # (its own band: the player stays stopped)
-        "game": (*th("GAME", P(T, "PLAY")), V_PLAY, 3, 0, 0, 0),
+        "bass-lab": (*th("BASS", P(5800, "PLAY") + P(T, "PLAY")), V_PLAY, 4, 1, 0, 0),
+        "call": (*th("CALL", P(T, "PLAY")), V_PLAY, 4, 1, 0, 0),
+        "sad": (*th("SAD", P(T, "PLAY")), V_PLAY, 4, 1, 0, 0),
+        "comping": (*th("COMP", P(T, "PLAY")), V_PLAY, 4, 1, 0, 0),
+        "circle": (*th("CIRCLE", P(T, "PLAY")), V_PLAY, 4, 0, 0, 0),       # (its own band: the player stays stopped)
+        "game": (*th("GAME", P(T, "PLAY")), V_PLAY, 4, 0, 0, 0),
     }
 
 
@@ -258,10 +258,11 @@ def test_m17p4(rep):
 def test_m17p2(rep):
     lines, st, check = m5.checker("M17 part 2: COMPING LAB's lights; BASS LAB, MAKE IT SAD; SIMPLE SYNTH")
     ends = [9000 + 47 * i for i in range(10)]
+    BAL_LATE = 2000                      # (BALLAD at 72 BPM: its count-in bar ends later)
     jobs = {}
     for e in ends:
         jobs[f"pop{e}"] = (lambda e: lambda: th_run(f"m17p2-pop{e}", e, "COMP", P(T, "PLAY")))(e)
-        jobs[f"bal{e}"] = (lambda e: lambda: th_run(f"m17p2-bal{e}", e, "COMP", [f"5650:{K2}:-1"] + P(T, "PLAY")))(e)
+        jobs[f"bal{e}"] = (lambda e: lambda: th_run(f"m17p2-bal{e}", e + BAL_LATE, "COMP", [f"5650:{K2}:-1"] + P(T, "PLAY")))(e)
     jobs["bass"] = lambda: th_run("m17p2-bass", 14000, "BASS", P(5800, "PLAY") + P(T, "PLAY"))
     jobs["sad"] = lambda: th_run("m17p2-sad", 14000, "SAD", P(T, "PLAY"))
     settings = P(4600, "GLO") + P(4800, "GLO")
