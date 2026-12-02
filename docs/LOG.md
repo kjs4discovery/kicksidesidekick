@@ -1386,3 +1386,13 @@ Learned / measured:
 Hardware touched: none
 Questions for the planning chat: the 1-bar ending (or a 2-bar one needs a backtrack file change); should MAKE IT SAD get a goal back; the other modal-ish progressions (12 CLASSIC ROCK, 13 HEROIC, 14 BITTERSWEET, 17 ANDALUSIAN) in decisions-M14 M14-11; the website guides need the PRESETS / K4 swap and the renamed modes.
 Next: the user pushes, installs per docs/step-M14-install.md and tries it.
+
+2026-12-02 00:01 — Step M15 (the user's M14 notes; try-it build 0.15.0-m15) —
+Status: done (not installed; nothing pushed: no credentials)
+Did:
+- Part 0: plan and HANDOFF committed (e2e9f67), tag pre-m15 on ff654e6 (local; push failed). Parts 1-7: splash light show, welcome fonts, Great job, key names, silent knobs; THEORY lights from the player's sounding notes; ARP SYNC, LFO SYNC, 7 visualizer views, drum fills and ending; BASS LAB PASSING NOTES / SMOOTH LINE / boogie fix / 50S; COMPING LAB PARTS instant; CALL chord name; MAKE IT SAD K2 toggle and 8 songs; Oh! Susanna 110 BPM. Part 8: docs, tools/m15_test.py, release build, install note. Judgment calls: docs/decisions-M15.md (M15-01..08).
+Learned / measured: release image 567,624 B = 18,104 B app space free (MUST 10,240), RAM 93,116 B = 5,188 B free (new RAM 512 B), CPU worst 36 % (SYNTH). Package build/step-M15/fm1acc-0.15.0-m15.fwsc sha256 50e91d2b...ad3b, FM-1_84001500. m15_test once: 39 PASS, 1 FAIL (a wrong K2 count in the test, fixed, not re-run). A label fix (V squares) came after the run.
+Nothing dropped from the drop order.
+Hardware touched: none
+Questions for the planning chat: the fills and endings are drafts; the V rule at chord level instead of note level (M15-07); the website's Oh! Susanna and the previews are at the old tempo.
+Next: the user pushes, installs per docs/step-M15-install.md (re-send Oh! Susanna) and tries it.

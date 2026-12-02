@@ -276,8 +276,8 @@ static void comp_tick(uint32_t now)
 /* one step's square at (x, y) h high: lh the left hand (its notes labelled with their degree), ch the step's character, hot the playhead's, on the hand sounds */
 __attribute__((noinline)) static void cl_square(int32_t x, int32_t y, int32_t w, int32_t h, int lh, char ch, int hot, int on)
 {
-    static const char DEGC[8] = {'R', 'T', 'F', 'O', 'A', 'S', 'P', 'D'};
-    static const char *const CL_DEG[9] = {"R", "3", "5", "8", "A", "6", "P", "D", "b7"};
+    static const char DEGC[9] = {'R', 'T', 'F', 'O', 'A', 'S', 'P', 'D', 'V'};   /* (M15: V, SMOOTH LINE's nearest chord note, is labelled N) */
+    static const char *const CL_DEG[10] = {"R", "3", "5", "8", "A", "6", "P", "D", "N", "b7"};
     const uint16_t c[3] = {lh ? COL_CH : C_HI, lh ? RGB(40, 112, 168) : DARK_AMB, lh ? RGB(26, 56, 84) : RGB(86, 52, 14)};   /* start, soft, held */
     uint32_t k;
     if (ch == '.') {
@@ -290,7 +290,7 @@ __attribute__((noinline)) static void cl_square(int32_t x, int32_t y, int32_t w,
     }
     cv_rect(x, y, w, h, !on ? C_LINE : ch == '-' ? c[2] : hot ? C_WHITE : ch == 'x' || (ch >= 'A' && ch <= 'Z') || ch == '7' ? c[0] : c[1]);
     if (lh && ch != '-' && on) {
-        for (k = 0; k < 8u && DEGC[k] != (ch & ~0x20); k++)
+        for (k = 0; k < 9u && DEGC[k] != (ch & ~0x20); k++)
             ;
         cv_text(x + (w - text_w(&FONT_T, CL_DEG[k])) / 2, y + (h - 12) / 2, &FONT_T, CL_DEG[k], C_BLACK);
     }

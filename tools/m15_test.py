@@ -173,7 +173,7 @@ def test_m15p2(rep):
         "bass-info": lambda: th_run("m15p2-bass-info", 7600, "BASS", [f"5600:{K2}:-1"] + P(T, "PLAY") + P(T + 1200, "GLO")),
         "comp-parts": lambda: th_run("m15p2-comp-parts", 9250, "COMP", P(T, "PLAY") + P(9000, "EDIT")),
         "comp-parts2": lambda: th_run("m15p2-comp-parts2", 10250, "COMP", P(T, "PLAY") + P(9000, "EDIT") + P(9500, "EDIT")),
-        "comp-boogie": lambda: th_run("m15p2-comp-boogie", 14000, "COMP", [f"5700:{K2}:7"] + P(T, "PLAY")),
+        "comp-boogie": lambda: th_run("m15p2-comp-boogie", 14000, "COMP", [f"5700:{K2}:6"] + P(T, "PLAY")),
         "sad-k1p7": lambda: th_run("m15p2-sad-k1p7", 6600, "SAD", [f"{T}:{K1}:7"]),
         "sad-k1p8": lambda: th_run("m15p2-sad-k1p8", 6600, "SAD", [f"{T}:{K1}:8"]),
         "sad-k1m1": lambda: th_run("m15p2-sad-k1m1", 6600, "SAD", [f"{T}:{K1}:-1"]),
