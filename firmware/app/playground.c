@@ -220,24 +220,18 @@ __attribute__((noinline)) static void pg_stats(void)
 #define SAD_LEVEL_B(c) ((c) == 0u ? 1u : (c) == 1u ? 2u : 4u)
 #define SAD_LEVEL_D(c) ((c) == 0u ? 1u : (c) == 1u ? 2u : 3u)
 
-/* every song, by folder (the library's groups, sorted) and then by title -> ui.fl[0 .. ui.nfl) (the list's own order is rebuilt when SONG LEARN opens) */
+/* M15 (D082): the eight songs, in this order (by title: the library's slugs happy-birthday, saints, auld-lang-syne, clementine, oh-susanna, scarborough-fair, amazing-grace, michael-row);
+ * one the unit does not have is skipped -> ui.fl[0 .. ui.nfl) (the list's own order is rebuilt when SONG LEARN opens). The first is the default */
+static const char *const SAD_SONGS[8] = {"Happy Birthday to You", "When the Saints Go Marching In", "Auld Lang Syne", "Oh My Darling, Clementine", "Oh! Susanna",
+                                         "Scarborough Fair", "Amazing Grace", "Michael, Row the Boat Ashore"};
 __attribute__((noinline)) static void pg_sad_build(void)
 {
-    uint32_t i, f, k = 0, n = lib_count();
+    uint32_t i, k = 0;
     ui.folder = 0;
-    folders_build();                     /* (the categories, sorted, in ui.fname) */
-    for (f = 0; f < ui.nfold; f++)
-        for (i = 0; i < n; i++)
-            if (!lib_is_backtrack(i) && same_text(song_folder(i), ui.fname[f]))
-                ui.fl[k++] = (uint16_t)i;
-    for (i = 0; i < n; i++) {            /* (a category past the 16 the folders keep: after the rest) */
-        uint32_t seen = 0;
-        if (lib_is_backtrack(i))
-            continue;
-        for (f = 0; f < ui.nfold; f++)
-            seen |= (uint32_t)same_text(song_folder(i), ui.fname[f]);
-        if (!seen)
-            ui.fl[k++] = (uint16_t)i;
+    for (i = 0; i < 8u; i++) {
+        uint32_t f = pg_find(SAD_SONGS[i]);
+        if (f != BT_NONE)
+            ui.fl[k++] = (uint16_t)f;
     }
     ui.nfl = k;
     ui.fl_seen = 0;                      /* (never equal to lib_changes + 1: SONG LEARN builds its list again) */
@@ -329,11 +323,7 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
             pg_to_list();
             return;
         }
-        k = pg_find("When the Saints Go Marching In");
-        for (pg.sad_k = 0; pg.sad_k < ui.nfl && k != BT_NONE && ui.fl[pg.sad_k] != k; pg.sad_k++)
-            ;
-        if (pg.sad_k >= ui.nfl)
-            pg.sad_k = 0;
+        pg.sad_k = 0;                    /* the first song */
         pg.sad_cplx = 1;
         pg.sad_lights = 0;
         bt_sound(PG_EPIANO_PRESET);
@@ -440,8 +430,8 @@ __attribute__((noinline)) static void sad_input(int32_t *d)
         pg.last_bar = BT_NONE;
         ui.redraw = 1;
     }
-    if (d[EN_K2]) {                      /* K2: the other mode (right) or the song's own (left); it changes at the next bar */
-        pg.flip = (uint8_t)(d[EN_K2] > 0);
+    if (d[EN_K2]) {                      /* K2: a continuous knob: every detent, either way, toggles MAJOR <-> MINOR (M15); it changes at the next bar */
+        pg.flip ^= (uint8_t)((d[EN_K2] < 0 ? -d[EN_K2] : d[EN_K2]) & 1);
         player_mood(pg.flip ? (pg.sad_minor ? 2 : 1) : 0);
         vpop_show("Mood", pg.flip != pg.sad_minor ? "MINOR" : "MAJOR", player_state() == PL_PLAYING ? "will start at the next bar" : "", pg.flip != pg.sad_minor ? 2u : 1u);
     }
@@ -712,7 +702,7 @@ static const char *pg_do_text(void)
     if (pg.nug == NG_SAD) {
         if (st == PL_STOPPED || st == PL_PAUSED)
             return "Press PLAY to go on";
-        return pg.flip ? "Turn K2 left: hear the original" : "Turn K2 right: hear the other mood";
+        return pg.flip ? "Turn K2 again: hear the original" : "Turn K2: hear the other mood";
     }
     if (pg.goal && st == PL_STOPPED)
         return "PLAY again, or HOME";
@@ -860,6 +850,8 @@ __attribute__((noinline)) static void pg_vis_call(uint32_t now)
     num_cat(t, (round < 3u ? round : 2u) + 1u);
     text_cat(t, "/3");
     text_in(0, 240, 96, &FONT_S, t, C_WHITE);
+    if (ui.s && tk >= 0 && player_state() == PL_PLAYING)   /* M15: the chord playing (as the file spells it), left of CHORUS n/3, from each bar */
+        cv_text(8, 92, &FONT_B, chord_name(song_chord_at(ui.s, (uint32_t)tk)), C_HI);
     cv_blit(0, 56);
 }
 
