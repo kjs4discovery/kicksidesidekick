@@ -394,6 +394,20 @@ int main(void)
         check(vsynth_scale_mask(VSC_MAJOR, 0) == 0xAB5u && vsynth_scale_mask(VSC_MINOR, 9) == vsynth_scale_mask(VSC_MAJOR, 0),
               "A MINOR has the notes of C MAJOR");
         check(vsynth_scale_mask(VSC_PENT_MIN, 9) == vsynth_scale_mask(VSC_PENT_MAJ, 0), "A MIN PENTA has the notes of C MAJ PENTA");
+        {                                 /* M15: CALL & RESPONSE's response lights the blues scale of the key ALGO chose (1 b3 4 b5 5 b7), all 12 keys, ALGO's transposition -5..+6 */
+            int32_t key;
+            for (key = -5; key <= 6; key++) {
+                uint32_t t = (uint32_t)(key + 12) % 12u, want = 0, k;
+                static const uint8_t IV[6] = {0, 3, 5, 6, 7, 10};
+                for (k = 0; k < 6u; k++)
+                    want |= 1u << ((t + IV[k]) % 12u);
+                if (vsynth_scale_mask(VSC_BLUES, t) != want)
+                    bad++;
+            }
+            check(vsynth_scale_mask(VSC_BLUES, 0) == (1u << 0 | 1u << 3 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 10), "the blues scale in C is C Eb F Gb G Bb");
+            check(vsynth_scale_mask(VSC_BLUES, 7) == (1u << 7 | 1u << 10 | 1u << 0 | 1u << 1 | 1u << 2 | 1u << 5), "the blues scale in G is G Bb C Db D F");
+            printf("M15: the blues scale mask of all 12 keys is 1 b3 4 b5 5 b7 (nothing was off: what the user found confusing was the two light levels)\n");
+        }
         check(!bad, "a scale mask is wrong");
         printf("M11 scales: A MINOR = C MAJOR, A MIN PENTA = C MAJ PENTA (the scale guide's masks)\n");
     }

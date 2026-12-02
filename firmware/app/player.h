@@ -61,6 +61,8 @@ uint32_t player_frames(void);             /* audio frames rendered since start-u
 uint32_t player_voices(void);
 uint32_t player_voices_max(void);
 uint32_t player_variant_of(uint32_t layer);
+uint32_t player_sounding(uint32_t l, uint32_t w);   /* M15: layer l's notes sounding (muted: due), a 32-note word w (0..3) */
+uint32_t player_pitch_of(uint32_t l, uint32_t n);   /* M15: a file note as the layer sends it now (transposed, mood) */
 uint32_t player_tempo_of(void);           /* BPM */
 int player_count_in_of(void);
 int player_loop_of(uint32_t *from, uint32_t *to);

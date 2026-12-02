@@ -218,57 +218,25 @@ static const char *cl_do_text(void)
     return b;
 }
 
-/* the pitch class (0..11 in the file's key) the bass letter `ch` sounds in file bar `bar` */
-static uint32_t cl_pc(const struct song *s, uint32_t bar, char ch)
-{
-    uint32_t nb = bar + 1u > ui.b_bar ? ui.a_bar : bar + 1u;
-    return song_bass_pc(s, song_chord_at(s, bar * s->bar_ticks), song_chord_at(s, nb * s->bar_ticks), ch);
-}
-
-/* the key lights (the bass note due now bright, the next dim; the chord's tones at the middle level): 100 ms ahead, as BACKTRACK's chords */
+/* the key lights (M15): the exact keys of the notes sounding, from the player's note-ons and note-offs, so a rest is dark and the lights follow the rhythm: the bass
+ * note (bright; BASS LAB's YOUR TURN: the note due), the harmony's voicing (the middle level under the bass in BOTH). A part muted with EDIT is never lit. The next
+ * bass note shows dim in its last beat */
 __attribute__((noinline)) static void cl_lights(void)
 {
-    const struct song *s = ui.s;
-    int32_t tk = player_tick(PL_LEAD_CHORD_MS);
+    int32_t tk = player_tick(0);
+    uint32_t mode = cl.bass ? 2u : cl.lights, b = 0, h = 0;   /* 0 BOTH 1 HARMONY 2 BASS 3 OFF */
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
-    if (!s || tk < 0 || player_state() != PL_PLAYING || pg.phase == PH_HOOK)
+    if (!ui.s || tk < 0 || player_state() != PL_PLAYING || pg.phase == PH_HOOK || mode == 3u)
         return;
-    {
-        uint32_t bt_ = s->bar_ticks, bar = (uint32_t)tk / bt_, lv = bt.cplx - 1u, len = COMP_PATS[bt.style].steps * 4u, step = (uint32_t)tk % bt_ * len / bt_, i, j;
-        const char *lh = comp_bar(COMP_PATS[bt.style].lh[lv], len, bar & 1u);
-        uint32_t mode = cl.bass ? 2u : cl.lights;   /* 0 BOTH 1 HARMONY 2 BASS 3 OFF */
-        if (mode == 3u)
-            return;
-        if (mode != 1u) {   /* the bass line: the note due now, the next */
-            char ch = 0;
-            for (i = step + 1u; i-- > 0;)
-                if (lh[i] != '.' && lh[i] != '-') {
-                    ch = lh[i];
-                    break;
-                }
-            if (ch)
-                ui.lit_keys = keys_of(1u << (((cl_pc(s, bar, ch) + (uint32_t)(ui.key + 12))) % 12u));
-            for (j = step + 1u; j < len && (lh[j] == '.' || lh[j] == '-'); j++)
-                ;
-            if (j < len) {
-                ui.dim_keys = keys_of(1u << (((cl_pc(s, bar, lh[j]) + (uint32_t)(ui.key + 12))) % 12u)) & ~ui.lit_keys;
-            } else {                     /* the first note of the next bar */
-                uint32_t nb = bar + 1u > ui.b_bar ? ui.a_bar : bar + 1u;
-                const char *nl = comp_bar(COMP_PATS[bt.style].lh[lv], len, nb & 1u);
-                for (j = 0; j < len && (nl[j] == '.' || nl[j] == '-'); j++)
-                    ;
-                if (j < len)
-                    ui.dim_keys = keys_of(1u << (((cl_pc(s, nb, nl[j]) + (uint32_t)(ui.key + 12))) % 12u)) & ~ui.lit_keys;
-            }
-        }
-        if (mode == 0u || mode == 1u) {  /* the chord's tones (BOTH: at the middle level under the bass note) */
-            uint32_t m = rot(song_cevt_mask(s, song_chord_at(s, bar * bt_)), (uint32_t)(ui.key + 12));
-            if (mode == 1u)
-                ui.lit_keys = keys_of(m);
-            else
-                ui.mid_keys = keys_of(m) & ~ui.lit_keys;
-        }
+    if (mode != 1u && (cl.bass || !(ui.muted >> L_BASS & 1u))) {
+        b = sounding_keys(L_BASS);
+        ui.dim_keys = next_key(L_BASS, tk) & ~b;
     }
+    if (mode < 2u && !(ui.muted >> L_HARM & 1u))
+        h = sounding_keys(L_HARM);
+    ui.lit_keys = mode == 1u ? h : b;
+    if (mode == 0u)
+        ui.mid_keys = h & ~b;
 }
 
 static void comp_tick(uint32_t now)

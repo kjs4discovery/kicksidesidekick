@@ -462,34 +462,11 @@ __attribute__((noinline)) static void sad_input(int32_t *d)
         pg_tempo_turn(d[EN_SELECT]);
 }
 
-/* SAD's key lights (K4): the chord's tones, the melody's note or the bass's note, in the mood sounding and the key now */
-__attribute__((noinline)) static void sad_lights_set(int32_t tk)
+/* SAD's key lights (K4): the exact keys of the notes the chosen layer sounds now, in the mood and key sounding, in its rhythm (M15: from the player's note-ons) */
+__attribute__((noinline)) static void sad_lights_set(void)
 {
-    const struct song *s = ui.s;
-    uint32_t l, n, at, i, root = s->key_root;
-    uint8_t v[SONG_VOICING_NOTES];
-    if (pg.sad_lights == 3u)
-        return;
-    if (pg.sad_lights == 0u) {           /* HARMONY: the chord playing, the next one dim in its last beat */
-        uint32_t k = song_chord_at(s, (uint32_t)(tk > 0 ? tk : 0)), m = 0, m2 = 0, c;
-        for (c = 0; c < 12u; c++) {
-            if (song_cevt_mask(s, k) >> c & 1u)
-                m |= 1u << (pg_mood_note(c + 12u, root, pg.snd ? (pg.sad_minor ? 2u : 1u) : 0u) % 12u);
-            if (k + 1u < s->ncevt && song_cevt_mask(s, k + 1u) >> c & 1u)
-                m2 |= 1u << (pg_mood_note(c + 12u, root, pg.snd ? (pg.sad_minor ? 2u : 1u) : 0u) % 12u);
-        }
-        ui.lit_keys = keys_of(rot(m, (uint32_t)(ui.key + 12)));
-        if (tk > 0 && (uint32_t)tk % s->bar_ticks >= s->bar_ticks - s->ppq)
-            ui.dim_keys = keys_of(rot(m2, (uint32_t)(ui.key + 12))) & ~ui.lit_keys;
-        return;
-    }
-    l = pg.sad_lights == 1u ? L_MELODY : L_BASS;   /* MELODY, BASS: the note of the attack now */
-    n = attack_notes(l, tk, 0, v, SONG_VOICING_NOTES, &at);
-    if (n) {
-        uint32_t note = pick_note(l, v, n);
-        i = pg_mood_note(note, root, pg.snd ? (pg.sad_minor ? 2u : 1u) : 0u);
-        ui.lit_keys = key_bit(moved(i));
-    }
+    if (pg.sad_lights != 3u)
+        ui.lit_keys = sounding_keys(pg.sad_lights == 0u ? L_HARM : pg.sad_lights == 1u ? L_MELODY : L_BASS);
 }
 
 /* ------------------------------------------------------------------ CALL & RESPONSE --- */
@@ -915,11 +892,13 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
 }
 
 /* ---------------------------------------------------------------- the clock --- */
+/* CALL & RESPONSE's response: the blues scale of the key ALGO chose (1 b3 4 b5 5 b7: in C, C Eb F Gb G Bb), as pitch classes */
+static uint32_t blues_mask(void) { return vsynth_scale_mask(VSC_BLUES, (uint32_t)(ui.key + 12) % 12u); }
+
 __attribute__((noinline)) static void pg_lights(uint32_t now)
 {
     const struct song *s = ui.s;
     int st = player_state();
-    uint32_t sc, blue;
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
     if (pg.cele_t && now - pg.cele_t < PG_SWEEP_MS) {   /* the key-light sweep: left to right and back, about a second */
         uint32_t t = now - pg.cele_t, p = t < PG_SWEEP_MS / 2u ? t * 26u / (PG_SWEEP_MS / 2u) : (PG_SWEEP_MS - t) * 26u / (PG_SWEEP_MS / 2u);
@@ -930,15 +909,12 @@ __attribute__((noinline)) static void pg_lights(uint32_t now)
         return;
     if (pg.nug == NG_CALL) {
         if (pg.resp) {                   /* the response: the blues scale, the blue notes (b3, b5, b7) brighter */
-            sc = vsynth_scale_mask(VSC_BLUES, (uint32_t)(ui.key + 12) % 12u);
-            blue = rot(0x448u, (uint32_t)(ui.key + 12));
-            ui.lit_keys = keys_of(blue);
-            ui.mid_keys = keys_of(sc & ~blue);
-        } else if (pg.cr_note) {         /* the call: the note of the riff that sounds now */
-            ui.lit_keys = keys_of(1u << ((pg.cr_note & 0x7Fu) % 12u));
+            ui.lit_keys = keys_of(blues_mask());   /* (M15: every allowed key fully lit, in every octave) */
+        } else if (pg.cr_note) {         /* the call: the exact key of the harmonica's note that sounds now */
+            ui.lit_keys = key_bit(pg.cr_note & 0x7Fu);
         }
     } else if (pg.nug == NG_SAD) {
-        sad_lights_set(player_tick(PL_LEAD_CHORD_MS));
+        sad_lights_set();
     }
 }
 

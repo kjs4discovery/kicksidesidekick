@@ -18,3 +18,11 @@ THEORY pages: the key's name as spelled in the key now ("Eb", "F#": the firmware
 the name without " major" / " minor" (a minor progression: "Am"). Silent controls (a knob with no job: the NOT IMPLEMENTED pop-up through `popup_open`): CALL & RESPONSE's K1-K4 (silent
 before), THEORY PLAYGROUND's list (every knob but SELECT). BASS LAB, COMPING LAB and MAKE IT SAD use all seven knobs (K1-K4, PRESETS, ALGO, SELECT); their free buttons already opened the pop-up
 (learn_jobs). CALL & RESPONSE's SEQ, EDIT and SELECT-as-a-button likewise.
+
+**M15-04 (Part 2) THEORY lights follow the notes.** The cause was the pitch-class masks. Now the player keeps the notes sounding per layer (its `active` set, which already existed to release notes) and
+the UI lights `key_bit(note)` of each (SONG LEARN's method; folded into the 27 keys once; BASS LAB's keys are one octave down through ui.oct, so the fold lands there). The note-on lights, the note-off
+darkens, so rests are dark. A muted layer's note-ons now also set its bit in `active` (never sent; note-offs release as before), so BASS LAB's YOUR TURN shows the bass note due; COMPING LAB skips a layer
+muted with EDIT (`ui.muted`). BASS LAB: one bass key, next note dim when it comes within a beat (`next_key`, the file's next attack through `player_pitch_of`). COMPING LAB: BOTH = bass bright + harmony
+voicing at the middle level, HARMONY / BASS one layer, OFF. MAKE IT SAD: the chosen layer's sounding notes (mood, transposition and voicing are the player's, so exactly what is heard; no dim next note).
+CALL & RESPONSE: the call lights `key_bit` of the harmonica's note; the response lights the blues scale of ALGO's key, all fully lit, every octave (`blues_mask`). The blues mask was right for all 12
+keys (host test in tools/vsynth_test.c); only the two light levels were confusing. Cost: +0 B RAM (player_stats +4 B), the image shrank 224 B.

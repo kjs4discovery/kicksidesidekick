@@ -855,6 +855,34 @@ static uint32_t key_bit(uint32_t n)
     return 1u << k;
 }
 
+/* M15: the keys of the notes sounding in layer l (a muted layer: due), each its real key (key_bit, folded into the 27 once): THEORY's lights follow the
+ * notes, in rhythm; the player's note-on lights it, its note-off darkens it */
+static uint32_t sounding_keys(uint32_t l)
+{
+    uint32_t w, m = 0;
+    for (w = 0; w < 4u; w++) {
+        uint32_t b = player_sounding(l, w);
+        while (b) {
+            m |= key_bit(w * 32u + (uint32_t)__builtin_ctz(b));
+            b &= b - 1u;
+        }
+    }
+    return m;
+}
+
+/* the key of layer l's next attack (its lowest note), if it comes within a beat of tick tk: shown dim */
+static uint32_t next_key(uint32_t l, int32_t tk)
+{
+    uint8_t v[SONG_VOICING_NOTES];
+    uint32_t at, n;
+    if (!ui.s || tk < 0)
+        return 0;
+    n = attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &at);
+    if (!n || (int32_t)at - tk > (int32_t)ui.s->ppq)
+        return 0;
+    return key_bit(player_pitch_of(l, pick_note(L_BASS, v, n)));
+}
+
 /* the voicing of chord event k for the harmony's level (L1: level 1, L2 and L3: level 2), moved to the key now */
 /* the voicing level the harmony's level shows (CEVT: 1 root position, 2 inversions). M4's ladder (3 to 5 levels): L1,
  * L2 root position, L3 to L5 inversions; an older song (2 levels): L2 inversions */

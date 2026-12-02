@@ -343,6 +343,9 @@ static void seek_all(int32_t tick)
             idx[l] = song_seek(stream(l), tick > 0 ? (uint32_t)tick : 0);
 }
 
+/* M15: the notes sounding in layer l (a muted layer: due), 32 notes a word (0..3), for the key lights; the note as the layer sends it */
+uint32_t player_sounding(uint32_t l, uint32_t w) { return l < SONG_LAYERS ? active[l][w & 3u] : 0u; }
+
 /* the note as sent: transposed, except on the percussion channel (its notes are drums, not pitches) */
 static uint32_t pitch(uint32_t l, uint32_t n)
 {
@@ -383,6 +386,7 @@ static void dispatch(uint32_t l, const struct song_event *e)
         uint32_t vel = e->d2;
         if (mute_cur >> l & 1u) {
             player_stats.notes_skipped[l]++;
+            active[l][w] |= bit;          /* M15: due, not sounding (never sent): the key lights show what a muted part plays (BASS LAB's YOUR TURN) */
             return;
         }
         if (gap_on && pg_in_gap((int32_t)e->tick - gap_origin, song->bar_ticks)) {   /* M12: stop-time: no new notes in the gap */
@@ -419,6 +423,8 @@ static void dispatch(uint32_t l, const struct song_event *e)
         send(l, e->status, e->d1, e->d2);
     }
 }
+
+uint32_t player_pitch_of(uint32_t l, uint32_t n) { return pitch(l, n); }   /* M15: a file note as the layer sends it now (the key lights' next note) */
 
 /* every event with tick < limit, within this block's budget */
 static void run_events(int32_t limit)
