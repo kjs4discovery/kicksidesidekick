@@ -10,8 +10,10 @@
 #   .venv/bin/python -I tools/m16_test.py [--only m16p1,..] [--pkg PKG] [--out DIR]   -> DIR/report.md (default build/emu/m16)
 import argparse
 import math
+import os
 import shutil
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -243,12 +245,17 @@ def test_m16p3(rep):
     jobs["cycle"] = lambda: sy_run("m16p3-cycle", 6600, scl(7))
     # the fuzz: E-GUITAR (preset 2, FUZZ as stored), EDS (6) and POTATO (5) with FUZZ turned to the top (FX page 3, K4); this package and 0.15.0's
     fuzz = {"E-GUITAR": (1, False), "EDS": (5, True), "POTATO": (4, True)}
+    old_flash = m5.OUT / "flash" / "empty-old.bin"          # (0.15.0 needs a flash image of its own: the emulator boots the app a flash image holds)
+    if OLD_PKG.exists():
+        old_flash.unlink(missing_ok=True)
+        subprocess.run([str(m5.EMU), "--fwsc", str(OLD_PKG), "--flash", str(old_flash), "--bench", "1500"], env={**os.environ, "FM1_BENCH_NOKEYS": "1"},
+                       capture_output=True, check=True)
     for nm, (k, up) in fuzz.items():
         ev = [f"4500:{PRE}:{k}"] + ((P(4800, "FX") + P(5000, "FX") + P(5200, "FX") + [f"5400:{K4}:127"] + P(5600, "HOME")) if up else []) + key(7000, "A3", 1000)           # (the keys are F3..G5)
         jobs[f"fz-{nm}"] = (lambda ev, nm: lambda: sy_run(f"m16p3-fz-{nm}", 8400, ev))(ev, nm)
         if OLD_PKG.exists():
             jobs[f"fzold-{nm}"] = (lambda ev, nm: lambda: m5.run(f"m16p3-fzold-{nm}", 8400, ["4050:e0:3", "4200:PLAY", "4260:PLAY^"] + ev, mode=None,
-                                                                     flash="empty11", pkg=OLD_PKG))(ev, nm)
+                                                                     flash=old_flash, pkg=OLD_PKG))(ev, nm)
     R = run_all(jobs, 4)
     S = {k: v["stats"] for k, v in R.items()}
     check(all(not r["halt"] for r in R.values()), f"{len(R)} SIMPLE SYNTH runs: no halt")
@@ -303,7 +310,6 @@ PARTS = {"m16p1": test_m16p1, "m16p2": test_m16p2, "m16p3": test_m16p3, "m16p4":
 
 
 def main():
-    import subprocess
     import time
     ap = argparse.ArgumentParser()
     ap.add_argument("--only")

@@ -1396,3 +1396,18 @@ Nothing dropped from the drop order.
 Hardware touched: none
 Questions for the planning chat: the fills and endings are drafts; the V rule at chord level instead of note level (M15-07); the website's Oh! Susanna and the previews are at the old tempo.
 Next: the user pushes, installs per docs/step-M15-install.md (re-send Oh! Susanna) and tries it.
+
+2026-12-02 13:21 — Step M16 (making room; the user's M15 notes; THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME; try-it build 0.16.0) —
+Status: done (not installed; push: see below)
+Did:
+- Part 0: plan and HANDOFF committed (1b843a4), tag pre-m16 on 98e4525. Part 1: COLD (minsize) in the audio units, band styles and drum patterns packed (verified equal), texts byte-pair coded, help screens packed. Part 2: one random source (.noinit RAM, timer, MASTER pot), 9 splash shows, "Press PLAY to continue" / "PLAY resume", banners 3 px shorter, BASS LAB's octave fit and bass register, lights bridged over folds, a new fuzz. Part 3: MAKE IT SAD at once, 12 C&R riffs + E-SITAR, COMPING LAB split lights, BASS LAB welcome on two pages, root label gone. Part 4: SIMPLE SYNTH views and drum strip. Parts 5-6: the two nuggets (firmware/app/fifths.c). Part 7: reference.md, controls.md, version 0.16.0. Part 8: tools/rnd_test.c, tools/m16_test.py, release build twice, install note. Judgment calls: docs/decisions-M16.md (M16-01..22).
+- Found and fixed during the build: an exception on opening BASS LAB (the new octave fit asked the player before it had the song).
+Learned / measured:
+- Release image 573,356 B = 12,372 B app space free (MUST 10,240), Part 1 saved 5,968 B; RAM .data+.bss 93,420 B = 4,884 B free (new RAM 304 B); CPU 37 % (SYNTH worst), 23 % (CIRCLE). Package build/step-M16/fm1acc-0.16.0.fwsc sha256 7078a9688363111f455df1efe070a26820ef91b92d528d7faf2b0fca4a686ee0 (two builds), FM-1_84001600.
+- Host tests pass (texts, comp, playground, rnd, vsynth). m16_test via the test-runner: first run broke on a test bug (a note below the keyboard), no report; fixed and run once more: 46 PASS, 0 FAIL. Its 0.15.0 fuzz column was vacuous (flash image); measured separately: EDS / POTATO spikes about 20 dB lower, E-GUITAR rms -4.7 dB.
+- The emulator boots the app a flash image holds: comparing an old package needs a flash image made by that package (earlier test scripts that pass pkg= with a new package's flash would have the same fault).
+- The emulator is deterministic (same splash seed every boot).
+- Dropped: nothing from the drop order.
+Hardware touched: none
+Questions for the planning chat: E-GUITAR's loudness after the new fuzz; which "R" was meant on BASS LAB's LISTEN screen (we removed the root label); BASS LAB's bass register now moves with the key (OK by ear?).
+Next: the user pushes, installs per docs/step-M16-install.md and tries it.

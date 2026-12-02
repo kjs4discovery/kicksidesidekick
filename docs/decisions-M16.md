@@ -55,3 +55,13 @@ Drum strip: 6 px a lane for the pattern's instruments (and a fill's), the bar pl
 **M16-20 (budget)** No drop was needed: every item of the drop order is in.
 
 **M16-21 (Part 8) The smoke run was made twice.** The first run of tools/m16_test.py on the final package broke in part 3 on a bug in the test (the fuzz check played "E3", below the keyboard's lowest key F3, so there was no sound to measure, in 0.15.0's runs too) before it had written any report: no result of any part. The test was fixed (A3; a part that breaks no longer loses the report) and run once more, in full, on the same package.
+
+**M16-22 (Part 8, Part 2.5) The fuzz in the emulator.** In the smoke run's report the "0.15.0" fuzz figures are NOT 0.15.0's: the emulator boots the app a flash image holds, and the test gave the old package a flash image made by the new one, so both columns are 0.16.0 (equal to the digit). The 0.16.0 figures and the pass are valid. Measured afterwards, outside the smoke run, each package on a flash image of its own (one note A3, 16-bit output at the emulator's volume; EDS and POTATO with FUZZ turned to 74; peak of the first 5 ms / peak 0.3-0.9 s / their ratio / rms / brightness):
+
+| Sound | 0.15.0 | 0.16.0 |
+|---|---|---|
+| E-GUITAR (FUZZ 35) | 1,905 / 1,732 / 1.10 / 608 / .097 | 1,070 / 1,034 / 1.03 / 354 / .107 |
+| EDS | 23,656 / 16,686 / 1.42 / 868 / .137 | 2,079 / 2,182 / 0.95 / 755 / .103 |
+| POTATO | 22,583 / 15,954 / 1.42 / 886 / .264 | 2,002 / 2,617 / 0.76 / 818 / .268 |
+
+0.15.0's spikes (23,000 against an rms of 870, at the note's start and again while it is held) are gone: the highest peak is about 20 dB lower on EDS and POTATO. The level (rms) is -1.2 dB on EDS, -0.7 dB on POTATO and **-4.7 dB on E-GUITAR**: if E-GUITAR now sounds too quiet, FZ_MAKE in vsynth.c is the make-up. The user judges by ear. tools/m16_test.py now makes the old package its own flash image (changed after the run, not re-run).
