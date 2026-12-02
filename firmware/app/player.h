@@ -221,6 +221,7 @@ struct player_stats {
     uint32_t arp_grid_off, lfo_sync;      /* SYNC arp: steps fired (count) and the distance (control ticks, signed) of the last from the drums' grid; the LFO's sync rate now (0 none) */
     /* M16 (tools/m16_test.py) */
     uint32_t rnd_seed;                    /* the random source's value at the splash's pick */
+    uint32_t viz;                         /* SIMPLE SYNTH's box: the view's height | the strip's instruments << 8 | the step << 16 | the mountains << 24 */
     uint32_t cr_riffs;                    /* CALL & RESPONSE: this chorus's A | B << 8 | chorus << 16 | the riffs used << 20 */
     uint32_t key_bridges, bass_fit;       /* frames a folded key stayed lit through; BASS LAB: the keys' octave chosen (+8) | the loop's lowest << 8 | highest << 16 | notes outside << 24 */
 };

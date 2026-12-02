@@ -32,7 +32,7 @@ static uint32_t pg_pos(uint32_t pg)
 }
 enum { M_LEARN, M_BACKTRACK, M_THEORY, M_SYNTH, MODES };   /* M8: the mode screen's choices, in order (M11: THEORY before SYNTH) */
 /* M15: the visualizer box's views, SCL cycles them */
-enum { VW_WAVE, VW_EQ, VW_VOICES, VW_XY, VW_SYNTHWAVE, VW_FIREWORKS, VW_RIPPLES, VW_OFF, VW_N };
+enum { VW_WAVE, VW_EQ, VW_VOICES, VW_XY, VW_SYNTHWAVE, VW_FIREWORKS, VW_OFF, VW_N };
 #define QUICK_MS 1200u                   /* the bottom row shows a quick knob's value this long */
 #define SY_SET_ROWS 3u                   /* SYNTH's settings: drum volume, drum kit, (M11) hold */
 static const uint8_t QUICK[4] = {VP_CUT, VP_RES, VP_REV_MIX, VP_DLY_MIX};
@@ -619,7 +619,7 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
                                                                     : synth_page(SY_PAGE, PG_FX1);
     if (down & 1u << B_LFO)              /* M11: the LFO + GLIDE page (from the main screen or any page); on it: the main screen */
         sy.scr == SY_PAGE && sy.page == PG_LFO ? synth_page(SY_MAIN, 0) : synth_page(SY_PAGE, PG_LFO);
-    if (down & 1u << B_SEL) {            /* M15: SCL cycles the views: WAVEFORM, EQ, VOICES, STEREO XY, SYNTHWAVE, FIREWORKS, RIPPLES, OFF; the name shows 1 s; the light is on while a view is */
+    if (down & 1u << B_SEL) {            /* M15: SCL cycles the views: WAVEFORM, EQ, VOICES, STEREO XY, SYNTHWAVE, FIREWORKS, OFF (M16: RIPPLES gone); the name shows 1 s; the light is on while a view is */
         sy.vw = (uint8_t)((sy.vw + 1u) % VW_N);
         sy.scope = sy.vw != VW_OFF;
         vsynth_scope(sy.scope);
@@ -760,7 +760,7 @@ static int synth_dirty(uint32_t now)
 {
     uint32_t h = synth_hash(now);
     if (!ui.redraw && h == sy.shown) {
-        if (sy.scope && sy.scr == SY_MAIN && now - sy.scope_ms >= 66u && !vpop.open) {   /* M14: the waveform box: 15 frames a second, the rest of the screen as it is */
+        if ((sy.scope || synth_drums_on()) && sy.scr == SY_MAIN && now - sy.scope_ms >= 66u && !vpop.open) {   /* M14: the waveform box: 15 frames a second, the rest of the screen as it is */
             sy.scope_only = 1;
             return 1;
         }
@@ -837,17 +837,22 @@ static void synth_drum_line(uint32_t now, int32_t y)
 /* SCL cycles the views (this session only: sy.vw lasts until power-off, a mode left and entered again keeps it). The box is 220 x 100 at y 84 (M14's was 220 x 34); it is on
  * by default. All of it is drawn from vsynth's ring (the output's left and right, 11 kHz, 384 samples left / the newest 192 right: M14's ring plus 384 B), its voices and its
  * note-on log; the audio interrupt only writes the ring. */
-static const char *const VW_NAME[VW_N] = {"WAVEFORM", "EQ", "VOICES", "STEREO XY", "SYNTHWAVE", "FIREWORKS", "RIPPLES", "OFF"};
+static const char *const VW_NAME[VW_N] = {"WAVEFORM", "EQ", "VOICES", "STEREO XY", "SYNTHWAVE", "FIREWORKS", "OFF"};
 #define VZ_Y 84
 #define VZ_H 100
 static const uint16_t VZ_COL[6] = {RGB(255, 90, 90), RGB(255, 200, 60), RGB(110, 230, 120), RGB(90, 170, 255), RGB(220, 120, 255), RGB(255, 255, 255)};
 static struct {
-    uint8_t eq_h[10], eq_pk[10], vm[8];  /* EQ's bars and their peak caps; VOICES' meters (px) */
-    uint8_t flash, shake, lv, nfw;       /* SYNTHWAVE's horizon flash (frames), RIPPLES' shake, the output level (0..100), the next firework slot */
-    uint8_t nrp, pad_;                   /* the next ripple slot */
+    uint8_t eq_h[10], eq_pk[10], vm[8];  /* EQ's bars and their peak caps; VOICES' meters (px, by voice) */
+    uint8_t flash, kick, lv, nfw;        /* SYNTHWAVE's horizon flash and kick flash (frames), the output level (0..100), the next firework slot */
     struct { uint8_t x, y, age, col, sz; } fw[4];   /* FIREWORKS: up to 4 bursts (age 0..14, 0xFF: none) */
-    struct { uint8_t x, age; } rp[6];    /* RIPPLES (age 0..20, 0xFF: none) */
-    uint32_t seen, drums;                /* the note-on log read so far; the drum hits seen */
+    uint32_t seen, kicks;                /* the note-on log read so far; the kicks seen */
+    int32_t h;                           /* the view's height now (VZ_H; less above the drum strip) */
+    /* SYNTHWAVE (M16) */
+    uint8_t ln_pos[6], ln_pc[6];         /* a note's coloured grid line on its way down (pos 1..255, 0: none), its pitch class */
+    uint8_t nln, rate, mh, star;         /* the next line; how fast you play (0..255, falls away); the mountains' height; the shooting star's frames left */
+    uint8_t run_lo, run_last, run_n;     /* a run upwards: its first and last note, its length */
+    uint32_t gph, ms, note_ms;           /* the grid's phase (1/256 beat), the last frame's time, the last note-on's */
+    uint32_t played, car_at, car_t0, surf_t0, surf_last;   /* ms played; when the next car is due; the car's and the surfer's start (0: none); the last surf */
 } vz;
 
 static void vz_reset(void)
@@ -856,37 +861,50 @@ static void vz_reset(void)
     uint32_t i;
     for (i = 0; i < 4u; i++)
         vz.fw[i].age = 0xFFu;
-    for (i = 0; i < 6u; i++)
-        vz.rp[i].age = 0xFFu;
     for (i = 0; i < 10u; i++)
         vz.eq_h[i] = vz.eq_pk[i] = 0;
     for (i = 0; i < 8u; i++)
         vz.vm[i] = 0;
+    for (i = 0; i < 6u; i++)
+        vz.ln_pos[i] = 0;
     vz.seen = vsynth_note_log(lg);
-    vz.drums = synth_drum_hits();
-    vz.flash = vz.shake = vz.lv = 0;
+    vz.kicks = synth_drum_kicks();
+    vz.flash = vz.kick = vz.lv = vz.rate = vz.mh = vz.star = vz.run_n = 0;
+    vz.car_t0 = vz.surf_t0 = 0;
+    vz.h = VZ_H;
 }
 
-static void vz_note_on(uint32_t note)
+static void vz_note_on(uint32_t note, uint32_t now)
 {
-    uint32_t h = note * 2654435761u + vz.seen * 40503u, y = 86u - (note > 36u ? (note - 36u > 60u ? 60u : note - 36u) : 0u) * 70u / 60u;
     vz.flash = 3;
-    vz.fw[vz.nfw & 3u].x = (uint8_t)(24u + (h >> 8) % 172u);
-    vz.fw[vz.nfw & 3u].y = (uint8_t)(y < 16u ? 16u : y);
+    vz.fw[vz.nfw & 3u].x = (uint8_t)(30u + rnd_below(180u));      /* M16: anywhere, clear of the edges */
+    vz.fw[vz.nfw & 3u].y = (uint8_t)(18u + rnd_below(44u));
     vz.fw[vz.nfw & 3u].age = 0;
     vz.fw[vz.nfw & 3u].col = (uint8_t)(note % 12u / 2u);
     vz.fw[vz.nfw & 3u].sz = (uint8_t)(2u + vz.lv / 40u);
     vz.nfw++;
-    vz.rp[vz.nrp % 6u].x = (uint8_t)(10u + (note > 36u ? (note - 36u > 60u ? 60u : note - 36u) : 0u) * 190u / 60u);
-    vz.rp[vz.nrp % 6u].age = 0;
-    vz.nrp++;
+    vz.ln_pos[vz.nln % 6u] = 1;
+    vz.ln_pc[vz.nln % 6u] = (uint8_t)(note % 12u);
+    vz.nln++;
+    vz.rate = (uint8_t)(vz.rate > 223u ? 255u : vz.rate + 32u);
+    if (note > vz.run_last && now - vz.note_ms < 500u) {         /* a fast run upwards: an octave or more of it: a shooting star */
+        if (++vz.run_n >= 3u && note - vz.run_lo >= 12u && !vz.star)
+            vz.star = 14, vz.run_n = 0, vz.run_lo = (uint8_t)note;
+    } else {
+        vz.run_lo = (uint8_t)note;
+        vz.run_n = 0;
+    }
+    vz.run_last = (uint8_t)note;
+    vz.note_ms = now;
 }
 
 /* the views' state a frame: the level, the note-ons since the last frame, the animations' ages */
-static void vz_step(void)
+static void vz_step(uint32_t now)
 {
     uint8_t lg[8];
-    uint32_t n = vsynth_note_log(lg), i, m = 0, h = synth_drum_hits();
+    uint32_t n = vsynth_note_log(lg), i, m = 0, k = synth_drum_kicks(), dt = now - vz.ms;
+    dt = dt > 200u ? 66u : dt;
+    vz.ms = now;
     for (i = 0; i < 64u; i++) {
         int32_t v = vsynth_scope_at(VS_SCOPE_N - 1u - i);
         m += (uint32_t)(v < 0 ? -v : v);
@@ -896,19 +914,48 @@ static void vz_step(void)
     if (n - vz.seen > 8u)
         vz.seen = n - 8u;
     for (; vz.seen != n; vz.seen++)
-        vz_note_on(lg[vz.seen & 7u]);
+        vz_note_on(lg[vz.seen & 7u], now);
     for (i = 0; i < 4u; i++)
         if (vz.fw[i].age != 0xFFu && ++vz.fw[i].age >= 14u)
             vz.fw[i].age = 0xFFu;
-    for (i = 0; i < 6u; i++)
-        if (vz.rp[i].age != 0xFFu && ++vz.rp[i].age >= 20u)
-            vz.rp[i].age = 0xFFu;
     if (vz.flash)
         vz.flash--;
-    if (h != vz.drums)
-        vz.shake = 3, vz.drums = h;
-    else if (vz.shake)
-        vz.shake--;
+    if (k != vz.kicks)
+        vz.kick = 3, vz.kicks = k;
+    else if (vz.kick)
+        vz.kick--;
+    vz.rate = (uint8_t)(vz.rate - (vz.rate + 23u) / 24u);
+    vz.gph += dt * sy.bpm * (64u + vz.rate) / (60000u * 64u / 256u);
+    for (i = 0; i < 6u; i++)
+        if (vz.ln_pos[i])
+            vz.ln_pos[i] = (uint8_t)(vz.ln_pos[i] > 244u - vz.rate / 16u ? 0u : vz.ln_pos[i] + 10u + vz.rate / 16u);
+    {                                    /* the mountains: as high as the chord held is big */
+        uint32_t held = (uint32_t)__builtin_popcount(ui.keys), want = held < 2u ? 0u : held > 5u ? 32u : held * 7u - 3u;
+        vz.mh = (uint8_t)(vz.mh < want ? vz.mh + 3u > want ? want : vz.mh + 3u : vz.mh > want + 2u ? vz.mh - 2u : want);
+    }
+    if (vz.star)
+        vz.star--;
+    /* the longer you play: a car after 2 minutes (and each 2 more), the palms after 5; now and then the mascot surfs by (at most once in 3 minutes) */
+    if (now - vz.note_ms < 5000u) {
+        vz.played += dt;
+        if (!vz.car_at)
+            vz.car_at = 120000u;
+        if (vz.played >= vz.car_at)
+            vz.car_at += 120000u, vz.car_t0 = now;
+        if (!vz.surf_t0 && now - vz.surf_last >= 180000u && !rnd_below(600u))
+            vz.surf_t0 = vz.surf_last = now;
+    }
+}
+
+static void vr(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)   /* cv_rect in the view's coordinates (0..VZ_H), squeezed to its height now, inside the box */
+{
+    int32_t y0 = y * vz.h / VZ_H, y1 = (y + h) * vz.h / VZ_H;
+    if (x < 11)
+        w -= 11 - x, x = 11;
+    if (x + w > 229)
+        w = 229 - x;
+    if (w > 0)
+        cv_rect(x, y0, w, y1 > y0 ? y1 - y0 : 1, c);
 }
 
 /* one band of the box: rows y .. y + h of the 100, a view at a time (the canvas holds 144 rows: all in one) */
@@ -928,11 +975,11 @@ static void vz_wave(void)
     }
     if (peak < 400u)                                      /* (silence: a flat line, not the noise floor scaled up) */
         peak = 400u;
-    cv_rect(11, 50, 218, 1, C_LINE);
+    vr(11, 50, 218, 1, C_LINE);
     prev = 50;
     for (i = 0; i < n; i++) {
         int32_t y = 50 - (int32_t)vsynth_scope_at(start + i) * 44 / (int32_t)peak, x = 12 + (int32_t)i * 216 / (int32_t)n, y0 = prev < y ? prev : y, y1 = prev < y ? y : prev;
-        cv_rect(x, y0, 2, y1 - y0 + 1, C_HI);             /* (a vertical run joins the points) */
+        vr(x, y0, 2, y1 - y0 + 1, C_HI);             /* (a vertical run joins the points) */
         prev = y;
     }
 }
@@ -959,33 +1006,44 @@ static void vz_eq(void)
         h = h > 92u ? 92u : h;
         vz.eq_h[b] = (uint8_t)(h > vz.eq_h[b] ? h : vz.eq_h[b] > 6u ? vz.eq_h[b] - 6u : 0u);
         vz.eq_pk[b] = (uint8_t)(h >= vz.eq_pk[b] ? h : vz.eq_pk[b] ? vz.eq_pk[b] - 1u : 0u);
-        cv_rect(12 + (int32_t)b * 22, 96 - vz.eq_h[b], 18, vz.eq_h[b] + 1, vz.eq_h[b] > 60u ? C_AMB : C_HI);
-        cv_rect(12 + (int32_t)b * 22, 94 - vz.eq_pk[b], 18, 2, C_WHITE);
+        vr(12 + (int32_t)b * 22, 96 - vz.eq_h[b], 18, vz.eq_h[b] + 1, vz.eq_h[b] > 60u ? C_AMB : C_HI);
+        vr(12 + (int32_t)b * 22, 94 - vz.eq_pk[b], 18, 2, C_WHITE);
     }
 }
 
-/* VOICES: 8 meters (a voice's envelope level, bright while it sounds), each with its note's name under it */
+/* VOICES (M16): 6 meters, left to right: the 6 voices started last that still sound, the oldest on the left (a voice's envelope level; its note's name under it) */
 static void vz_voices(void)
 {
-    uint32_t i, note, e, h;
+    uint8_t order[8];
+    uint32_t i, j, note, n = 0;
+    int32_t base = vz.h - 14;
     for (i = 0; i < 8u; i++) {
-        char t[8] = "";
-        int32_t x = 14 + (int32_t)i * 26, on;
-        e = vsynth_voice_info(i, &note) >> 7;            /* 0..255 */
-        on = e != 0u;
-        h = 255u - (255u - e) * (255u - e) / 255u;       /* (a concave scale: quiet notes still show) */
+        uint32_t e = vsynth_voice_info(i, &note) >> 7, h = 255u - (255u - e) * (255u - e) / 255u;   /* (a concave scale: quiet notes still show) */
         h = h * 78u / 255u;
         vz.vm[i] = (uint8_t)(h > vz.vm[i] ? h : vz.vm[i] > 5u ? vz.vm[i] - 5u : 0u);
-        cv_rect(x, 6, 20, 80, C_LINE);
-        cv_rect(x + 1, 7, 18, 78, C_BLACK);
-        cv_rect(x + 1, 84 - vz.vm[i], 18, vz.vm[i] + 1, vz.vm[i] > 60u ? C_AMB : C_HI);
-        if (note >= 12u) {
+        if (e) {                          /* (by age, the oldest first) */
+            for (j = n++; j > 0 && vsynth_voice_age(order[j - 1u]) > vsynth_voice_age(i); j--)
+                order[j] = order[j - 1u];
+            order[j] = (uint8_t)i;
+        }
+    }
+    for (i = 0; i < 6u; i++) {
+        char t[8] = "";
+        int32_t x = 20 + (int32_t)i * 35, mh;
+        uint32_t k = n > 6u ? n - 6u + i : i;
+        int on = k < n;
+        mh = on ? (int32_t)vz.vm[order[k]] * (base - 6) / 80 : 0;
+        cv_rect(x, 4, 26, base - 3, C_LINE);
+        cv_rect(x + 1, 5, 24, base - 5, C_BLACK);
+        if (on) {
+            cv_rect(x + 1, base - 1 - mh, 24, mh + 1, mh * 80 > 60 * (base - 6) ? C_AMB : C_HI);
+            vsynth_voice_info(order[k], &note);
             text_cat(t, SHARP[note % 12u]);
             num_cat(t, note / 12u - 1u);
         } else {
             text_cat(t, "--");
         }
-        text_in(x - 3, 26, 87, &FONT_T, t, on ? C_WHITE : C_DIM);
+        text_in(x - 3, 32, base + 1, &FONT_T, t, on ? C_WHITE : C_DIM);
     }
 }
 
@@ -999,27 +1057,66 @@ static void vz_xy(void)
         peak = a > peak ? a : peak;
         peak = b > peak ? b : peak;
     }
-    cv_rect(120, 4, 1, 92, C_LINE);
-    cv_rect(14, 50, 212, 1, C_LINE);
+    vr(120, 4, 1, 92, C_LINE);
+    vr(14, 50, 212, 1, C_LINE);
     for (i = 0; i < 192u; i++) {
         int32_t l = vsynth_scope_at(192u + i), r = vsynth_scope_r_at(192u + i);
-        cv_rect(120 + l * 100 / (int32_t)peak, 50 - r * 44 / (int32_t)peak, 2, 2, i < 120u ? RGB(120, 84, 24) : C_HI);
+        vr(120 + l * 100 / (int32_t)peak, 50 - r * 44 / (int32_t)peak, 2, 2, i < 120u ? RGB(120, 84, 24) : C_HI);
     }
 }
 
-/* SYNTHWAVE: a striped sunset over a perspective grid scrolling toward you, one cell a beat; the sun swells with the output level, a note-on flashes the horizon */
+/* the surfing mascot (M16): the mode screen's mascot at a third of its size, in an oval of its own background (a sticker on a board) */
+static void vz_mascot(int32_t ox, int32_t oy)
+{
+    const uint8_t *p = MASCOT_RLE, *end = MASCOT_RLE + sizeof MASCOT_RLE;
+    uint32_t x = 0, y = 0;
+    while (p < end) {
+        uint32_t c = *p >> 4, n = (*p & 15u) + 1u;
+        if ((*p & 15u) == 15u)
+            n = 16u + p[1], p++;
+        p++;
+        for (; n && y < MASCOT_H; n--) {
+            int32_t dx = (int32_t)x / 3 - MASCOT_W / 6, dy = (int32_t)y / 3 - MASCOT_H / 6;
+            if (!(x % 3u) && !(y % 3u) && dx * dx * 529 + dy * dy * 400 < 400 * 529)
+                vr(ox + (int32_t)x / 3, oy + (int32_t)y / 3, 1, 1, MASCOT_PAL[c]);
+            if (++x >= MASCOT_W)
+                x = 0, y++;
+        }
+    }
+}
+
+/* a line from (x0, y0) to (x1, y1), as dots */
+static void vz_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    int32_t dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y1 - y0 : y0 - y1, n = dx > dy ? dx : dy, i;
+    for (i = 0; i <= n; i++)
+        vr(x0 + (x1 - x0) * i / (n ? n : 1), y0 + (y1 - y0) * i / (n ? n : 1), 1, 1, c);
+}
+
+/* SYNTHWAVE: a striped sunset over a perspective grid scrolling toward you, one cell a beat; the sun swells with the output level, a note-on flashes the
+ * horizon. M16: each note sends a line in its pitch class's colour down the grid; a chord raises mountains; fast playing speeds the grid and brings stars;
+ * a kick lights the grid; and some things for those who keep playing */
 static void vz_synthwave(uint32_t now)
 {
+    static const uint16_t WHEEL[12] = {RGB(255, 60, 60), RGB(255, 130, 40), RGB(255, 200, 40), RGB(220, 240, 50), RGB(130, 235, 60), RGB(50, 230, 130),
+                                       RGB(50, 225, 220), RGB(50, 170, 255), RGB(90, 110, 255), RGB(160, 90, 255), RGB(230, 80, 235), RGB(255, 70, 150)};
+    static const uint8_t PEAK[4][3] = {{40, 34, 100}, {74, 26, 60}, {172, 38, 84}, {206, 28, 64}};   /* x, half width, height (%) */
     const int32_t hy = 56;
-    int32_t r = 30 + (int32_t)vz.lv / 6, k, i, ph = (int32_t)(now * sy.bpm % 60000u * 256u / 60000u);
-    cv_rect(11, 1, 218, 98, RGB(10, 4, 28));
-    if (vz.lv > 12) {                                    /* the glow */
-        for (k = 1; k <= r + 6; k++) {
-            int32_t R = r + 6, hw = 0;
-            while (hw < R && hw * hw + k * k < R * R)
-                hw++;
-            cv_rect(120 - hw, hy - k, 2 * hw, 1, RGB(48, 8, 52));
-        }
+    int32_t r = 30 + (int32_t)vz.lv / 6, k, i, ph = (int32_t)(vz.gph & 255u), x;
+    vr(11, 1, 218, 98, RGB(10, 4, 28));
+    for (i = 0; i < vz.rate / 16; i++) {                 /* the stars */
+        uint32_t h = rnd_hash((uint32_t)i + 77u);
+        if ((now / 130u + (uint32_t)i * 3u) % 7u)
+            vr(14 + (int32_t)(h % 212u), 4 + (int32_t)((h >> 12) % 34u), 1 + (int32_t)(h >> 24 & 1u), 1, RGB(235, 235, 255));
+    }
+    if (vz.star)                                         /* the shooting star */
+        for (k = 0; k < 14; k++)
+            vr(40 + (14 - vz.star) * 11 - k * 3, 4 + (14 - vz.star) * 2 - k / 2, 3, 1, k < 4 ? C_WHITE : RGB(110, 110, 170));
+    for (k = 1; vz.lv > 12 && k <= r + 6; k++) {         /* the glow */
+        int32_t R = r + 6, hw = 0;
+        while (hw < R && hw * hw + k * k < R * R)
+            hw++;
+        vr(120 - hw, hy - k, 2 * hw, 1, RGB(48, 8, 52));
     }
     for (k = 1; k <= r; k++) {                           /* the sun: rows up from the horizon, the lower ones striped */
         int32_t hw = 0;
@@ -1027,17 +1124,71 @@ static void vz_synthwave(uint32_t now)
             hw++;
         if (k < r * 6 / 10 && k % 6 < 1 + k / 10)
             continue;
-        cv_rect(120 - hw, hy - k, 2 * hw, 1, RGB(255, (uint8_t)(60 + 140 * k / r), (uint8_t)(160 - 120 * k / r)));
+        vr(120 - hw, hy - k, 2 * hw, 1, RGB(255, (uint8_t)(60 + 140 * k / r), (uint8_t)(160 - 120 * k / r)));
     }
-    cv_rect(11, hy, 218, 43, C_BLACK);
+    for (x = 12; vz.mh && x < 228; x += 2) {             /* the mountains */
+        int32_t top = 0;
+        for (i = 0; i < 4; i++) {
+            int32_t d = x > PEAK[i][0] ? x - PEAK[i][0] : PEAK[i][0] - x, t = d < PEAK[i][1] ? (PEAK[i][1] - d) * PEAK[i][2] / PEAK[i][1] : 0;
+            top = t > top ? t : top;
+        }
+        top = top * vz.mh / 100;
+        if (top) {
+            vr(x, hy - top, 2, top, RGB(34, 10, 62));
+            vr(x, hy - top, 2, 1, RGB(120, 90, 220));
+        }
+    }
+    vr(11, hy, 218, 43, C_BLACK);
     for (i = 0; i < 6; i++) {                            /* the cross lines, nearer ones further apart */
         int32_t t = (i * 256 + ph) / 6, y = hy + 2 + 40 * t * t / 65536;
-        cv_rect(11, y, 218, 1, RGB(150, 30, 170));
+        vr(11, y, 218, 1, vz.kick ? RGB(255, 120, 255) : RGB(150, 30, 170));
     }
     for (i = -4; i <= 4; i++)                            /* the lines to the vanishing point */
         for (k = hy + 1; k < 98; k += 2)
-            cv_rect(120 + i * (k - hy) * 28 / 42, k, 1, 2, RGB(110, 24, 140));
-    cv_rect(11, hy, 218, vz.flash ? 2 : 1, vz.flash ? C_WHITE : RGB(255, 80, 200));
+            vr(120 + i * (k - hy) * 28 / 42, k, 1, 2, vz.kick ? RGB(220, 80, 255) : RGB(110, 24, 140));
+    for (i = 0; i < 6; i++)                              /* the notes' lines */
+        if (vz.ln_pos[i])
+            vr(11, hy + 2 + 40 * vz.ln_pos[i] * vz.ln_pos[i] / 65536, 218, vz.ln_pos[i] > 150u ? 2 : 1, WHEEL[vz.ln_pc[i]]);
+    if (vz.played >= 300000u)                            /* palms roll past both sides of the road */
+        for (i = 0; i < 3; i++) {
+            int32_t t = (int32_t)((now / 12u + (uint32_t)i * 85u) & 255u), y = hy + 2 + 40 * t * t / 65536, s = 4 + t / 9, side;
+            for (side = -1; side <= 1; side += 2) {
+                int32_t px = 120 + side * (30 + t * t / 800), ty = y - s;
+                vz_line(px, y, px + side * s / 6, ty, RGB(20, 180, 150));
+                for (k = -1; k <= 1; k += 2) {
+                    vz_line(px + side * s / 6, ty, px + k * s / 2, ty + s / 5, RGB(30, 220, 170));
+                    vz_line(px + side * s / 6, ty, px + k * s / 3, ty - s / 5, RGB(30, 220, 170));
+                }
+            }
+        }
+    if (vz.car_t0) {                                     /* a wireframe sports car of our own drives away up the grid */
+        int32_t t = (int32_t)(now - vz.car_t0) / 20;
+        if (t >= 220) {
+            vz.car_t0 = 0;
+        } else {
+            int32_t s = 240 - t, w = 6 + s / 10, y = hy + 6 + 36 * s * s / 57600, cx = 120 + (s / 12) * ((t / 40) & 1 ? 1 : -1) / 2;
+            const uint16_t c = RGB(80, 255, 240);
+            vz_line(cx - w, y, cx + w, y, c);
+            vz_line(cx - w, y, cx - w * 3 / 4, y - w / 3, c);
+            vz_line(cx + w, y, cx + w * 3 / 4, y - w / 3, c);
+            vz_line(cx - w * 3 / 4, y - w / 3, cx + w * 3 / 4, y - w / 3, c);
+            vz_line(cx - w / 2, y - w / 3, cx - w / 3, y - w * 3 / 5, c);
+            vz_line(cx + w / 2, y - w / 3, cx + w / 3, y - w * 3 / 5, c);
+            vz_line(cx - w / 3, y - w * 3 / 5, cx + w / 3, y - w * 3 / 5, c);
+            vr(cx - w * 3 / 4, y - w / 5, w / 3 + 1, 2, RGB(255, 60, 90));
+            vr(cx + w * 5 / 12, y - w / 5, w / 3 + 1, 2, RGB(255, 60, 90));
+        }
+    }
+    if (vz.surf_t0) {                                    /* the mascot surfs across the grid */
+        int32_t t = (int32_t)(now - vz.surf_t0), mx = -34 + t / 18, y = 50 + ((t / 220) & 1);
+        if (mx > 228) {
+            vz.surf_t0 = 0;
+        } else {
+            vz_mascot(mx, y);
+            vr(mx - 2, y + 44, 44, 3, RGB(255, 200, 60));
+        }
+    }
+    vr(11, hy, 218, vz.flash ? 2 : 1, vz.flash ? C_WHITE : RGB(255, 80, 200));
 }
 
 /* FIREWORKS: a note-on launches a burst: its height and colour from the pitch, its size from the level (M12's pixel particles, up to 4 bursts) */
@@ -1053,49 +1204,64 @@ static void vz_fireworks(void)
         for (i = 0; i < 12u; i++) {
             int32_t x = (int32_t)vz.fw[b].x + D[i][0] * rad / 64, y = (int32_t)vz.fw[b].y + D[i][1] * rad / 64 + a * a / 8;
             if (x > 11 && x < 227 && y > 1 && y < 98)
-                cv_rect(x, y, sz, sz, VZ_COL[vz.fw[b].col % 6u]);
+                vr(x, y, sz, sz, VZ_COL[vz.fw[b].col % 6u]);
         }
     }
 }
 
-/* RIPPLES: a dark pond; a note-on drops a ring (its place across the box from the pitch) that grows and fades; a drum hit shakes the surface by a pixel */
-static void vz_ripples(void)
+/* M16: the drum strip under the view while the drums play: a lane for each instrument the pattern uses, its hits in the bar playing, the step lit as it plays */
+static void vz_strip(int32_t y0, const uint16_t *words, uint32_t mask, uint32_t steps, uint32_t at)
 {
-    static const int8_t CS[24] = {64, 62, 55, 45, 32, 17, 0, -17, -32, -45, -55, -62, -64, -62, -55, -45, -32, -17, 0, 17, 32, 45, 55, 62};
-    uint32_t b, k;
-    int32_t dy = vz.shake ? (vz.shake & 1u ? 1 : -1) : 0;
-    cv_rect(11, 1, 218, 98, RGB(6, 10, 26));
-    for (b = 0; b < 6u; b++) {
-        int32_t a = vz.rp[b].age, r = 3 + a * 2;
-        uint16_t c = a < 6 ? RGB(210, 235, 255) : a < 13 ? RGB(100, 160, 230) : RGB(46, 74, 140);
-        if (vz.rp[b].age == 0xFFu)
+    uint32_t i, s, lane = 0;
+    int32_t pitch = 208 / (int32_t)steps, x0 = 16;
+    cv_rect(11, y0, 218, 1, C_LINE);
+    cv_rect(x0 + (int32_t)at * pitch, y0 + 1, pitch - 1, VZ_H - 2 - y0, RGB(48, 44, 40));
+    for (i = 0; i < 8u; i++) {
+        int32_t y = y0 + 3 + (int32_t)lane * 6;
+        if (!(mask >> i & 1u))
             continue;
-        for (k = 0; k < 24u; k++) {
-            int32_t x = (int32_t)vz.rp[b].x + CS[k] * r / 64 + 11, y = 52 + dy + CS[(k + 18u) % 24u] * r / 64 / 3;
-            if (x > 11 && x < 228 && y > 1 && y < 98)
-                cv_rect(x, y, 2, 1, c);
+        for (s = 0; s < steps; s++) {
+            uint32_t v = words[s] >> 2u * i & 3u;
+            if (v)
+                cv_rect(x0 + (int32_t)s * pitch + 1, y, pitch - 3, 4, s == at ? C_WHITE : v > 1u ? VZ_COL[i % 5u] : C_DIM);
+            else
+                cv_rect(x0 + (int32_t)s * pitch + pitch / 2 - 1, y + 2, 1, 1, C_LINE);
         }
+        lane++;
     }
 }
 
-/* the box: the view chosen (SCL), at 15 frames a second; the rest of the screen stays as it is */
+/* the box: the view chosen (SCL), at 15 frames a second; the rest of the screen stays as it is. M16: with the drums on the box splits: the view above,
+ * shorter, the drum strip below (the view OFF: the strip alone) */
 static void draw_viz_box(uint32_t now)
 {
+    uint16_t words[16];
+    uint32_t steps = 16, at = 0, mask = 0;
+    int drums = synth_drums_on();
+    vz.h = VZ_H;
     cv_begin(240, VZ_H, C_BLACK);
-    if (sy.scope) {
+    if (drums) {
+        mask = synth_drum_strip(words, &steps, &at);
+        vz.h = VZ_H - 4 - 6 * __builtin_popcount(mask);
+    }
+    if (sy.scope || drums) {
         cv_rect(10, 0, 220, VZ_H, C_LINE);
         cv_rect(11, 1, 218, VZ_H - 2, C_BLACK);
-        vz_step();
+    }
+    if (sy.scope) {
+        vz_step(now);
         switch (sy.vw) {
         case VW_EQ: vz_eq(); break;
         case VW_VOICES: vz_voices(); break;
         case VW_XY: vz_xy(); break;
         case VW_SYNTHWAVE: vz_synthwave(now); break;
         case VW_FIREWORKS: vz_fireworks(); break;
-        case VW_RIPPLES: vz_ripples(); break;
         default: vz_wave(); break;
         }
     }
+    if (drums)
+        vz_strip(vz.h, words, mask, steps, at);
+    player_stats.viz = (uint32_t)vz.h | mask << 8 | at << 16 | (uint32_t)vz.mh << 24;
     if (now < sy.vw_until)                               /* the view's name, one second */
         cv_text(16, 3, &FONT_XS, VW_NAME[sy.vw], C_WHITE);
     cv_blit(0, VZ_Y);

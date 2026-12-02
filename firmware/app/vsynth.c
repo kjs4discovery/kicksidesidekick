@@ -1129,6 +1129,7 @@ COLD uint32_t vsynth_voice_info(uint32_t i, uint32_t *note)   /* voice i (0..NVO
     *note = v->note;
     return v->active && v->env_out > 0 ? (uint32_t)v->env_out : 0u;
 }
+COLD uint32_t vsynth_voice_age(uint32_t i) { return trk[0].v[i % NVOICE].age; }   /* M16: bigger: started later */
 COLD void vsynth_scope(int on) { scope_on = (uint8_t)(on != 0); }
 COLD int16_t vsynth_scope_at(uint32_t k) { return scope_buf[(scope_w + k) % VS_SCOPE_N]; }   /* k = 0 the oldest of the last VS_SCOPE_N samples .. VS_SCOPE_N - 1 the newest */
 

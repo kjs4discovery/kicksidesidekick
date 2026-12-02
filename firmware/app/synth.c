@@ -190,6 +190,8 @@ static uint32_t sq_pat, sq_step, sq_left, sq_beat = 0xFFu, eas_tail;
 static volatile uint8_t dr_fill_req;      /* M15: a fill (1, 2) or the ending (3) asked for: it plays from the next bar line */
 static uint8_t sq_fill;                   /* the bar playing is a fill (1, 2) or the ending (3) */
 static volatile uint32_t sq_hits;         /* hits sent, every kit (for the tests) */
+static volatile uint32_t sq_kicks;        /* M16: kicks sent (SYNTHWAVE's grid flashes) */
+static volatile uint8_t sq_at;            /* M16: the step of the bar playing (the drum strip's playhead) */
 static uint8_t sq_off[8];                 /* the GM notes sounding (note-offs at the next step) */
 static uint32_t sq_noff;
 static const uint8_t GM_DRUM[DR_N] = {36, 38, 42, 46, 39, 45, 50, 37};
@@ -208,6 +210,20 @@ COLD void synth_drum_volume(uint32_t v) { dr_vol = v > 127u ? 127u : v; }
 COLD void synth_drum_tempo(uint32_t bpm) { dr_bpm = bpm < 60u ? 60u : bpm > 200u ? 200u : bpm; }
 COLD uint32_t synth_drum_beat(void) { return dr_on && sq_run ? sq_beat : 0xFFu; }
 COLD uint32_t synth_drum_hits(void) { return sq_hits; }
+COLD uint32_t synth_drum_kicks(void) { return sq_kicks; }
+
+/* M16: the drum strip: the instruments the pattern playing uses (bits), its steps a bar, the step playing; words[s]: each step of the bar playing (a fill's) */
+COLD uint32_t synth_drum_strip(uint16_t words[16], uint32_t *steps, uint32_t *at)
+{
+    const struct jam_pattern *p = &JAM[sq_pat < JAM_PATTERNS ? sq_pat : 0u];
+    const struct jam_fill *f = &JAM_FILL[p->fam % JAM_FAMILIES][sq_fill ? sq_fill - 1u : 0u];
+    uint32_t s, bar = player_stats.drum_bar < p->bars ? player_stats.drum_bar : 0u;
+    *steps = p->steps;
+    *at = sq_at;
+    for (s = 0; s < 16u; s++)
+        words[s] = (uint16_t)(s >= p->steps ? 0u : sq_fill ? jam_word(f->mask, f->at, 1u, 0u, s) : jam_word(p->mask, p->at, p->bars, bar, s));
+    return p->mask | (sq_fill ? f->mask : 0u);
+}
 
 static void gm_offs(void)
 {
@@ -223,6 +239,7 @@ static void seq_hits(uint32_t ctl)
     const struct jam_pattern *p = &JAM[sq_pat];
     const struct jam_fill *f = &JAM_FILL[p->fam % JAM_FAMILIES][sq_fill ? sq_fill - 1u : 0u];
     uint32_t w = sq_fill ? jam_word(f->mask, f->at, 1u, 0u, sq_step % p->steps % 16u) : jam_word(p->mask, p->at, p->bars, sq_step / p->steps, sq_step % p->steps), i;
+    sq_at = (uint8_t)(sq_step % p->steps);
     if (sq_kit == KIT_ACOUSTIC)
         gm_offs();
     for (i = 0; i < DR_N; i++) {
@@ -230,6 +247,8 @@ static void seq_hits(uint32_t ctl)
         if (!v)
             continue;
         sq_hits++;
+        if (!i)
+            sq_kicks++;
         if (sq_kit == KIT_ACOUSTIC) {
             synth_send_now(0x99u, GM_DRUM[i], GM_VEL[v]);
             if (sq_noff < sizeof sq_off)
