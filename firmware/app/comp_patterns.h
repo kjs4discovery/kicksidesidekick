@@ -9,7 +9,7 @@
 #ifndef COMP_WHAT
 #define COMP_WHAT 1                      /* the per-level "what changed" lines in the firmware (M14 Part 8: back) */
 #endif
-#define COMP_N 18u                      /* every pattern: the comping ones (COMP_NCOMP), then BASS LAB's (M14) */
+#define COMP_N 20u                      /* every pattern: the comping ones (COMP_NCOMP), then BASS LAB's (M14) */
 #define COMP_NCOMP 10u
 struct comp_pat {
     const char *name, *about;
@@ -153,5 +153,19 @@ const struct comp_pat COMP_PATS[COMP_N] = {
       {"Up in quarters.", "Eight notes to the bar.", "The last note leads home."},
 #endif
       "Kx.....x.....\000S...x.....x..\000Hx.ox.ox.ox.o\000", 3, 1, 100 },
+    { "PASSING NOTES", "Step into the next chord.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"R-------F---D---\000", "R...F...R...D...\000", "R.F.R.F.R.F.R.D.\000"},
+#if COMP_WHAT
+      {"Root, 5th, then a step into the next chord.", "Root and 5th on the beats, the step on beat 4.", "In eighths, the last one a step into the next chord."},
+#endif
+      "Kx.......x.......\000S....x.......x...\000Hx.x.x.x.x.x.x.x.\000", 4, 0, 96 },
+    { "SMOOTH LINE", "The nearest chord note.",
+      {"x-------x-------\000", "x-------x-------\000", "x-------x-------\000"},
+      {"V---------------\000", "V...V...V...V...\000", "V.V.V.V.V.V.V.A.\000"},
+#if COMP_WHAT
+      {"One note a bar: the chord's nearest.", "The nearest chord note on every beat.", "In eighths, a half step into the next chord."},
+#endif
+      "Kx.......x.......\000R....o.......o...\000Ho...o...o...o...\000", 4, 0, 72 },
 };
 #endif

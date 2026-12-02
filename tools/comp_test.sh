@@ -9,7 +9,7 @@ OUT="$ROOT/build/comp"
 PY="$ROOT/.venv/bin/python"
 mkdir -p "$OUT"
 "$PY" -I "$ROOT/tools/comp_patterns.py" --check
-for b in "bt01-pop-1:bt01" "bt15-minor-pop:bt15" "bt20-12-bar-blues:bt20" "bt24-turnaround:bt24"; do
+for b in "bt01-pop-1:bt01" "bt15-minor-pop:bt15" "bt20-12-bar-blues:bt20" "bt24-turnaround:bt24" "bt03-50s:bt03"; do
   "$ROOT/tools/fm1song.sh" compile "$ROOT/songs/backtracks/${b%%:*}" -o "$OUT/${b##*:}.fm1s" >/dev/null
 done
 gcc -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -I"$ROOT/firmware/app" \

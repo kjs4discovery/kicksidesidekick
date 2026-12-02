@@ -21,7 +21,7 @@ Call and response is a conversation in music.|The band calls for 2 bars on a har
 Pick a song, then switch it between major and minor and hear how the mood changes.
 
 @W_COMP fit=welcome
-Comping means playing the chords under a tune. The same chords can sound like a ballad, bossa or boogie, depending only on the rhythm. Pick a progression, then turn K2 for a style and K3 for more notes.
+Comping means playing the chords under a tune. The same chords can sound like a ballad, bossa or boogie, depending only on the rhythm. Pick a progression, then turn K2 for a style and K3 for more notes. EDIT mutes a part: on a piano the right hand is the harmony and the left hand is the bass.
 
 # ---------------------------------------------------------------------------------------------------- BASS LAB: the 8 styles (GLO)
 @I_BS0 fit=info
@@ -46,7 +46,13 @@ A walking bass plays a note on every beat. The root lands on beat 1, chord or sc
 A pedal point holds one note, usually the key's home note, while the chords above it change. The bass refuses to move and the tension builds until it lets go.
 
 @I_BS7 fit=info
-Eight notes to the bar: root, 3rd, 5th, 6th, flat 7th, then back down. It outlines each chord and swings.
+Eight notes to the bar: root, 3rd, 5th, 6th, 7th, then back down. It outlines each chord and swings. The flat 7th comes from the blues's dominant chords; it is not what makes boogie-woogie (the eight-to-the-bar walk is), and over pop, minor, jazz or 50s chords it clashes. So only on BLUES is it the flat 7th; elsewhere the 6th and 7th are the key's own notes.
+
+@I_BS8 fit=info
+Root and 5th, then on the last beat a scale note that steps into the next chord's root. The line leans into each change. Pop, soul and gospel bass lines do this all the time.
+
+@I_BS9 fit=info
+Each chord takes whichever of its notes (root, 3rd or 5th) is closest to the last bass note, so the bass moves by step instead of jumping. When it plays a note other than the root, the chord is a slash chord: a chord with a different note in the bass, like G over B. Pop and singer-songwriter music is full of them.
 
 # ---------------------------------------------------------------------------------------------------- CALL & RESPONSE, MAKE IT SAD (GLO)
 @I_CALL fit=info
@@ -78,7 +84,7 @@ Short chords on the off-beats; the beat itself belongs to the bass and drums. Re
 Short, tight stabs on the sixteenths with lots of space between. Funk is about where you DON'T play.
 
 @I_CP7 fit=info
-The left hand walks up the chord and back, eight notes to the bar, while the right hand shuffles. Swung.
+The left hand walks up the chord and back, eight notes to the bar, while the right hand shuffles. Swung. On BLUES it uses the flat 7th; on the other progressions the 6th and 7th are the key's own notes.
 
 @I_CP8 fit=info
 Oom-pah: the left hand jumps between a low bass note on beats 1 and 3 and a chord on beats 2 and 4. Early jazz pianists such as Fats Waller made it swing.

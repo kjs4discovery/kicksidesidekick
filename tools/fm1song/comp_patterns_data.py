@@ -129,4 +129,18 @@ PATTERNS = [
          3: {'rh': ['x-----x-----'], 'lh': ['R.TF.S7.SF.A'], 'what': 'The last note leads home.'},
      },
      'drums': [('K', 'x.....x.....'), ('S', '...x.....x..'), ('H', 'x.ox.ox.ox.o')]},
+    {'name': 'PASSING NOTES', 'steps': 4, 'swing': False, 'bpm': 96, 'about': 'Step into the next chord.', 'groove': 'POP EIGHTHS',
+     'levels': {
+         1: {'rh': ['x-------x-------'], 'lh': ['R-------F---D---'], 'what': 'Root, 5th, then a step into the next chord.'},
+         2: {'rh': ['x-------x-------'], 'lh': ['R...F...R...D...'], 'what': 'Root and 5th on the beats, the step on beat 4.'},
+         3: {'rh': ['x-------x-------'], 'lh': ['R.F.R.F.R.F.R.D.'], 'what': 'In eighths, the last one a step into the next chord.'},
+     },
+     'drums': [('K', 'x.......x.......'), ('S', '....x.......x...'), ('H', 'x.x.x.x.x.x.x.x.')]},
+    {'name': 'SMOOTH LINE', 'steps': 4, 'swing': False, 'bpm': 72, 'about': 'The nearest chord note.', 'groove': 'BALLAD',
+     'levels': {
+         1: {'rh': ['x-------x-------'], 'lh': ['V---------------'], 'what': "One note a bar: the chord's nearest."},
+         2: {'rh': ['x-------x-------'], 'lh': ['V...V...V...V...'], 'what': 'The nearest chord note on every beat.'},
+         3: {'rh': ['x-------x-------'], 'lh': ['V.V.V.V.V.V.V.A.'], 'what': 'In eighths, a half step into the next chord.'},
+     },
+     'drums': [('K', 'x.......x.......'), ('R', '....o.......o...'), ('H', 'o...o...o...o...')]},
 ]

@@ -2,7 +2,7 @@
 /* comp_test: COMPING LAB's tables and generator (M13: firmware/app/comp_patterns.h by tools/comp_patterns.py, gen.c) on the laptop under ASan + UBSan
  * (tools/comp_test.sh).
  *
- *   comp_test DIR    DIR holds bt01.fm1s, bt15.fm1s, bt20.fm1s, bt24.fm1s (the four progressions, compiled by fm1song).
+ *   comp_test DIR    DIR holds bt01.fm1s, bt15.fm1s, bt20.fm1s, bt24.fm1s, bt03.fm1s (the five progressions, compiled by fm1song).
  *   1. every table string: its length (4 x steps), its letters, the drum rows, the tempo range, the texts
  *   2. the bass letters S and 7 (and T) in all 12 keys for a major, a minor and a dominant 7th chord: the 6th, the flat 7th, the minor / major 3rd
  *   3. every pattern x level x progression built (song_comp_use, song_restyle, song_build): the note-ons of the harmony layer sit exactly on the
@@ -63,7 +63,7 @@ static void tables(void)
                 CHECK(strlen(lh) == len, "%s L%u LH bar %u: %zu characters", c->name, k + 1u, a, strlen(lh));
                 for (b = 0; b < len; b++) {
                     CHECK(strchr("xog-.", rh[b]), "%s L%u RH %c", c->name, k + 1u, rh[b]);
-                    CHECK(strchr("RTFOASrtfoas-.7PDpd", lh[b]), "%s L%u LH %c", c->name, k + 1u, lh[b]);
+                    CHECK(strchr("RTFOASrtfoas-.7PDpdVv", lh[b]), "%s L%u LH %c", c->name, k + 1u, lh[b]);
                 }
             }
 #if COMP_WHAT
@@ -80,22 +80,32 @@ static void tables(void)
     }
 }
 
-/* S, 7, T over all 12 roots: major (0 4 7), minor (0 3 7), dominant 7th (0 4 7 10) */
+/* S, 7, T over all 12 roots: major (0 4 7), minor (0 3 7), dominant 7th (0 4 7 10). M15: in the blues (mode 2) S is the major 6th and 7 the dominant flat 7th; elsewhere they
+ * are the key's own notes: the scale note a 6th / 7th above the root (a major file, C: C -> A B, D -> B C, E -> C D, F -> D E, G -> E F, A -> F G, B -> G A) */
 static void letters(void)
 {
     static const uint32_t MASK[3] = {0x091u, 0x089u, 0x491u};
-    uint32_t rp, c;
+    uint32_t rp, c, mode;
     for (c = 0; c < 3u; c++)
         for (rp = 0; rp < 12u; rp++) {
             uint32_t mask = (MASK[c] << rp | MASK[c] >> (12u - rp)) & 0xFFFu;
             uint32_t root = bass_root_pc(rp), fifth = root + 7u <= 40u ? root + 7u : root - 5u, third = third_above(root, rp, mask);
-            uint32_t s6 = bass_pick('S', root, fifth, third, root, 36u, 0), s7 = bass_pick('7', root, fifth, third, root, 36u, 0);
-            uint32_t t = bass_pick('T', root, fifth, third, root, 36u, 0), ls = bass_pick('s', root, fifth, third, root, 36u, 0);
-            CHECK(s6 % 12u == (rp + 9u) % 12u && s6 > root && s6 - root == 9u, "chord %u root %u: the 6th is %u", c, rp, s6);
-            CHECK(s7 % 12u == (rp + 10u) % 12u && s7 - root == 10u, "chord %u root %u: the flat 7th is %u", c, rp, s7);
-            CHECK(ls == s6, "chord %u root %u: lower case s", c, rp);
+            uint32_t t = bass_pick('T', root, fifth, third, root, 36u, 0);
             CHECK(t % 12u == (rp + (c == 1u ? 3u : 4u)) % 12u, "chord %u root %u: the 3rd is %u (minor chord: the minor 3rd)", c, rp, t);
-            CHECK(mask >> (s7 % 12u) & 1u || c != 2u, "dominant 7th's own 7th");
+            for (mode = 0; mode < 4u; mode++) {
+                uint32_t home = bass_root_pc(mode & 1u ? 9u : 0u), sc = mode & 1u ? 0x5ADu : 0xAB5u, rel = (rp + 12u - home % 12u) % 12u;
+                uint32_t s6 = bass_pick('S', root, fifth, third, root, home, mode), s7 = bass_pick('7', root, fifth, third, root, home, mode);
+                CHECK(bass_pick('s', root, fifth, third, root, home, mode) == s6, "chord %u root %u: lower case s", c, rp);
+                if (mode & 2u) {
+                    CHECK(s6 - root == 9u && s7 - root == 10u, "blues: root %u: the 6th is +%u, the 7th +%u", rp, s6 - root, s7 - root);
+                } else if (sc >> rel & 1u) {   /* a diatonic root: both are in the key */
+                    CHECK(sc >> ((rel + s6 - root) % 12u) & 1u && (s6 - root == 8u || s6 - root == 9u), "mode %u root %u: the 6th %u is not the key's", mode, rp, s6 - root);
+                    CHECK(sc >> ((rel + s7 - root) % 12u) & 1u && (s7 - root == 10u || s7 - root == 11u), "mode %u root %u: the 7th %u is not the key's", mode, rp, s7 - root);
+                } else {                       /* (a root outside the key: the major 6th, the flat 7th) */
+                    CHECK((s6 - root == 8u || s6 - root == 9u) && (s7 - root == 10u || s7 - root == 11u), "mode %u root %u (outside the key): +%u +%u", mode, rp, s6 - root, s7 - root);
+                }
+            }
+            CHECK(mask >> (bass_pick('7', root, fifth, third, root, 36u, 2) % 12u) & 1u || c != 2u, "dominant 7th's own 7th");
         }
 }
 
@@ -126,19 +136,20 @@ static void letters_pd(void)
 }
 
 static uint8_t dec[131072];
+static uint32_t nv, nclash;   /* V notes and S / 7 notes checked */
 static uint32_t pitch_for(char ch, const struct song *s, uint32_t bar)
 {
     uint32_t ev = song_bar_chord(s, bar), rp = song_cevt_root(s, ev), mask = song_cevt_mask(s, ev), root = bass_root_pc(rp);
     uint32_t fifth = root + 7u <= 40u ? root + 7u : root - 5u, nxt = bar + 1u < s->bar_count ? bass_root_pc(song_cevt_root(s, song_bar_chord(s, bar + 1u))) : root;
-    return bass_pick(ch, root, fifth, third_above(root, rp, mask), nxt, bass_home(s), s->key_mode == 1u);
+    return bass_pick(ch, root, fifth, third_above(root, rp, mask), nxt, bass_home(s), bass_mode(s));
 }
 
 static void built(const char *dir)
 {
-    static const char *const NUM[4] = {"bt01", "bt15", "bt20", "bt24"};
+    static const char *const NUM[5] = {"bt01", "bt15", "bt20", "bt24", "bt03"};
     static const char ROW[8] = {36, 38, 37, 42, 51};            /* K S R H Y */
     uint32_t f, p, lv, i, nsong = 0;
-    for (f = 0; f < 4u; f++) {
+    for (f = 0; f < 5u; f++) {
         char path[300];
         uint32_t n = 0;
         uint8_t *data;
@@ -174,7 +185,7 @@ static void built(const char *dir)
                     continue;
                 for (l = 0; l < 3u; l++) {
                     const struct song_stream *sv = &s.layer[l].var[0];
-                    uint32_t ons = 0;
+                    uint32_t ons = 0, lastp = 0, lastv = 0;
                     if (!s.layer[l].variants)
                         continue;
                     for (bar = 0; bar + 1u < s.bar_count; bar++) {
@@ -194,8 +205,26 @@ static void built(const char *dir)
                                 if (e.tick == t && e.status == 0x90) {
                                     got++;
                                     pit = e.d1;
-                                    if (l == 1u && pit != pitch_for(lh[st], &s, bar))
+                                    if (l == 1u && (lh[st] & ~0x20) == 'V') {   /* M15: SMOOTH LINE: a chord tone, within a 4th of the last V note (the first: the root) */
+                                        uint32_t ev = song_bar_chord(&s, bar), rpc = song_cevt_root(&s, ev), root = bass_root_pc(rpc);
+                                        uint32_t mk = song_cevt_mask(&s, ev), third = third_above(root, rpc, mk), fifth = root + 7u <= 40u ? root + 7u : root - 5u;
+                                        if (pit % 12u != root % 12u && pit % 12u != third % 12u && pit % 12u != fifth % 12u)
+                                            ok = 0;
+                                        if (!lastv ? pit != root : (pit > lastp ? pit - lastp : lastp - pit) > 5u) {
+                                            ok = 0;
+                                            printf("  V %u after %u (root %u third %u fifth %u, first %u)\n", pit, lastp, root, third, fifth, !lastv);
+                                        }
+                                        nv++;
+                                    } else if (l == 1u && pit != pitch_for(lh[st], &s, bar)) {
                                         ok = 0;
+                                    }
+                                    if (l == 1u && ((lh[st] & ~0x20) == 'S' || lh[st] == '7')) {   /* M15: S and 7 never clash with the key and the chord (BLUES: the chord, the blues scale, the major 6th) */
+                                        uint32_t ev = song_bar_chord(&s, bar), rpc = song_cevt_root(&s, ev), mk = song_cevt_mask(&s, ev), hpc = s.key_mode == 1u ? 9u : 0u, pc = pit % 12u;
+                                        uint32_t rel = (pc + 12u - hpc) % 12u, inkey = (s.key_mode == 1u ? 0x5ADu : 0xAB5u) >> rel & 1u, inchord = mk >> pc & 1u;
+                                        if (s.scale == SONG_SCALE_BLUES ? !(inchord || (0x4E9u >> rel & 1u) || pc == (rpc + 9u) % 12u) : !(inkey || inchord))
+                                            ok = 0;
+                                        nclash++;
+                                    }
                                     if (l == 0u) {
                                         const char *q;
                                         uint32_t rowi = 99;
@@ -207,6 +236,8 @@ static void built(const char *dir)
                                     }
                                 }
                             }
+                            if (got && l == 1u && (lh[st] & ~0x20) == 'V')
+                                lastp = pit, lastv = 1;
                             (void)pit;
                             (void)wantp;
                             (void)nw;
@@ -241,7 +272,7 @@ static void built(const char *dir)
         free(data);
     }
     song_comp_use(-1);
-    printf("%u builds checked\n", nsong);
+    printf("%u builds checked; %u V notes (chord tone, a 4th at most from the last V) and %u S / 7 notes (no clash) among them\n", nsong, nv, nclash);
 }
 
 int main(int argc, char **argv)

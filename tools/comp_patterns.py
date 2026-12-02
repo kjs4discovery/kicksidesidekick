@@ -20,7 +20,7 @@ OUT_C = ROOT / "firmware/app/comp_patterns.h"
 OUT_PY = ROOT / "tools/fm1song/comp_patterns_data.py"
 
 RH_CHARS = set("xog-.")
-LH_CHARS = set("RTFOAS7PDrtfoasPpDd-.")      # R T F O A S 7 P D, lower case softer (there is no soft 7); P and D (M14, BASS LAB) see the table
+LH_CHARS = set("RTFOAS7PDVrtfoasPpDdVv-.")      # R T F O A S 7 P D, lower case softer (there is no soft 7); P and D (M14, BASS LAB) see the table
 DRUM_CHARS = set("xog.")
 DRUM_ROWS = "KSRHY"                          # kick 36, snare 38, rim 37, closed hat 42, ride 51
 MAX_PATTERNS = 24

@@ -701,7 +701,7 @@ static const char *pg_ctl1(void)
 static const char *pg_ctl2(void)
 {
     static const char *const T[PG_N] = {"PRESETS sound|ALGO key|SEL tempo|SEQ drums", "PRESETS sound|ALGO key|SEL tempo|GLO info",
-                                        "PLAY start|GLO info|HOME back", "PRESETS sound|ALGO key|SEL tempo|EDIT hands"};
+                                        "PLAY start|GLO info|HOME back", "PRESETS sound|ALGO key|SEL tempo|EDIT parts"};
     return T[pg.nug];
 }
 

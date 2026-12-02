@@ -347,9 +347,9 @@ static uint32_t third_above(uint32_t root, uint32_t rootpc, uint32_t mask)
 
 /* M14 (BASS LAB, comp_patterns.txt only): D: a scale note one or two semitones from the next chord's root `nxt`: below it if it is above `root`, else above it; the
  * scale is the key's: major, or natural minor (a minor file), from `home` (the key's home note) */
-static uint32_t bass_step(uint32_t root, uint32_t nxt, uint32_t home, uint32_t minor)
+static uint32_t bass_step(uint32_t root, uint32_t nxt, uint32_t home, uint32_t mode)
 {
-    uint32_t sc = minor ? 0x5ADu : 0xAB5u, k;
+    uint32_t sc = mode & 1u ? 0x5ADu : 0xAB5u, k;
     for (k = 1; k <= 2u; k++) {
         uint32_t n = nxt > root ? nxt - k : nxt + k;
         if (sc >> ((n + 12u - home % 12u) % 12u) & 1u)
@@ -360,24 +360,45 @@ static uint32_t bass_step(uint32_t root, uint32_t nxt, uint32_t home, uint32_t m
 
 /* a bass step's note: its letter (either case; '7' the flat 7th, M13) for the chord's root, fifth, third, the next chord's root; M14: P the key's home note, D a scale
  * step from the next root */
-static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt, uint32_t home, uint32_t minor)
+static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt, uint32_t home, uint32_t mode)
 {
+    uint32_t sc = mode & 1u ? 0x5ADu : 0xAB5u, rel = (root + 12u - home % 12u) % 12u;   /* mode: bit 0 a minor file, bit 1 the blues (bass_mode) */
     switch (ch & ~0x20) {
     case 'R': return root;
     case 'F': return fifth;
     case 'O': return root + 12u;
     case 'T': return third;
     case 'N': return nxt;
-    case 'S': return root + 9u;               /* M13 (comp_patterns.txt only): the 6th */
-    case 0x17: return root + 10u;             /* '7': the flat 7th */
+    case 'S':                                 /* M13 (comp_patterns.txt only): the 6th; M15: the key's own (the scale note a 6th above the root: major, or minor where the key has it), except in the blues: the major 6th */
+        return root + (mode & 2u || sc >> ((rel + 9u) % 12u) & 1u || !(sc >> ((rel + 8u) % 12u) & 1u) ? 9u : 8u);
+    case 0x17:                                /* '7': M15: the key's own 7th (the scale note a 7th above the root), except in the blues: the dominant flat 7th */
+        return root + (mode & 2u || sc >> ((rel + 10u) % 12u) & 1u || !(sc >> ((rel + 11u) % 12u) & 1u) ? 10u : 11u);
     case 'P': return home;
-    case 'D': return bass_step(root, nxt, home, minor);
+    case 'D': return bass_step(root, nxt, home, mode);
     default: return nxt - 1u;                 /* A: a semitone below the next chord's root */
     }
 }
 
 /* the key's home note in the bass's octave: C (a major file) or A (a minor one) */
 static uint32_t bass_home(const struct song *s) { return bass_root_pc(s->key_mode == 1u ? 9u : 0u); }
+
+/* bass_pick's mode: bit 0 a minor file, bit 1 the blues (S and 7 keep the dominant 6th and flat 7th there; M15) */
+static uint32_t bass_mode(const struct song *s) { return (s->key_mode == 1u ? 1u : 0u) | (s->scale == SONG_SCALE_BLUES ? 2u : 0u); }
+
+/* M15 (BASS LAB's SMOOTH LINE, the letter V): the chord's note (root, 3rd or 5th, in any octave of the bass's range E1..A2) nearest the last chord's V note `prev`; none yet: the root */
+static uint32_t bass_near(uint32_t prev, uint32_t root, uint32_t third, uint32_t fifth)
+{
+    uint32_t best = root, bd = 99u, n;
+    if (!prev)
+        return root;
+    for (n = 28u; n <= 45u; n++)
+        if (n % 12u == root % 12u || n % 12u == third % 12u || n % 12u == fifth % 12u) {
+            uint32_t d = n > prev ? n - prev : prev - n;
+            if (d < bd)
+                bd = d, best = n;
+        }
+    return best;
+}
 
 static void bass(const struct song *s, struct out *o)
 {
@@ -699,9 +720,10 @@ static void bt_bass(const struct song *s, struct out *o)
     uint32_t S = T->steps, stk = PPQ / S, bpb = s->beats_per_bar, nsteps = bpb * S, final = s->bar_count - 1u;
     struct cells it, ahead;
     struct cell c, nc;
+    uint32_t vchain = 0;                  /* M15: the last chord's V note (0: none yet: the root). The same at every level, so a section that plays a level up keeps the line */
     cells_start(&it, s);
     while (cells_next(&it, &c)) {
-        uint32_t bar0, start, dur, cend, root, fifth, third, nxt, lv, sec, alt, st, mask, rootpc;
+        uint32_t bar0, start, dur, cend, root, fifth, third, nxt, lv, sec, alt, st, mask, rootpc, vnote;
         if (!c.has)
             continue;
         bar0 = c.bar * bpb * PPQ;
@@ -727,6 +749,8 @@ static void bt_bass(const struct song *s, struct out *o)
         }
         sec = song_bar_section(s, c.bar);
         alt = (c.bar - song_section_first(s, sec)) % 2u;
+        vnote = bass_near(vchain, root, third, fifth);
+        vchain = vnote;
         for (lv = 1; lv <= 4u; lv++) {
             const char *pat = T->tier[lv - 1u].bass[alt];
             uint32_t plen = bs_len(pat);
@@ -736,7 +760,7 @@ static void bt_bass(const struct song *s, struct out *o)
                 if (ch == '-' || ch == '.')
                     continue;
                 vel = ch >= 'a' ? 68u : 88u;
-                p = bass_pick(ch, root, fifth, third, nxt, bass_home(s), s->key_mode == 1u);
+                p = (ch & ~0x20) == 'V' ? vnote : bass_pick(ch, root, fifth, third, nxt, bass_home(s), bass_mode(s));
                 t = bar0 + st * stk;
                 d = bs_hold(pat, plen, st, nsteps) * stk;
                 if (t + d > cend)

@@ -9,10 +9,10 @@
  * K4 the key lights, SEQ the drums. BASS LAB: the patterns COMP_PATS[COMP_NCOMP ..): the bass line on GM Electric Bass in LISTEN (muted in YOUR TURN, K4), a quiet
  * chord comp on the piano and the groove's drums (SEQ), the keys one octave down; the lights always show the bass note due now (bright) and the next (dim).
  * Hands, drums and the turn are the mute mask, changed at the next bar. The screen draws the pattern's squares with a playhead. */
-#define CL_NPROG 4u
-static const uint8_t CL_NUM[CL_NPROG] = {1, 15, 24, 20};          /* the backtracks' numbers */
-static const char *const CL_PROG[CL_NPROG] = {"POP", "MINOR", "JAZZ", "BLUES"};
-static const char *const CL_HANDS[3] = {"BOTH", "RIGHT ONLY", "LEFT ONLY"};
+#define CL_NPROG 5u
+static const uint8_t CL_NUM[CL_NPROG] = {1, 3, 15, 24, 20};       /* the backtracks' numbers (M15: 50S, I vi IV V, backtrack 3, is the second) */
+static const char *const CL_PROG[CL_NPROG] = {"POP", "50S", "MINOR", "JAZZ", "BLUES"};
+static const char *const CL_HANDS[3] = {"BOTH", "HARMONY", "BASS"};   /* M15: EDIT = PARTS (was HANDS: BOTH / RIGHT ONLY / LEFT ONLY): on a piano the right hand is the harmony, the left the bass */
 static const char *const CL_LIGHTS[4] = {"BOTH", "HARMONY", "BASS", "OFF"};
 #define CL_LEVEL BT_CPLX_NAME            /* (index 1..3: SIMPLE, MEDIUM, BUSY) */
 #define CL_DRUMS_PCT 60u                 /* COMPING LAB's drums play at this % of their loudness (M13: 50) */
@@ -26,14 +26,19 @@ static struct {
 } cl;
 
 /* ------------------------------------------------------------------------------ engine --- */
-static void cl_mutes(void)
+static void cl_apply(void)
+{
+    /* the melody always; COMPING LAB: RIGHT ONLY mutes the bass layer (bit 1), LEFT ONLY the harmony (bit 2); BASS LAB: YOUR TURN mutes the bass; drums unless on */
+    ui.muted = 8u | (cl.bass ? (cl.tp ? 2u : 0u) : (cl.hp ? 1u << cl.hp : 0u)) | (uint32_t)!cl.dp;
+    player_mute(ui.muted);
+}
+
+static void cl_mutes(void)               /* at the bar line: the parts, the drums and the turn as chosen */
 {
     cl.hp = cl.hands;
     cl.dp = cl.drums;
     cl.tp = cl.turn;
-    /* the melody always; COMPING LAB: RIGHT ONLY mutes the bass layer (bit 1), LEFT ONLY the harmony (bit 2); BASS LAB: YOUR TURN mutes the bass; drums unless on */
-    ui.muted = 8u | (cl.bass ? (cl.tp ? 2u : 0u) : (cl.hp ? 1u << cl.hp : 0u)) | (uint32_t)!cl.dp;
-    player_mute(ui.muted);
+    cl_apply();
 }
 
 static void cl_set_tempo(void)
@@ -151,15 +156,19 @@ static uint32_t comp_input(uint32_t down, uint32_t now)
             cl.stage = 1;
         ui.sh_top_key = 0xFFFFFFFFu;
     }
-    if (down >> B_SEQ & 1u) {            /* SEQ: the drums (at the next bar); ALBERTI has none */
+    if (down >> B_SEQ & 1u) {            /* SEQ: the drums, at once (M15); ALBERTI has none */
         if (COMP_PATS[bt.w_style].drums)
             cl.drums = !cl.drums;
-        vpop_show("Drums", !COMP_PATS[bt.w_style].drums ? "No drums for classical" : cl.drums ? "ON" : "OFF", COMP_PATS[bt.w_style].drums && st == PL_PLAYING ? "will start at the next bar" : "", 0);
+        cl.dp = cl.drums;
+        cl_apply();
+        vpop_show("Drums", !COMP_PATS[bt.w_style].drums ? "No drums for classical" : cl.drums ? "ON" : "OFF", "", 0);
     }
-    if ((down >> B_EDIT & 1u) && !cl.bass) {   /* EDIT: the hands (at the next bar) */
+    if ((down >> B_EDIT & 1u) && !cl.bass) {   /* EDIT: the parts, at once (M15: a part muted or unmuted does not wait for the bar) */
         cl.hands = (uint8_t)bt_wrap((int32_t)cl.hands + 1, 3);
+        cl.hp = cl.hands;
+        cl_apply();
         cl.stage = 2;
-        vpop_show("Hands", CL_HANDS[cl.hands], st == PL_PLAYING ? "will start at the next bar" : "", 0);
+        vpop_show("Parts", CL_HANDS[cl.hands], "", 0);
     }
     if (down >> B_PLAY & 1u) {           /* start / stop */
         if (st == PL_STOPPED || st == PL_PAUSED)
@@ -204,7 +213,7 @@ __attribute__((noinline)) static void cl_look(struct cl_view *v, int playing)
 /* BASS LAB's DO THIS text (two lines in LISTEN) and COMPING LAB's */
 static const char *cl_do_text(void)
 {
-    static const char *const T[3] = {"Turn K2 for a new style, K3 for more notes", "Try EDIT: one hand at a time", "SEQ adds drums"};
+    static const char *const T[3] = {"Turn K2 for a new style, K3 for more notes", "Try EDIT: one part at a time", "SEQ adds drums"};
     static char b[64];
     if (player_state() == PL_STOPPED || player_state() == PL_PAUSED)
         return "Press PLAY to start";

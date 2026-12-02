@@ -12,6 +12,8 @@
 # SIMPLE / MEDIUM / BUSY levels), and the drums are the named comping pattern's groove (the same steps and swing; no DRUMS line). Two more LH letters,
 # for this table: P the key's home note (the pedal: the tonic of the progression's key: C, or A for a minor one) and D a scale note a step (one or two
 # semitones) from the next chord's root, below it if the next root is above this one, else above it (the key's scale: major, or natural minor).
+# M15: V (SMOOTH LINE) the chord's note (root, 3rd or 5th) nearest the previous bass note, the loop's first note the root; S and 7 are the key's own 6th and 7th
+# (the scale note a 6th / 7th above the chord's root) on every progression but BLUES, where they stay the major 6th and the dominant flat 7th.
 #
 # Right hand: x chord, o softer, g ghost, - held, . rest.
 # Left hand: R root, T 3rd (a minor chord's is its minor 3rd), F 5th, O octave, A a semitone below the next chord's root,
@@ -136,3 +138,15 @@ ABOUT Up the chord and back.
 LEVEL 1 RH x-----x----- LH R..T..F..S.. WHAT Up in quarters.
 LEVEL 2 RH x-----x----- LH R.TF.S7.SF.T WHAT Eight notes to the bar.
 LEVEL 3 RH x-----x----- LH R.TF.S7.SF.A WHAT The last note leads home.
+
+PATTERN PASSING NOTES steps 4 bpm 96 bass groove POP EIGHTHS
+ABOUT Step into the next chord.
+LEVEL 1 RH x-------x------- LH R-------F---D--- WHAT Root, 5th, then a step into the next chord.
+LEVEL 2 RH x-------x------- LH R...F...R...D... WHAT Root and 5th on the beats, the step on beat 4.
+LEVEL 3 RH x-------x------- LH R.F.R.F.R.F.R.D. WHAT In eighths, the last one a step into the next chord.
+
+PATTERN SMOOTH LINE steps 4 bpm 72 bass groove BALLAD
+ABOUT The nearest chord note.
+LEVEL 1 RH x-------x------- LH V--------------- WHAT One note a bar: the chord's nearest.
+LEVEL 2 RH x-------x------- LH V...V...V...V... WHAT The nearest chord note on every beat.
+LEVEL 3 RH x-------x------- LH V.V.V.V.V.V.V.A. WHAT In eighths, a half step into the next chord.
