@@ -294,3 +294,12 @@ its own Incorrect screen, no repeats, a 5-in-a-row nudge, six levels (CHORDS, BR
 SCALES, MIX). THE CIRCLE OF FIFTHS reworked: K1 chapters (CHORDS OF THE KEY, KEY CHANGES with K2 jump -6..+6 and K3
 major/relative/parallel, RELATIVE MINOR, SHARPS & FLATS), ALGO through 24 keys, an outline circle; RIDE IT HOME removed.
 Trial floor 8 KB (D080 amended). Version 0.17.0. Judgment calls in docs/decisions-M17.md. Never run a device command.
+
+---
+
+## 2026-12-02 16:30 — from the planning chat — M17 addition: PART 4b (splash light shows)
+
+The user wants only five splash sequences (up-down, down-up, a new SPARKLE, middle-out-and-back, ends-in-and-out) and a
+new sparkle that fades keys in and out at random, ramps up to about half the keys lit, then fades all out. Details in
+docs/plan-M17.md, PART 4b (appended). Do it before Part 5's build; if Part 5 is done, add it in a small commit and
+rebuild.

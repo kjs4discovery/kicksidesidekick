@@ -168,3 +168,21 @@ Version **0.17.0** (`--release 0.17.0`), package `build/step-M17/fm1acc-0.17.0.f
 - **docs/step-M17-install.md:** install over 0.16.0 (or install it while any mode is open, now that it works), nothing to send.
   Rollback: the 0.16.0 package and tag `pre-m17`. A by-hand checklist (one line per user note) and **"Dropped"**.
 - LOG; commit after each part; push if credentials allow. STOP.
+
+## PART 4b — Splash light shows: only five, and a new sparkle (added by the planning chat, 2026-12-02 16:30)
+Do this before Part 5's build. If you read it after the build, do it in a small extra commit and rebuild.
+- **Keep only these 5 sequences**, picked at random as today: (1) up then down, (2) down then up, (3) **SPARKLE (new
+  behaviour, below)**, (4) two lights from the middle out to the ends and back to meet, (5) both ends inward, then out.
+  Remove the chase, the rain, the C-chord climb and the wave (code and table). `SPLASH_SEQS` 5.
+- **The new SPARKLE.** Keys fade in and out at random across the keyboard. The number lit at once **ramps up to about half
+  the keys** (13–14 of the 27), then **everything fades out together** to end.
+  - **"Fade" with the hardware's levels:** the key lights have off, dim, middle and bright, with no smooth fade (M15-02). So a
+    fade in is off → dim → middle → bright (about 70 ms a step), and a fade out the reverse.
+  - **Timing:** keys start at random moments (the shared PRNG), so the count of lit keys grows over the first ~2/3 of the
+    show, each key holding bright for a random 150–400 ms and fading out before it may start again. Keep the count at or
+    under 14.
+  - **The ending:** every lit key steps down together (bright → middle → dim → off) and the show ends dark.
+  - **Length:** the sparkle may run about 2.0 s (the others stay about 1.5 s); it must still end well before the splash's 4 s
+    and never delay the boot.
+- **Test:** the smoke run boots once with the sparkle forced (a test hook is fine) and checks that the most keys lit at once
+  is 12–14 and that all are off at the end. One sequence of each of the other four in the log is enough.
