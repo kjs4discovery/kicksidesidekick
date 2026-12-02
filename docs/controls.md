@@ -1305,3 +1305,14 @@ The current controls are in docs/reference.md; this is what M15 changed, for the
 - **COMPING LAB:** EDIT = PARTS (BOTH / HARMONY / BASS), applied at once; the drums too.
 - **CALL & RESPONSE:** the chord name left of "CHORUS n/3". **MAKE IT SAD:** K2 toggles on every detent; eight songs; Oh! Susanna's tempo 110 BPM.
 
+## M16 (0.16.0: the user's M15 notes, two new nuggets; docs/plan-M16.md; decisions docs/decisions-M16.md)
+
+The current controls are in docs/reference.md; this is what M16 changed, for the history. A try-it build: not for the Hub or the website. The version has no milestone suffix any more.
+
+- **Everywhere:** 9 splash light shows from a better random source; "Press PLAY to continue" on every screen, "PLAY resume" in SONG LEARN's and BACKTRACK's paused hint rows; the orange DO THIS bar 3 px shorter.
+- **THEORY lights:** a key two different notes fold onto stays lit through both; BASS LAB picks the keys' octave so its loop never folds (and moves the bass register with the key).
+- **MAKE IT SAD:** K2 switches at once, no pop-up. **CALL & RESPONSE:** E-SITAR, 12 riffs drawn at random (A A B a chorus), a bigger welcome text.
+- **COMPING LAB:** LIGHTS BOTH is a split keyboard; "SEQ adds drums" only with the drums off; a shorter, bigger welcome. **BASS LAB:** a fuller welcome on two pages; root squares unlabelled.
+- **SIMPLE SYNTH:** RIPPLES gone; VOICES 6, left to right; SYNTHWAVE coloured note lines, mountains, stars, kick flashes, surprises; FIREWORKS at random places; the drum strip under the view while the drums play; a new fuzz.
+- **New nuggets:** THE CIRCLE OF FIFTHS (four moves) and THE MAJOR/MINOR GAME (EASY, MEDIUM, HARD).
+

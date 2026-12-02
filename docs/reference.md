@@ -2,7 +2,7 @@
 <!-- Copyright: The KickSide author -->
 # KickSide - Your Musical SideKick: controls reference
 
-**For firmware 0.15.0 (0.15.0-m15, a try-it build). controls.md is the history.** M15: THEORY lights follow the notes, SIMPLE SYNTH views / ARP SYNC / LFO SYNC / drum fills, BASS LAB and COMPING LAB additions (below). M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
+**For firmware 0.16.0 (a try-it build). controls.md is the history.** M16: THE CIRCLE OF FIFTHS and THE MAJOR/MINOR GAME, SIMPLE SYNTH's drum strip and SYNTHWAVE extras, a new fuzz, BASS LAB / COMPING LAB / CALL & RESPONSE / MAKE IT SAD changes. M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
 `learn_jobs`, the legends, the settings rows, the pop-up texts), not from controls.md. Every control is named as printed on the
 panel. No screenshots.
 
@@ -26,7 +26,7 @@ A button with no job on a screen opens a small box "NOT IMPLEMENTED" (any button
 
 ## The mode screen
 
-The first screen after the splash (the logo for 4 s, with the firmware version at the lower right: the version appears only here and on the About page), and where HOME ends. The title
+The first screen after the splash (the logo for 4 s, with the firmware version at the lower right: the version appears only here and on the About page; during it a light show on the key lights, about 1.5 s, one of nine at random: up then down, down then up, a sparkle, two lights from the middle out and back, both ends in and out, a chase, rain, the C chord climbing, a wave), and where HOME ends. The title
 "KickSide - Your Musical SideKick" ("Kick" in bold both times) and the mascot; beside it "modes:" and four choices.
 
 | Control | Does |
@@ -76,7 +76,7 @@ pickup). **Paused**: "PLAY: from bar N" when ALGORITHM has moved the start meanw
 
 | Control | Does |
 |---|---|
-| PLAY | stopped: play from the start point (count-in as set); playing: pause; paused: go on (from the new start if ALGORITHM moved it) |
+| PLAY | stopped: play from the start point (count-in as set); playing: pause; paused: go on (from the new start if ALGORITHM moved it; the hint row says "PLAY resume") |
 | HOME, a tap | playing, count-in or paused: stop and back to the start point; stopped: back to the song list; while setting a loop: back one step (B to A, A: cancelled) |
 | K1, K2, K3 | the complexity level of drums, bass, harmony: pop-up "Drums Complexity Level" / "2 of 3" (a layer with one level: no job) |
 | K4 | the key, a semitone a click (-5 to +6): pop-up "Key" / "E (+2)", "D (song key)" at 0 (M14: it was PRESETS; the K4 level job of a melody layer with several levels is gone) |
@@ -176,7 +176,7 @@ The settings are the same rows as in SONG LEARN.
 
 "NO BACKTRACKS / Please visit our website / to download songs." (the BACKTRACK screen); PLAY does nothing.
 
-## THEORY PLAYGROUND (for firmware 0.15.0, a try-it build)
+## THEORY PLAYGROUND (for firmware 0.16.0, a try-it build)
 
 Short, hands-on music lessons ("nuggets"): the band plays real music while you turn a knob or play the lit keys, nothing is scored, a miss costs nothing. It runs on BACKTRACK's engine; BACKTRACK's choices are kept and given back when you leave. The wording of every info window and welcome screen is `tools/texts.txt` (edit it, rebuild).
 
@@ -184,7 +184,7 @@ Short, hands-on music lessons ("nuggets"): the band plays real music while you t
 
 ### The list
 
-It opens in **ALL NUGGETS**. The first row is "What are theory nuggets?" (PLAY: its info window); then the nuggets (BASS LAB, CALL & RESPONSE, MAKE IT SAD, COMPING LAB, each with a line). HOME goes up to the **groups** (ALL NUGGETS, PLAY ALONG: BASS LAB and CALL & RESPONSE; HARMONY: MAKE IT SAD; RHYTHM: COMPING LAB; each with its count), HOME again to the mode screen.
+It opens in **ALL NUGGETS**. The first row is "What are theory nuggets?" (PLAY: its info window); then the nuggets (BASS LAB, CALL & RESPONSE, MAKE IT SAD, CIRCLE OF FIFTHS, MAJOR/MINOR GAME, COMPING LAB, each with a line). HOME goes up to the **groups** (ALL NUGGETS, PLAY ALONG: BASS LAB and CALL & RESPONSE; HARMONY: MAKE IT SAD, CIRCLE OF FIFTHS, MAJOR/MINOR GAME; RHYTHM: COMPING LAB; each with its count), HOME again to the mode screen.
 
 | Control | Does |
 |---|---|
@@ -195,11 +195,11 @@ It opens in **ALL NUGGETS**. The first row is "What are theory nuggets?" (PLAY: 
 
 ### The welcome screen and the info window
 
-Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "Press PLAY to continue"; the text is in the biggest font that fits (M15). PLAY starts the band; any other control (but HOME and GLO) leaves the welcome screen for the nugget's screen and does its job. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
+Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "Press PLAY to continue"; the text is in the biggest font that fits (M15). BASS LAB's has two pages (PLAY turns the first). PLAY starts the band; any other control (but HOME and GLO) leaves the welcome screen for the nugget's screen and does its job. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
 
 ### BASS LAB (PLAY ALONG)
 
-Hear a bass line, then play it. Five progressions (POP, 50S, MINOR, JAZZ, BLUES), ten bass **styles** at three **levels** (SIMPLE, MEDIUM, BUSY), the band's drums and a quiet chord comp, the keys one octave down (OCT- is applied on entry, OCT+ / OCT- still work; given back when you leave). In **LISTEN** the band plays the bass line; in **YOUR TURN** the bass layer is muted and you play it.
+Hear a bass line, then play it. Five progressions (POP, 50S, MINOR, JAZZ, BLUES), ten bass **styles** at three **levels** (SIMPLE, MEDIUM, BUSY), the band's drums and a quiet chord comp. **M16:** the keys' octave is chosen so the whole bass line of the loop (this level, key, progression, style) lies on the 27 keys, so the lit key is exactly the key that sounds that pitch; it is checked at each bar; your OCT- / OCT+ stay on top of it (the octave from before is given back when you leave). The bass's register moves with the key to make that possible. In **LISTEN** the band plays the bass line; in **YOUR TURN** the bass layer is muted and you play it.
 
 | Control | Does |
 |---|---|
@@ -214,11 +214,11 @@ Hear a bass line, then play it. Five progressions (POP, 50S, MINOR, JAZZ, BLUES)
 | PLAY | start / stop |
 | GLO | the style's info window |
 
-The screen: the DO THIS bar (LISTEN: the style's line, e.g. "Play the chord's root.", and "Turn K4 when ready"; YOUR TURN: "Play the lit keys"), the settings, the chord strip (with the Roman numerals; a line label "1/3" for the 12-bar blues), **one row of squares for the bass line** (R root, 3, 5, 8 octave, A approach, 6, b7, P the key's home note; the playhead outlined) and the controls bar. **Lights, always:** the bass note due now bright, the next one dim (100 ms ahead).
+The screen: the DO THIS bar (LISTEN: the style's line, e.g. "Play the chord's root.", and "Turn K4 when ready"; YOUR TURN: "Play the lit keys"), the settings, the chord strip (with the Roman numerals; a line label "1/3" for the 12-bar blues), **one row of squares for the bass line** (the root unlabelled since M16; 3, 5, 8 octave, A approach, 6, b7, P the key's home note; the playhead outlined) and the controls bar. **Lights, always:** the bass note due now bright, the next one dim (100 ms ahead).
 
 ### CALL & RESPONSE (PLAY ALONG)
 
-A 12-bar blues (backtrack 20, SHUFFLE, 92 BPM), three choruses (36 bars) and the ending bar, then the celebration. In every 4-bar line bars 1-2 are the **call**: a 2-bar riff on a GM **harmonica** (R1 in chorus 1, R2 in chorus 2, R3 in chorus 3, the same riff in all three calls of a chorus); bars 3-4 are your **response** on your own sound (default E-PIANO). The riffs are `RIFFS` in `firmware/app/playground.c`. **Lights:** during the call the riff's notes as they play; during the response the blues scale with the blue notes (b3, b5, b7) brighter. DO THIS: "LISTEN to the call" / "Get ready..." (one beat) / "YOUR TURN: answer with the lit keys". The picture: two speech bubbles (BAND, YOU; your notes spark) and CHORUS n/3.
+A 12-bar blues (backtrack 20, SHUFFLE, 92 BPM), three choruses (36 bars) and the ending bar, then the celebration. In every 4-bar line bars 1-2 are the **call**: a 2-bar riff on a GM **harmonica** (M16: 12 riffs; each chorus draws two at random, not yet used in this run while there are such: calls 1 and 2 play the first, call 3 the second; a new run, a new draw); bars 3-4 are your **response** on your own sound (default E-SITAR). The riffs are `RIFF` in `firmware/app/playground.c`. **Lights:** during the call the riff's notes as they play; during the response the blues scale with the blue notes (b3, b5, b7) brighter. DO THIS: "LISTEN to the call" / "Get ready..." (one beat) / "YOUR TURN: answer with the lit keys". The picture: two speech bubbles (BAND, YOU; your notes spark) and CHORUS n/3.
 
 | Control | Does |
 |---|---|
@@ -231,7 +231,7 @@ The ending is the backtrack's own ending bar (one bar, the I chord held). **The 
 
 ### MAKE IT SAD (HARMONY)
 
-Pick a song, then switch it between major and minor. **Eight songs (M15), in this order:** Happy Birthday, When the Saints, Auld Lang Syne, Clementine, Oh! Susanna, Scarborough Fair, Amazing Grace, Michael Row the Boat Ashore (one the unit does not have is skipped; the first is the start). The screen shows the mode the file says; **K2** switches to the other: a **major** song flips to MINOR (the key's 3rd and 6th lowered a semitone), a **minor** song flips to MAJOR (its b3, b6 and b7 raised), on bass, harmony and melody (never the drums), at the next bar. A song that changes key or leaves its key a lot says "This song changes key: only its first key flips."
+Pick a song, then switch it between major and minor. **Eight songs (M15), in this order:** Happy Birthday, When the Saints, Auld Lang Syne, Clementine, Oh! Susanna, Scarborough Fair, Amazing Grace, Michael Row the Boat Ashore (one the unit does not have is skipped; the first is the start). The screen shows the mode the file says; **K2** switches to the other: a **major** song flips to MINOR (the key's 3rd and 6th lowered a semitone), a **minor** song flips to MAJOR (its b3, b6 and b7 raised), on bass, harmony and melody (never the drums), **at once** (M16: notes already sounding keep their pitch to their end; no pop-up, the screen says it). A song that changes key or leaves its key a lot says "This song changes key: only its first key flips."
 
 | Control | Does |
 |---|---|
@@ -251,7 +251,7 @@ How a pianist plays behind a band, to hear and to see: no goal. The band is one 
 | K1 | the progression: at the next phrase |
 | K2 | the pattern (its default tempo too, unless SELECT has been turned): at the next bar |
 | K3 | the level: at the next bar; the line under the grid says what the level changed, for 4 s |
-| K4 | the key lights: BOTH (default: the bass note bright, the harmony's voicing at the middle level), HARMONY, BASS, OFF: the exact keys of the notes sounding, in the pattern's rhythm; a part muted with EDIT is never lit (M15) |
+| K4 | the key lights: BOTH (default; M16: **a split keyboard**: the bass on the lowest 12 keys F3-E4, bright, the harmony on the upper 15 F4-G5, at the middle level, each folded into its own zone), HARMONY, BASS (the whole keyboard), OFF: the exact keys of the notes sounding, in the pattern's rhythm; a part muted with EDIT is never lit (M15) |
 | EDIT | **PARTS** (M15, was HANDS): BOTH / HARMONY / BASS, at once (on a piano the right hand is the harmony, the left hand the bass; pop-up "Parts: HARMONY") |
 | PRESETS | the sound of your keys (default E-PIANO) |
 | ALGORITHM | the key: at the next bar |
@@ -260,7 +260,38 @@ How a pianist plays behind a band, to hear and to see: no goal. The band is one 
 | PLAY | start / stop |
 | GLO | the pattern's info window |
 
-The screen: the DO THIS bar, the settings (progression, key, tempo, drums; pattern, level, hands, lights), the chord strip (chord names with their Roman numerals; "1/3" for the blues), the rhythm grid (**RH** and **LH** rows of 16 squares, 12 for a swung pattern: a bright square where a note starts, lighter where it is held, an outline for a rest, a dot for a ghost; the left hand's squares carry the degree; the column playing outlined; "BAR 1/2" for a two-bar pattern), the pattern's about line (a change that waits shows "NEXT: ..." there, bigger) and the controls bar. The patterns are in `tools/comp_patterns.txt` (edit them by ear; `tools/comp_patterns.py` makes the firmware's table).
+A key that two different notes fold onto one after the other stays lit through both (M16, also BASS LAB and MAKE IT SAD). The screen: the DO THIS bar ("SEQ adds drums" only while they are off), the settings (progression, key, tempo, drums; pattern, level, hands, lights), the chord strip (chord names with their Roman numerals; "1/3" for the blues), the rhythm grid (**RH** and **LH** rows of 16 squares, 12 for a swung pattern: a bright square where a note starts, lighter where it is held, an outline for a rest, a dot for a ghost; the left hand's squares carry the degree; the column playing outlined; "BAR 1/2" for a two-bar pattern), the pattern's about line (a change that waits shows "NEXT: ..." there, bigger) and the controls bar. The patterns are in `tools/comp_patterns.txt` (edit them by ear; `tools/comp_patterns.py` makes the firmware's table).
+
+### THE CIRCLE OF FIFTHS (HARMONY, M16)
+
+The 12 keys on one wheel: the major keys outside, clockwise from the top C G D A E B F# Db Ab Eb Bb F, their relative minors inside. The current key glows, it and its neighbours are drawn bigger, a pointer marks the chord playing. The band is a backtrack (POP, MEDIUM, 100 BPM) in the wheel's key.
+
+| Control | Does |
+|---|---|
+| ALGORITHM | the key, one notch a click (it changes at the next bar) |
+| K2 | the move (below); the band starts it over |
+| K3 | the move's option |
+| K4 | the key lights: SCALE (default: the key's scale in every octave), CHORD (the chord's keys, in rhythm), OFF |
+| PRESETS, SELECT | your sound, the tempo |
+| SEQ | the drums on / off (on at the start) |
+| PLAY | start / stop; GLO the move's info window; HOME the list |
+| K1 | no job |
+
+1. **ONE NOTE CHANGES** (backtrack 7, I-IV-V-I): each notch changes one note of the scale: the banner names it ("One note changed: F -> F#"), the scale is shown with it blinking and its keys blink, 2 s. K3: no job.
+2. **YOUR CHORDS ARE NEIGHBOURS**: the key, its two neighbours (IV, V) and the three minors under them are lit on the wheel. K3: I-IV-V-I, I-V-vi-IV (backtrack 1), ii-V-I (backtrack 23).
+3. **RIDE IT HOME** (backtrack 25, bars 3-8: iii vi ii V I I, looped): before each of vi, ii, V and I the band stops and **waits for you to play that chord's root** (any octave); right: it goes on; wrong: the note sounds and it keeps waiting. K3: HINTS ON (the root lit at once) / OFF (lit after 4 s). Reaching I: the celebration, then another round.
+4. **NEAR AND FAR** (backtrack 7): every 4 bars the key jumps K3 (1-6) notches clockwise; an arrow shows the jump, the banner names it ("1 notch: smooth" ... "6 notches: far away").
+
+### THE MAJOR/MINOR GAME (HARMONY, M16)
+
+The band plays a short example in a random key, major or minor (never the same answer 4 times running). **A key on the left half (F3-E4) answers MAJOR, on the right half (F4-G5) MINOR**; both halves are lit; the keys make no sound. Right: fireworks and "Good job!", then the next one. Wrong: "Incorrect, please try again" (2 s), then the same example. No score.
+
+| Control | Does |
+|---|---|
+| K3 | the level: **EASY** (one triad, 2 s, piano), **MEDIUM** (I-IV-V-I or i-iv-V-i, a second a chord), **HARD** (the first 4 bars of one of MAKE IT SAD's songs, in its own mood or the other) |
+| PLAY | the example again (on the welcome screen: the first one) |
+| GLO | the info window; HOME the list |
+| other knobs | no job |
 
 ## SIMPLE SYNTH (M14: it was SYNTH)
 
@@ -284,7 +315,7 @@ The keys play a synthesizer with 35 stock presets and 30 places for your own (U0
 | HOME, a tap | an edit page: the main screen; the main screen: the mode screen |
 | GLO | the SYNTH help; GLO again: SYNTH settings |
 | LFO | the LFO + GLIDE page (on it: the main screen); its light is on while LFO DEPTH is above 0 |
-| SCL | the **visualizer** box (M15: 220 x 100 px, on by default, replaces M14's waveform box): SCL cycles **WAVEFORM, EQ (10 bands with falling peak caps), VOICES (8 meters, each with its note), STEREO XY (right against left, dots), SYNTHWAVE (a striped sun over a grid scrolling at the tempo; the sun follows the level, a note flashes the horizon), FIREWORKS (a burst a note: height and colour from the pitch, size from the level), RIPPLES (a ring a note; drum hits shake the pond), OFF**; the view's name shows for 1 s; the choice lasts until power-off; the SCL light is on while a view is shown |
+| SCL | the **visualizer** box (220 x 100 px, on by default): SCL cycles **WAVEFORM, EQ (10 bands with falling peak caps), VOICES (M16: 6 meters, the 6 voices started last, the oldest on the left), STEREO XY (right against left, dots), SYNTHWAVE (a striped sun over a grid scrolling at the tempo; the sun follows the level, a note flashes the horizon; M16: each note sends a line in its colour down the grid, chords raise mountains, fast playing speeds the grid and brings stars, kicks light it, and there are surprises for those who keep playing), FIREWORKS (a burst a note at a random place: colour from the pitch, size from the level), OFF**; the view's name shows for 1 s; the choice lasts until power-off; the SCL light is on while a view is shown. **While the drums play (M16) the box splits:** the view above, shorter, and a **drum strip** below (a lane for each instrument of the pattern, its hits flashing as the playhead passes); with the view OFF the strip alone |
 | REC | no job |
 
 ### The edit pages
@@ -350,3 +381,7 @@ A **factory reset** (`tools/fm1song.sh factory-reset --yes`, run by you; without
 settings back to their defaults; the unit then shows "FACTORY RESET DONE / SWITCH OFF AND ON" and reads nothing until it is switched off and on. It is refused in SYNTH and
 BACKTRACK. The firmware and the panel calibration stay. `tools/fresh_install.sh PACKAGE` does the install, the reset and the song library in one go. After a reset the unit
 shows the built-in songs only (the empty screens appear only if the built-in pack is damaged); the `fresh_install.sh` library send then stores copies of the same 57 files.
+
+## The fuzz (M16)
+
+FUZZ (the FX 3 page; E-GUITAR and NIGHT DRIVE use it) drives harder into a clipper with different limits up and down, with the lows taken out before it and a brighter tone after (darker as FUZZ rises). A note's start no longer pops.
