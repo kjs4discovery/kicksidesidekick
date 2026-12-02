@@ -1316,3 +1316,13 @@ The current controls are in docs/reference.md; this is what M16 changed, for the
 - **SIMPLE SYNTH:** RIPPLES gone; VOICES 6, left to right; SYNTHWAVE coloured note lines, mountains, stars, kick flashes, surprises; FIREWORKS at random places; the drum strip under the view while the drums play; a new fuzz.
 - **New nuggets:** THE CIRCLE OF FIFTHS (four moves) and THE MAJOR/MINOR GAME (EASY, MEDIUM, HARD).
 
+## M17 (0.17.0: the user's M16 notes; docs/plan-M17.md; decisions docs/decisions-M17.md)
+
+The current controls are in docs/reference.md; this is what M17 changed, for the history. A try-it build: not for the Hub or the website.
+
+- **Songs install from any mode** and the mode screen ("Receiving songs...", the result, then the mode screen). The 0.16.0-and-older refusal in SYNTH mode above no longer applies.
+- **THEORY lights:** COMPING LAB's BOTH full bright in both halves; struck notes full at the attack then half, held notes full; a visible dark gap before a key is struck again.
+- **THE MAJOR/MINOR GAME:** six levels (CHORDS, BROKEN CHORDS, SEVENTHS, COLOUR CHORDS, SCALES, MIX), its own Incorrect screen, no repeated example, a line after 5 in a row.
+- **THE CIRCLE OF FIFTHS:** four chapters on K1 (CHORDS OF THE KEY, KEY CHANGES, RELATIVE MINOR, SHARPS & FLATS), ALGORITHM through 24 keys; RIDE IT HOME is gone.
+- **SIMPLE SYNTH:** the drums move no view (SYNTHWAVE's kick flash is gone); a setting DRUM STRIP ON / OFF.
+- **Splash:** five light shows; a new sparkle.
