@@ -267,3 +267,17 @@ ending on the drum page (FX / SCL / ENV, per style family). BASS LAB: PASSING NO
 instant. CALL & RESPONSE: the chord name by CHORUS n/3, key names only. MAKE IT SAD: K2 toggles every click, 8 chosen
 songs; Oh! Susanna to 110 BPM (the only song change). New RAM <= 1,200 B. Short smoke test (D079 amended). Version
 0.15.0-m15. Judgment calls in docs/decisions-M15.md. Never run a device command.
+
+---
+
+## 2026-12-02 — from the planning chat — Milestone M16 (v0.16.0) planned: docs/plan-M16.md (a try-it build)
+
+The user's M15 notes plus two new nuggets. **Part 1 makes room again** (function-level -Os in the audio files, more texts
+compressed, tables, dead code). Then: a real random source (.noinit RAM + ADC noise) for 9 splash light shows, the riffs,
+the game and fireworks; "Press PLAY to continue" / "PLAY resume" everywhere; banners 3 px shorter; BASS LAB picks the octave
+so the loop fits the keys (no double flashes); the fuzz's pop and tone. MAKE IT SAD switches at once with no pop-up;
+CALL & RESPONSE 12 random riffs, E-SITAR, bigger font; COMPING LAB BOTH = a split keyboard; BASS LAB's welcome and the stray
+"R". SIMPLE SYNTH: RIPPLES gone, VOICES 6 left to right, SYNTHWAVE extras and Easter eggs, a split box with a drum strip
+when the drums play. New: THE CIRCLE OF FIFTHS (4 moves) and THE MAJOR/MINOR GAME (left keys MAJOR, right keys MINOR;
+right = fireworks + "Good job!", wrong = "Incorrect, please try again"). Version 0.16.0 with no -m suffix. Short smoke test.
+Judgment calls in docs/decisions-M16.md. Never run a device command.
