@@ -281,3 +281,16 @@ CALL & RESPONSE 12 random riffs, E-SITAR, bigger font; COMPING LAB BOTH = a spli
 when the drums play. New: THE CIRCLE OF FIFTHS (4 moves) and THE MAJOR/MINOR GAME (left keys MAJOR, right keys MINOR;
 right = fireworks + "Good job!", wrong = "Incorrect, please try again"). Version 0.16.0 with no -m suffix. Short smoke test.
 Judgment calls in docs/decisions-M16.md. Never run a device command.
+
+---
+
+## 2026-12-02 (later) — from the planning chat — Milestone M17 (v0.17.0) planned: docs/plan-M17.md (a try-it build)
+
+The user's M16 notes. Songs install from any mode (stop the music and vsynth, "Receiving songs...", the command as
+today, then the mode screen; store code untouched; a send and delete tested from every mode). COMPING LAB lights: BOTH
+full bright, struck = full at the attack then half, held = full; a visible re-press gap (~80 ms dark) on THEORY pages
+and SONG LEARN if needed. SIMPLE SYNTH: drums don't touch SYNTHWAVE; a DRUM STRIP ON/OFF setting. THE MAJOR/MINOR GAME:
+its own Incorrect screen, no repeats, a 5-in-a-row nudge, six levels (CHORDS, BROKEN CHORDS, SEVENTHS, COLOUR CHORDS,
+SCALES, MIX). THE CIRCLE OF FIFTHS reworked: K1 chapters (CHORDS OF THE KEY, KEY CHANGES with K2 jump -6..+6 and K3
+major/relative/parallel, RELATIVE MINOR, SHARPS & FLATS), ALGO through 24 keys, an outline circle; RIDE IT HOME removed.
+Trial floor 8 KB (D080 amended). Version 0.17.0. Judgment calls in docs/decisions-M17.md. Never run a device command.
