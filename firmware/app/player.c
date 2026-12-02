@@ -8,6 +8,7 @@
  * M2: the tempo in BPM; play from any tick (a section, a bar) with a count-in that ends where the music starts;
  * pause; a loop the position is already past jumps at the next bar line. */
 #include "player.h"
+#include "cold.h"
 #include "synth.h"
 #include "plat.h"
 #include "vsynth.h"
@@ -97,15 +98,15 @@ static volatile uint32_t voices_now, voices_max;
 static volatile uint32_t pub_swaps, pub_swaps_late, pub_sw_waiting;
 
 /* ------------------------------------------------------------------------ main loop --- */
-void player_load(const struct song *s)
+COLD void player_load(const struct song *s)
 {
     want_song = s;
     __asm__ volatile("" ::: "memory");
     song_req++;
 }
-const struct song *player_song(void) { return want_song; }
+COLD const struct song *player_song(void) { return want_song; }
 
-void player_start(int32_t from, int count_in)
+COLD void player_start(int32_t from, int count_in)
 {
     start_want = from;
     start_countin = (uint8_t)(count_in != 0);
@@ -114,7 +115,7 @@ void player_start(int32_t from, int count_in)
     play_req++;
 }
 
-void player_play(int on)
+COLD void player_play(int on)
 {
     const struct song *s = want_song;
     if (on && s) {
@@ -127,7 +128,7 @@ void player_play(int on)
 }
 
 /* M10 (Part 1 b): the song loaded, held PAUSED at tick `at` (no sound, no count-in): BACKTRACK's change while paused */
-void player_park(int32_t at)
+COLD void player_park(int32_t at)
 {
     start_want = at;
     start_countin = 0;
@@ -136,46 +137,46 @@ void player_park(int32_t at)
     play_req++;
 }
 
-void player_pause(void)
+COLD void player_pause(void)
 {
     play_cmd = 2;
     __asm__ volatile("" ::: "memory");
     play_req++;
 }
 
-void player_mood(int minor) { mood_want = (uint8_t)(minor < 0 ? 0 : minor > 2 ? 2 : minor); }   /* M14: 0 as the file, 1 a major song to minor (lowered), 2 a minor song to major (raised) */
-int player_mood_now(void) { return pub_mood; }
-void player_gaps(int on, int32_t origin_tick)
+COLD void player_mood(int minor) { mood_want = (uint8_t)(minor < 0 ? 0 : minor > 2 ? 2 : minor); }   /* M14: 0 as the file, 1 a major song to minor (lowered), 2 a minor song to major (raised) */
+COLD int player_mood_now(void) { return pub_mood; }
+COLD void player_gaps(int on, int32_t origin_tick)
 {
     gap_origin = origin_tick;
     __asm__ volatile("" ::: "memory");
     gap_on = (uint8_t)(on != 0);
 }
 
-uint32_t player_song_bpm(const struct song *s) { return s ? (60000000u + s->tempo_us / 2u) / s->tempo_us : 120u; }
+COLD uint32_t player_song_bpm(const struct song *s) { return s ? (60000000u + s->tempo_us / 2u) / s->tempo_us : 120u; }
 
-void player_mute(uint32_t layers) { mute_want = layers & ((1u << SONG_LAYERS) - 1u); }
+COLD void player_mute(uint32_t layers) { mute_want = layers & ((1u << SONG_LAYERS) - 1u); }
 
-void player_variant(uint32_t layer, uint32_t v)
+COLD void player_variant(uint32_t layer, uint32_t v)
 {
     if (layer < SONG_LAYERS && v >= 1u && v <= SONG_MAX_VARIANTS)
         var_want[layer] = (uint8_t)v;
 }
 
-void player_hold(uint32_t layers) { hold_want = (uint8_t)(layers & ((1u << SONG_LAYERS) - 1u)); }
-uint32_t player_held(void) { return pub_held; }
+COLD void player_hold(uint32_t layers) { hold_want = (uint8_t)(layers & ((1u << SONG_LAYERS) - 1u)); }
+COLD uint32_t player_held(void) { return pub_held; }
 
-void player_tempo(uint32_t b)
+COLD void player_tempo(uint32_t b)
 {
     tempo_want = b < PL_BPM_MIN ? PL_BPM_MIN : b > PL_BPM_MAX ? PL_BPM_MAX : b;
 }
 
-void player_count_in(int on) { countin_want = (uint8_t)(on != 0); }
+COLD void player_count_in(int on) { countin_want = (uint8_t)(on != 0); }
 /* QUIET at pct % of a layer's loudness: EAS's gain goes about with the velocity squared, so the velocities are scaled
  * by the square root (50 % -> x 0.71, 25 % -> x 0.5; a plain 30 % of the velocity sounded at 9 %, M3) */
-void player_bass_octave(int32_t semis) { bass_oct_want = (int8_t)(semis > 12 ? 12 : semis < 0 ? 0 : semis); }
+COLD void player_bass_octave(int32_t semis) { bass_oct_want = (int8_t)(semis > 12 ? 12 : semis < 0 ? 0 : semis); }
 
-void player_quiet(uint32_t layers, uint32_t pct)
+COLD void player_quiet(uint32_t layers, uint32_t pct)
 {
     uint32_t want = (pct > 100u ? 100u : pct) * 65536u / 100u, q = 0;
     while ((q + 1u) * (q + 1u) <= want && q < 255u)
@@ -185,13 +186,13 @@ void player_quiet(uint32_t layers, uint32_t pct)
     vsynth_gain((quiet_mask >> 3 & 1u) && mel_vs && quiet_q8 ? (uint32_t)quiet_q8 * quiet_q8 / 256u + 1u : 256u);   /* M10.1 (EAS: gain ~ velocity squared) */
 }
 
-void player_count_in_bars(uint32_t bars) { countin_bars_want = (uint8_t)(bars >= 2u ? 2u : 1u); }
-void player_count_in_volume(uint32_t cc7) { beep_vol_want = (uint8_t)(cc7 > 127u ? 127u : cc7); }
+COLD void player_count_in_bars(uint32_t bars) { countin_bars_want = (uint8_t)(bars >= 2u ? 2u : 1u); }
+COLD void player_count_in_volume(uint32_t cc7) { beep_vol_want = (uint8_t)(cc7 > 127u ? 127u : cc7); }
 
-void player_transpose(int32_t t) { transpose_want = (int8_t)(t < -11 ? -11 : t > 11 ? 11 : t); }
-int32_t player_transpose_of(void) { return transpose_want; }
+COLD void player_transpose(int32_t t) { transpose_want = (int8_t)(t < -11 ? -11 : t > 11 ? 11 : t); }
+COLD int32_t player_transpose_of(void) { return transpose_want; }
 
-void player_loop(int mode, uint32_t from, uint32_t to)
+COLD void player_loop(int mode, uint32_t from, uint32_t to)
 {
     loop_mode_want = mode;
     loop_from_want = from;
@@ -215,27 +216,27 @@ void player_swap(const struct song *next, int32_t at, int32_t to, int loop_mode_
     swap_req++;
 }
 
-void player_swap_cancel(void)
+COLD void player_swap_cancel(void)
 {
     swap_want_song = 0;
     __asm__ volatile("" ::: "memory");
     swap_req++;
 }
 
-uint32_t player_swaps(void) { return pub_swaps; }
-uint32_t player_swaps_late(void) { return pub_swaps_late; }
-uint32_t player_swap_waiting(void) { return pub_sw_waiting; }
+COLD uint32_t player_swaps(void) { return pub_swaps; }
+COLD uint32_t player_swaps_late(void) { return pub_swaps_late; }
+COLD uint32_t player_swap_waiting(void) { return pub_sw_waiting; }
 
-int player_state(void) { return pub_state; }
-int player_idle(void) { return song_done == song_req && play_done == play_req; }
-uint32_t player_frames(void) { return frames; }
-uint32_t player_voices(void) { return voices_now; }
-uint32_t player_voices_max(void) { return voices_max; }
-uint32_t player_variant_of(uint32_t layer) { return layer < SONG_LAYERS ? var_want[layer] : 0; }
-uint32_t player_tempo_of(void) { return tempo_want; }
-int player_count_in_of(void) { return countin_want; }
+COLD int player_state(void) { return pub_state; }
+COLD int player_idle(void) { return song_done == song_req && play_done == play_req; }
+COLD uint32_t player_frames(void) { return frames; }
+COLD uint32_t player_voices(void) { return voices_now; }
+COLD uint32_t player_voices_max(void) { return voices_max; }
+COLD uint32_t player_variant_of(uint32_t layer) { return layer < SONG_LAYERS ? var_want[layer] : 0; }
+COLD uint32_t player_tempo_of(void) { return tempo_want; }
+COLD int player_count_in_of(void) { return countin_want; }
 
-int player_loop_of(uint32_t *from, uint32_t *to)
+COLD int player_loop_of(uint32_t *from, uint32_t *to)
 {
     if (from)
         *from = (uint32_t)pub_loop_from;
@@ -244,7 +245,7 @@ int player_loop_of(uint32_t *from, uint32_t *to)
     return pub_loop;
 }
 
-int32_t player_play_from(void) { return pub_from; }
+COLD int32_t player_play_from(void) { return pub_from; }
 
 int32_t player_tick(uint32_t lead_ms)
 {
@@ -270,7 +271,7 @@ static uint64_t q_of(int32_t tick) { return mul64((uint32_t)(tick + (int32_t)bia
 /* M10: the band kit (player_kit): the drum layer's note-ons to vsynth's drum voices, programs for the bass and harmony */
 static volatile uint8_t kit_dr, kit_bass = 0xFFu, kit_harm = 0xFFu;
 static volatile uint8_t kit_programs_due;   /* M10.3: player_kit changed the programs; dispatch sends them at its next event */
-void player_kit(uint32_t kit_drum, uint32_t bass_prog, uint32_t harm_prog)
+COLD void player_kit(uint32_t kit_drum, uint32_t bass_prog, uint32_t harm_prog)
 {
     kit_dr = (uint8_t)(kit_drum <= 2u ? kit_drum : 0u);
     kit_bass = (uint8_t)bass_prog;
@@ -294,7 +295,7 @@ static void kit_hit(uint32_t note, uint32_t vel)
 
 /* M10.1: SONG LEARN's melody sound: the melody layer (3) plays on vsynth's voices (a preset); its controllers and programs have no
  * meaning there and are dropped. The QUIET melody's velocities cannot reach vsynth: its gain follows quiet_q8 (player_quiet) */
-void player_melody_synth(int on) { mel_vs = (uint8_t)(on != 0); }
+COLD void player_melody_synth(int on) { mel_vs = (uint8_t)(on != 0); }
 
 static void send(uint32_t l, uint32_t status, uint32_t d1, uint32_t d2)
 {
@@ -344,7 +345,7 @@ static void seek_all(int32_t tick)
 }
 
 /* M15: the notes sounding in layer l (a muted layer: due), 32 notes a word (0..3), for the key lights; the note as the layer sends it */
-uint32_t player_sounding(uint32_t l, uint32_t w) { return l < SONG_LAYERS ? active[l][w & 3u] : 0u; }
+COLD uint32_t player_sounding(uint32_t l, uint32_t w) { return l < SONG_LAYERS ? active[l][w & 3u] : 0u; }
 
 /* the note as sent: transposed, except on the percussion channel (its notes are drums, not pitches) */
 static uint32_t pitch(uint32_t l, uint32_t n)
@@ -424,7 +425,7 @@ static void dispatch(uint32_t l, const struct song_event *e)
     }
 }
 
-uint32_t player_pitch_of(uint32_t l, uint32_t n) { return pitch(l, n); }   /* M15: a file note as the layer sends it now (the key lights' next note) */
+COLD uint32_t player_pitch_of(uint32_t l, uint32_t n) { return pitch(l, n); }   /* M15: a file note as the layer sends it now (the key lights' next note) */
 
 /* every event with tick < limit, within this block's budget */
 static void run_events(int32_t limit)
@@ -922,4 +923,4 @@ void player_after(uint32_t render_ticks, uint32_t v)
     }
 }
 
-void player_panic(void) { player_play(0); }
+COLD void player_panic(void) { player_play(0); }

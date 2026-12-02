@@ -1822,6 +1822,37 @@ static void draw_vpop(void)
     cv_blit(12, 68);
 }
 
+/* ------------------------------------------------------------------ the texts (tools/texts.txt, packed) --- */
+static char tx_buf[TX_BUF];
+static const char *tx_get(uint32_t id)   /* the text decoded into the one buffer (valid until the next call) */
+{
+    tx_unpack(id, tx_buf);
+    return tx_buf;
+}
+
+/* M16: a table text (fit=table: "left=right" rows) decoded and split in place into max rows (the missing ones empty) */
+static void tx_table(uint32_t id, const char *(*r)[2], uint32_t max)
+{
+    char *s = (char *)tx_get(id);
+    uint32_t i;
+    for (i = 0; i < max; i++) {
+        r[i][0] = r[i][1] = "";
+        if (!*s)
+            continue;
+        r[i][0] = s;
+        while (*s && *s != '=' && *s != '\n')
+            s++;
+        if (*s == '=') {
+            *s++ = 0;
+            r[i][1] = s;
+            while (*s && *s != '\n')
+                s++;
+        }
+        if (*s)
+            *s++ = 0;
+    }
+}
+
 #include "synthui.c"
 #include "bt.c"
 
@@ -2270,42 +2301,12 @@ static void draw_help(void)
         pg_info_draw();
         return;
     }
-    static const char *const ENC[5][2] = {{"MASTER", "volume"}, {"SELECT", "tempo / zoom"},
-                                          {"PRESETS", "melody sound"}, {"ALGORITHM", "start: bar; loop A/B"},
-                                          {"OCT- OCT+", "keys' octave"}};
-    static const char *const ENC_LIST[5][2] = {{"MASTER", "volume"}, {"SELECT", "choose a song"},
-                                               {"PRESETS", "-"}, {"ALGORITHM", "-"}, {"OCT- OCT+", "keys' octave"}};
-    static const char *const BTN[10][2] = {{"K1-K3", "levels"}, {"FX..LFO", "your part, volume"},
-                                          {"PLAY", "play / pause"}, {"HOME", "stop, list"}, {"SEQ", "loop: A, B, off"},
-                                          {"ARP", "count-in"}, {"EDIT", "view"}, {"HOME", "held: mode"},
-                                          {"K4", "key"}, {"", ""}};   /* (M10.2: SAVE is gone from the list: it has no job here) */   /* (M6; the keys play along: plain) */
-    static const char *const BTN_LIST[10][2] = {{"PLAY", "open"}, {"EDIT", "open"},
-                                               {"HOME", "folders"}, {"keys", "play along"}, {"", ""},
-                                               {"HOME", "held: mode"},
-                                               {"", ""}, {"", ""}, {"", ""}, {"", ""}};   /* (M10.4: ten rows: M10.3 left the tenth a NULL string, a crash on this help) */
-    static const char *const ENC_SETUP[5][2] = {{"SELECT", "tempo"}, {"PRESETS", "melody sound"},
-                                                {"ALGORITHM", "structure"}, {"MASTER", "volume"},
-                                                {"OCT- OCT+", "keys' octave"}};   /* M9: BACKTRACK, the one knob map */
-    static const char *const BTN_SETUP[10][2] = {{"K1", "progression"}, {"K2", "style"}, {"K3", "complexity"},
-                                                {"K4", "key"}, {"PLAY", "start"}, {"HOME", "held: mode"},
-                                                {"keys", "melody sound"}, {"", ""}, {"", ""}, {"", ""}};
-    static const char *const ENC_BT[5][2] = {{"SELECT", "tempo"}, {"PRESETS", "melody sound"},
-                                             {"ALGORITHM", "structure*"}, {"MASTER", "volume"},
-                                             {"OCT- OCT+", "keys' octave"}};
-    static const char *const BTN_BT[10][2] = {{"K1", "progression*"}, {"K2", "style*"}, {"K3", "complexity"},
-                                              {"K4", "key (bar)"}, {"PLAY", "play / pause"},
-                                              {"HOME", "stop, setup"}, {"SEQ", "band kit"}, {"ARP", "count-in"},
-                                              {"EDIT", "view"}, {"LFO", "held: melody"}};   /* M10.3: SEQ; ten rows, 15 px apart */
-    static const char *const ENC_TL[5][2] = {{"SELECT", "choose a nugget"}, {"PRESETS", "-"}, {"ALGORITHM", "-"},
-                                             {"MASTER", "volume"}, {"OCT- OCT+", "keys' octave"}};   /* M12: THEORY PLAYGROUND's list */
-    static const char *const BTN_TL[10][2] = {{"PLAY", "open"}, {"SELECT", "open"}, {"EDIT", "open"}, {"HOME", "modes"},
-                                              {"keys", "play along"}, {"", ""}, {"", ""}, {"", ""}, {"", ""}, {"", ""}};
-    const char *const (*e)[2] = ui.back == V_PLAY ? (bt.on ? ENC_BT : ENC) : ui.back == V_SETUP ? ENC_SETUP :
-                                ui.back == V_TLIST ? ENC_TL : ENC_LIST;
-    const char *const (*b)[2] = ui.back == V_PLAY ? (bt.on ? BTN_BT : BTN) : ui.back == V_SETUP ? BTN_SETUP :
-                                ui.back == V_TLIST ? BTN_TL : BTN_LIST;
+    const char *rows[15][2];             /* M16: 5 encoder rows, then up to 10 button rows (tools/texts.txt) */
+    const char *(*e)[2] = rows, *(*b)[2] = rows + 5;
     uint32_t r, band;
     char t[48] = "CPU ";
+    tx_table(ui.back == V_PLAY ? (bt.on ? TX_H_BT : TX_H_PLAY) : ui.back == V_SETUP ? TX_H_SETUP : ui.back == V_TLIST ? TX_H_TL : TX_H_LIST,
+             rows, 15u);
     for (band = 0; band < 2u; band++) {  /* rows 0..119, 120..239 */
         int32_t y0 = (int32_t)band * 120;
         cv_begin(240, 120, C_BLACK);

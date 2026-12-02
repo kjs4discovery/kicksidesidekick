@@ -596,6 +596,7 @@ static void drums(const struct song *s, struct out *o)
 /* M13 (COMPING LAB): song_comp_use(p) makes the next builds of a backtrack play pattern p (a table of comp_patterns.h: RH the harmony layer, LH the bass
  * layer, the drum groove; levels 1..3, tier 4 = 3) instead of the style's tier table; -1: the style's again. No crashes or fills: one groove at every level. */
 static struct band_style comp_tbl;
+static uint8_t bs_held;                   /* M16: the packed style comp_tbl holds (its STYL index + 1; 0: none) */
 static uint8_t comp_on;
 
 void song_comp_use(int32_t pat)
@@ -604,6 +605,7 @@ void song_comp_use(int32_t pat)
     uint32_t len, t, r, a;
     const char *p;
     comp_on = 0;
+    bs_held = 0;
     if (pat < 0 || (uint32_t)pat >= COMP_N)
         return;
     c = &COMP_PATS[pat];
@@ -637,9 +639,31 @@ uint32_t song_bass_pc(const struct song *s, uint32_t ev, uint32_t nev, char ch)
     return bass_pick(ch, root, fifth, third, nxt, bass_home(s), s->key_mode == 1u) % 12u;
 }
 
+/* M16 Part 1.3: the styles are packed (band_styles.h): the one asked for is expanded into comp_tbl, the buffer COMPING LAB's patterns use (never both) */
+static const char *bs_bar(uint32_t n) { return n ? BS_TEXT + BS_AT[n - 1u] : 0; }
+
 static const struct band_style *table_of(const struct song *s)
 {
-    return comp_on ? &comp_tbl : &BAND_STYLES[s->style];
+    const struct band_style_p *p;
+    uint32_t t, a, r;
+    if (comp_on || bs_held == s->style + 1u)
+        return &comp_tbl;
+    p = &BAND_STYLES_P[s->style];
+    comp_tbl.steps = p->steps;
+    comp_tbl.beats = p->beats;
+    for (t = 0; t < 4u; t++) {
+        struct band_tier *tr = &comp_tbl.tier[t];
+        const uint8_t *b = p->tier[t].bar;
+        tr->voicing = p->tier[t].voicing;
+        for (a = 0; a < 2u; a++) {
+            tr->harm[a] = bs_bar(b[a]);
+            tr->bass[a] = bs_bar(b[2u + a]);
+            for (r = 0; r < 8u; r++)
+                tr->drum[r][a] = bs_bar(b[4u + 2u * r + a]);
+        }
+    }
+    bs_held = (uint8_t)(s->style + 1u);
+    return &comp_tbl;
 }
 
 static uint32_t bs_len(const char *p)

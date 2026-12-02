@@ -91,3 +91,23 @@ Oom-pah: the left hand jumps between a low bass note on beats 1 and 3 and a chor
 
 @I_CP9 fit=info
 A broken chord in the left hand: low, high, middle, high, over and over. Mozart and Haydn used it under a tune; it keeps the chord moving without a rhythm section.
+
+# ---------------------------------------------------------------------------------------------------- the help screens (M16): rows "left=right", '|' between rows
+@H_PLAY fit=table
+MASTER=volume|SELECT=tempo / zoom|PRESETS=melody sound|ALGORITHM=start: bar; loop A/B|OCT- OCT+=keys' octave|K1-K3=levels|FX..LFO=your part, volume|PLAY=play / pause|HOME=stop, list|SEQ=loop: A, B, off|ARP=count-in|EDIT=view|HOME=held: mode|K4=key
+
+@H_LIST fit=table
+MASTER=volume|SELECT=choose a song|PRESETS=-|ALGORITHM=-|OCT- OCT+=keys' octave|PLAY=open|EDIT=open|HOME=folders|keys=play along|HOME=held: mode
+
+@H_SETUP fit=table
+SELECT=tempo|PRESETS=melody sound|ALGORITHM=structure|MASTER=volume|OCT- OCT+=keys' octave|K1=progression|K2=style|K3=complexity|K4=key|PLAY=start|HOME=held: mode|keys=melody sound
+
+@H_BT fit=table
+SELECT=tempo|PRESETS=melody sound|ALGORITHM=structure*|MASTER=volume|OCT- OCT+=keys' octave|K1=progression*|K2=style*|K3=complexity|K4=key (bar)|PLAY=play / pause|HOME=stop, setup|SEQ=band kit|ARP=count-in|EDIT=view|LFO=held: melody
+
+@H_TL fit=table
+SELECT=choose a nugget|PRESETS=-|ALGORITHM=-|MASTER=volume|OCT- OCT+=keys' octave|PLAY=open|SELECT=open|EDIT=open|HOME=modes|keys=play along
+
+@H_SYNTH fit=table
+PRESETS=the sound|SELECT=tempo|ALGO=pages|K1-K4=quick / page|OCT- OCT+=keys' octave|MASTER=volume|keys=play|EDIT=next page|ENV=envelope|FX=effect pages|ARP=arp on/off|PLAY=drums|SEQ=pattern|HOME=main / mode|GLO=again: settings|SAVE=save sound|LFO=lfo + glide|SCL=waveform
+

@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-# texts.py -- M14 Part 1.3: tools/texts.txt (every long text of the firmware) -> firmware/app/texts_gen.h, each text packed with the built-in
-# library's LZ77 (firmware/app/builtin.c decodes it; a small shared dictionary of words, below, is the history before each text).
+# texts.py -- M14 Part 1.3: tools/texts.txt (every long text of the firmware) -> firmware/app/texts_gen.h, byte-pair coded (M16; M14 used
+# the built-in library's LZ77): the decoder is written into the header.
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 #   texts.py OUT.h            write the header (run by fm1.toml's gen at every build)
 #   texts.py --check          decode every text with the reference decoder and check that each fits its screen (exit 1 if not)
 #
-# Format of texts.txt: see its header. The header has: enum TX_<ID>, TX_N, the buffer size TX_BUF, TX_DICT (the dictionary), TX_PACK
-# (the packed texts), TX_IDX (offset, packed length, raw length per text).
+# Format of texts.txt: see its header. The header has: enum TX_<ID>, TX_N, the buffer size TX_BUF, TX_PAIR (the pair table), TX_PACK
+# (the coded texts), TX_AT (each text's start, and the end), tx_unpack(id, out).
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
-import builtin_pack as bp  # noqa: E402
 
+TX_DEPTH = 16            # a code expands through at most this many pairs (the decoder's stack)
 SRC = ROOT / "tools/texts.txt"
 MAX_RAW = 480            # the firmware's decode buffer is TX_BUF = 512 (with the NUL)
 FONT_DIR = ROOT / "firmware/vendor/fm1-base/assets/fonts"
@@ -23,8 +22,6 @@ FONT_DIR = ROOT / "firmware/vendor/fm1-base/assets/fonts"
 FONTS = {"S": ("BarlowSemiCondensed-Medium.ttf", 15, 16), "XS": ("BarlowSemiCondensed-SemiBold.ttf", 12, 15)}
 INFO_W, INFO_LINES = 222, {"S": 10, "XS": 13}
 WELCOME_W, WELCOME_LINES = 226, 6
-DICT = b" the chord bass note beat bar of a and to is on it you in with that notes root the 5th play chords one every then over an are as for "
-
 
 def parse(path=SRC):
     texts, cur = [], None
@@ -59,24 +56,108 @@ def parse(path=SRC):
 
 
 def pack(texts):
-    return [bp.lz_pack(t.encode(), DICT) for _, _, t in texts]
+    """byte-pair coding (M16): the texts are ASCII, so the codes 128..255 each stand for two codes (themselves letters or pairs).
+    Greedy: the most frequent pair of all the texts gets the next code, until a code would not pay for its two table bytes.
+    -> (the pair table, the coded texts)"""
+    seqs = [list(t.encode()) for _, _, t in texts]
+    pairs, depth = [], {}
+    while len(pairs) < 128:
+        count = {}
+        for q in seqs:
+            i = 0
+            while i + 1 < len(q):
+                k = (q[i], q[i + 1])
+                if max(depth.get(k[0], 0), depth.get(k[1], 0)) < TX_DEPTH - 1:
+                    count[k] = count.get(k, 0) + 1
+                    if k[0] == k[1] and i + 2 < len(q) and q[i + 2] == k[0]:
+                        i += 1                                    # (aaa: one pair)
+                i += 1
+        if not count:
+            break
+        k = max(sorted(count), key=lambda x: count[x])
+        if count[k] < 4:
+            break
+        c = 128 + len(pairs)
+        pairs.append(k)
+        depth[c] = 1 + max(depth.get(k[0], 0), depth.get(k[1], 0))
+        for n, q in enumerate(seqs):
+            out, i = [], 0
+            while i < len(q):
+                if i + 1 < len(q) and (q[i], q[i + 1]) == k:
+                    out.append(c)
+                    i += 2
+                else:
+                    out.append(q[i])
+                    i += 1
+            seqs[n] = out
+    return pairs, [bytes(q) for q in seqs]
+
+
+def unpack(pairs, p):
+    """the reference decoder"""
+    out = bytearray()
+
+    def one(c):
+        if c < 128:
+            out.append(c)
+        else:
+            one(pairs[c - 128][0])
+            one(pairs[c - 128][1])
+    for c in p:
+        one(c)
+    return bytes(out)
+
+
+DECODER = r"""
+/* text `id` decoded into out (TX_BUF bytes, NUL-terminated) -> its length; 0: no such text or damaged tables (out empty) */
+static inline uint32_t tx_decode(const uint8_t *in, uint32_t inlen, uint8_t *out, uint32_t max)
+{
+    uint8_t st[TX_DEPTH + 1];
+    uint32_t i, n = 0, sp;
+    for (i = 0; i < inlen; i++) {
+        st[0] = in[i];
+        sp = 1;
+        while (sp) {
+            uint32_t c = st[--sp];
+            if (c < 128u) {
+                if (n >= max)
+                    return 0;
+                out[n++] = (uint8_t)c;
+            } else {
+                if (c - 128u >= TX_PAIRS || sp + 2u > TX_DEPTH + 1u)
+                    return 0;
+                st[sp++] = TX_PAIR[c - 128u][1];
+                st[sp++] = TX_PAIR[c - 128u][0];
+            }
+        }
+    }
+    return n;
+}
+static inline uint32_t tx_unpack(uint32_t id, char *out)
+{
+    uint32_t n = id < TX_N ? tx_decode(TX_PACK + TX_AT[id], (uint32_t)(TX_AT[id + 1u] - TX_AT[id]), (uint8_t *)out, TX_BUF - 1u) : 0u;
+    out[n] = 0;
+    return n;
+}
+"""
 
 
 def header(texts):
-    packs = pack(texts)
-    blob, idx = bytearray(), []
-    for p, (_, _, t) in zip(packs, texts):
-        idx.append((len(blob), len(p), len(t)))
+    pairs, packs = pack(texts)
+    blob, at = bytearray(), [0]
+    for p in packs:
         blob += p
+        at.append(len(blob))
     o = ["/* generated by tools/texts.py, do not edit (from tools/texts.txt) */", "#pragma once", "#include <stdint.h>", "",
-         "enum {"] + [f"    TX_{tid}," for tid, _, _ in texts] + ["    TX_N", "};", f"#define TX_BUF {MAX_RAW + 32}   /* the decode buffer */", ""]
-    o.append("static const uint8_t TX_DICT[%d] = {%s};" % (len(DICT), ",".join(str(b) for b in DICT)))
+         "enum {"] + [f"    TX_{tid}," for tid, _, _ in texts] + ["    TX_N", "};", f"#define TX_BUF {MAX_RAW + 32}   /* the decode buffer */",
+                                                                    f"#define TX_PAIRS {len(pairs)}u", f"#define TX_DEPTH {TX_DEPTH}u", ""]
+    o.append("static const uint8_t TX_PAIR[TX_PAIRS][2] = {%s};" % ",".join("{%d,%d}" % k for k in pairs))
     o.append("static const uint8_t TX_PACK[%d] = {" % len(blob))
     for i in range(0, len(blob), 24):
         o.append("    " + ",".join(str(b) for b in blob[i:i + 24]) + ",")
     o.append("};")
-    o.append("static const uint16_t TX_IDX[TX_N][3] = {%s};" % ",".join("{%d,%d,%d}" % x for x in idx))
-    return "\n".join(o) + "\n", len(blob), sum(len(t) for _, _, t in texts)
+    o.append("static const uint16_t TX_AT[TX_N + 1] = {%s};" % ",".join(map(str, at)))
+    return "\n".join(o) + "\n" + DECODER, len(blob) + 2 * len(pairs) + 2 * len(at), sum(len(t) for _, _, t in texts)
 
 
 def wrap(text, font, width):
@@ -100,11 +181,15 @@ def wrap(text, font, width):
 def check():
     texts = parse()
     bad = 0
-    for (tid, fit, t), p in zip(texts, pack(texts)):
-        if bp.lz_unpack(DICT, p, len(t)) != t.encode():
+    pairs, packs = pack(texts)
+    for (tid, fit, t), p in zip(texts, packs):
+        if unpack(pairs, p) != t.encode():
             print(f"{tid}: does not round-trip")
             bad += 1
-        if fit == "welcome":
+        if fit == "table":
+            n = len(t.split("\n"))
+            ok, msg = all("=" in r for r in t.split("\n")), f"table {n} rows"
+        elif fit == "welcome":
             n = len(wrap(t, "XS", WELCOME_W))
             ok = n <= WELCOME_LINES
             msg = f"welcome {n} lines (max {WELCOME_LINES})"
@@ -137,4 +222,4 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     h, packed, raw = header(parse())
     Path(sys.argv[1]).write_text(h)
-    print(f"texts: {len(parse())} texts, {raw} B raw -> {packed} B packed + {len(DICT)} B dictionary")
+    print(f"texts: {len(parse())} texts, {raw} B raw -> {packed} B packed (with the tables)")

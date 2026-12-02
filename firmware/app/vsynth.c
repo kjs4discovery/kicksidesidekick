@@ -10,6 +10,7 @@
  * M7 (D039): one parameter table (VS_PARAMS) and the preset record (vsynth.h struct vs_preset): the main loop edits
  * a RAM copy of the record (ram) and counts the edits (seq); the interrupt copies it when the count moved. */
 #include "vsynth.h"
+#include "cold.h"
 
 #define NVOICE VS_VOICES
 #define NPART 1
@@ -67,9 +68,9 @@ static const uint8_t SLOTS[VS_ENGINES][8] = {{P_E0, P_E1, P_E2, P_E3, P_E6, P_E7
 static const param_desc_t D_LFO = {"LFO RATE", F_PCT, 0, 127, 0, 0, 0};
 static const param_desc_t D_PWM = {"PWM DEPTH", F_PCT, 0, 127, 0, 0, 0};
 
-static const engine_t *engine_of(uint32_t e) { return e == VS_PHASE ? &ENG_PHASE : &ENG_ANALOG; }
+COLD static const engine_t *engine_of(uint32_t e) { return e == VS_PHASE ? &ENG_PHASE : &ENG_ANALOG; }
 
-static const param_desc_t *slot_desc(uint32_t e, uint32_t k, const track_t *t)
+COLD static const param_desc_t *slot_desc(uint32_t e, uint32_t k, const track_t *t)
 {
     const engine_t *en = engine_of(e);
     uint32_t p = SLOTS[e < VS_ENGINES ? e : 0][k & 7u];
@@ -86,7 +87,7 @@ static const param_desc_t *slot_desc(uint32_t e, uint32_t k, const track_t *t)
 }
 
 /* the default record (a parameter an older record lacks takes this; the SOUND slots: the engine's defaults) */
-static void defaults(struct vs_preset *r, uint32_t e)
+COLD static void defaults(struct vs_preset *r, uint32_t e)
 {
     static const uint8_t D[VP_N] = {2, 64, 100, 40, 90, 20, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, RATE_8, 0, 64,
                                     64, 0, 40, 0, 40, 64, 0, 0, 3, 64, 0, 0, 64, 64, 0, 100, 0, 0, 0, 0, 0};
@@ -191,12 +192,12 @@ static const struct vs_preset PRESETS[] = {
 };
 #define NPRESETS (sizeof PRESETS / sizeof PRESETS[0])
 
-uint32_t vsynth_presets(void) { return NPRESETS; }
-const struct vs_preset *vsynth_stock(uint32_t i) { return &PRESETS[i < NPRESETS ? i : 0]; }
-const char *vsynth_page_name(uint32_t pg) { return pg < VS_PAGES ? PAGE_NAME[pg] : ""; }
-const char *vsynth_engine_name(uint32_t e) { return engine_of(e)->name; }
+COLD uint32_t vsynth_presets(void) { return NPRESETS; }
+COLD const struct vs_preset *vsynth_stock(uint32_t i) { return &PRESETS[i < NPRESETS ? i : 0]; }
+COLD const char *vsynth_page_name(uint32_t pg) { return pg < VS_PAGES ? PAGE_NAME[pg] : ""; }
+COLD const char *vsynth_engine_name(uint32_t e) { return engine_of(e)->name; }
 
-int vsynth_record(struct vs_preset *dst, const void *src, uint32_t n)
+COLD int vsynth_record(struct vs_preset *dst, const void *src, uint32_t n)
 {
     const uint8_t *s = (const uint8_t *)src;
     uint32_t k, np;
@@ -246,7 +247,7 @@ static uint32_t dmax = DMAX;              /* M8: the delay lines' length now (BA
 static volatile uint32_t n_voices = NVOICE;   /* M8: the voices a key may take (BACKTRACK: 4) */
 
 /* the page's view of parameter p: SOUND slots from the engine of the record now */
-const struct vs_param *vsynth_param(uint32_t p)
+COLD const struct vs_param *vsynth_param(uint32_t p)
 {
     static struct vs_param s;
     const param_desc_t *d;
@@ -264,7 +265,7 @@ const struct vs_param *vsynth_param(uint32_t p)
     return &s;
 }
 
-void vsynth_value_text(char *d, uint32_t p, int32_t v)
+COLD void vsynth_value_text(char *d, uint32_t p, int32_t v)
 {
     const struct vs_param *q = vsynth_param(p);
     char t[8];
@@ -306,7 +307,7 @@ void vsynth_value_text(char *d, uint32_t p, int32_t v)
 }
 
 /* ------------------------------------------------------------ M11: scales, MORPH, VARY --- */
-uint32_t vsynth_scale_mask(uint32_t kind, uint32_t tonic)
+COLD uint32_t vsynth_scale_mask(uint32_t kind, uint32_t tonic)
 {
     /* intervals from the tonic, bit k = k semitones: MAJOR, NATURAL MINOR, MIXOLYDIAN, MAJOR PENTATONIC, MINOR PENTATONIC, BLUES
      * (moved here from btview.c: BACKTRACK's scale guide calls it) */
@@ -315,7 +316,7 @@ uint32_t vsynth_scale_mask(uint32_t kind, uint32_t tonic)
     return ((m << by) | (m >> (12u - by))) & 0xFFFu;
 }
 
-static int is_named(uint32_t e, uint32_t k)   /* a name / switch value (SHOW_NAMES, or a SOUND slot the engine names) */
+COLD static int is_named(uint32_t e, uint32_t k)   /* a name / switch value (SHOW_NAMES, or a SOUND slot the engine names) */
 {
     if (VS_PARAMS[k].page == PG_SOUND_A || VS_PARAMS[k].page == PG_SOUND_B) {
         const param_desc_t *d = slot_desc(e, k - VP_S0, 0);
@@ -324,7 +325,7 @@ static int is_named(uint32_t e, uint32_t k)   /* a name / switch value (SHOW_NAM
     return VS_PARAMS[k].show == SHOW_NAMES;
 }
 
-void vsynth_morph(struct vs_preset *dst, const struct vs_preset *a, const struct vs_preset *b, uint32_t amount)
+COLD void vsynth_morph(struct vs_preset *dst, const struct vs_preset *a, const struct vs_preset *b, uint32_t amount)
 {
     uint32_t k, e = a->engine < VS_ENGINES ? a->engine : VS_ANALOG;
     int32_t m = (int32_t)(amount > 127u ? 127u : amount);
@@ -337,7 +338,7 @@ void vsynth_morph(struct vs_preset *dst, const struct vs_preset *a, const struct
     }
 }
 
-void vsynth_vary(struct vs_preset *dst, const struct vs_preset *base, uint32_t vary, uint32_t *rng)
+COLD void vsynth_vary(struct vs_preset *dst, const struct vs_preset *base, uint32_t vary, uint32_t *rng)
 {
     uint32_t k, e = base->engine < VS_ENGINES ? base->engine : VS_ANALOG;
     int32_t v = (int32_t)(vary > 127u ? 127u : vary), lv = base->v[VP_LEVEL];
@@ -365,7 +366,7 @@ void vsynth_vary(struct vs_preset *dst, const struct vs_preset *base, uint32_t v
     }
 }
 
-void vsynth_start(void *mem, uint32_t bytes)
+COLD void vsynth_start(void *mem, uint32_t bytes)
 {
     uint32_t i;
     if (bytes < VS_MEM_BT)
@@ -385,11 +386,11 @@ void vsynth_start(void *mem, uint32_t bytes)
     active = 1;
 }
 
-int vsynth_active(void) { return active; }
+COLD int vsynth_active(void) { return active; }
 
-void vsynth_voices(uint32_t n) { n_voices = n < 1u ? 1u : n > NVOICE ? NVOICE : n; }
+COLD void vsynth_voices(uint32_t n) { n_voices = n < 1u ? 1u : n > NVOICE ? NVOICE : n; }
 
-void vsynth_stop(void)
+COLD void vsynth_stop(void)
 {
     off_req++;                            /* (the voices: silent when it starts again) */
     hold_on = 0;
@@ -397,17 +398,17 @@ void vsynth_stop(void)
     active = 0;
 }
 
-void vsynth_load(const struct vs_preset *p)
+COLD void vsynth_load(const struct vs_preset *p)
 {
     ram = *p;
     __asm__ volatile("" ::: "memory");
     want_seq++;
 }
 
-const struct vs_preset *vsynth_now(void) { return &ram; }
-int32_t vsynth_get(uint32_t p) { return p < VP_N ? ram.v[p] : 0; }
+COLD const struct vs_preset *vsynth_now(void) { return &ram; }
+COLD int32_t vsynth_get(uint32_t p) { return p < VP_N ? ram.v[p] : 0; }
 
-void vsynth_set(uint32_t p, int32_t v)
+COLD void vsynth_set(uint32_t p, int32_t v)
 {
     const struct vs_param *q;
     if (p >= VP_N)
@@ -418,14 +419,14 @@ void vsynth_set(uint32_t p, int32_t v)
     want_seq++;
 }
 
-void vsynth_tempo(uint32_t bpm)
+COLD void vsynth_tempo(uint32_t bpm)
 {
     want_bpm = bpm < 60u ? 60u : bpm > 200u ? 200u : bpm;
     __asm__ volatile("" ::: "memory");
     want_seq++;
 }
 
-void vsynth_key(uint32_t note, int on)
+COLD void vsynth_key(uint32_t note, int on)
 {
     uint32_t h = q_head;
     if (h - q_tail >= QLEN || note > 127u)
@@ -435,16 +436,16 @@ void vsynth_key(uint32_t note, int on)
     q_head = h + 1u;
 }
 
-void vsynth_all_off(void) { off_req++; }
-void vsynth_hold(int on)
+COLD void vsynth_all_off(void) { off_req++; }
+COLD void vsynth_hold(int on)
 {
     if (!on && hold_on)
         off_req++;                        /* off: everything held is released */
     hold_on = on ? 1 : 0;
 }
 static volatile uint32_t ext_gain = 256u;
-void vsynth_gain(uint32_t q8) { ext_gain = q8 > 256u ? 256u : q8; }
-const struct vs_stats *vsynth_stats(void) { return &st; }
+COLD void vsynth_gain(uint32_t q8) { ext_gain = q8 > 256u ? 256u : q8; }
+COLD const struct vs_stats *vsynth_stats(void) { return &st; }
 
 /* ------------------------------------------------------------------- the interrupt's --- */
 static uint8_t cv[VP_N];                  /* the values in use (a copy of ram.v) */
@@ -982,14 +983,14 @@ static void dspec_params(const struct dspec *sp)
     dtrk.p[P_FTYPE] = 0;
 }
 
-void vsynth_drum(uint32_t ctl, uint32_t kit, uint32_t inst, uint32_t vel, uint32_t vol)
+COLD void vsynth_drum(uint32_t ctl, uint32_t kit, uint32_t inst, uint32_t vel, uint32_t vol)
 {
     if (ndq < sizeof dq / sizeof dq[0] && kit >= KIT_808 && kit < KITS && inst < DR_N && vel)
         dq[ndq].ctl = (uint8_t)ctl, dq[ndq].kit = (uint8_t)kit, dq[ndq].inst = (uint8_t)inst,
         dq[ndq].vel = (uint8_t)vel, dq[ndq].vol = (uint8_t)vol, ndq++;
 }
 
-void vsynth_drums_off(void)
+COLD void vsynth_drums_off(void)
 {
     uint32_t i;
     for (i = 0; i < VS_DRUM_VOICES; i++)
@@ -1108,22 +1109,22 @@ static volatile uint8_t scope_on;
 static int16_t scope_buf[VS_SCOPE_N];
 static volatile uint32_t scope_w;
 static int16_t scope_r[VS_SCOPE_N / 2u];   /* M15: STEREO XY: the right channel of the newest half of the ring (the same sample numbers: index % 192) */
-int16_t vsynth_scope_r_at(uint32_t k) { return scope_r[(scope_w + k) % (VS_SCOPE_N / 2u)]; }   /* k = VS_SCOPE_N / 2 .. VS_SCOPE_N - 1, as vsynth_scope_at's */
-uint32_t vsynth_note_log(uint8_t *out8)   /* the notes started: the count so far; out8: the last 8 (index n % 8) */
+COLD int16_t vsynth_scope_r_at(uint32_t k) { return scope_r[(scope_w + k) % (VS_SCOPE_N / 2u)]; }   /* k = VS_SCOPE_N / 2 .. VS_SCOPE_N - 1, as vsynth_scope_at's */
+COLD uint32_t vsynth_note_log(uint8_t *out8)   /* the notes started: the count so far; out8: the last 8 (index n % 8) */
 {
     uint32_t i;
     for (i = 0; i < 8u; i++)
         out8[i] = nlog[i];
     return nl_n;
 }
-uint32_t vsynth_voice_info(uint32_t i, uint32_t *note)   /* voice i (0..NVOICE - 1): its note and its envelope level (0..32767), 0 when silent */
+COLD uint32_t vsynth_voice_info(uint32_t i, uint32_t *note)   /* voice i (0..NVOICE - 1): its note and its envelope level (0..32767), 0 when silent */
 {
     const voice_t *v = &trk[0].v[i % NVOICE];
     *note = v->note;
     return v->active && v->env_out > 0 ? (uint32_t)v->env_out : 0u;
 }
-void vsynth_scope(int on) { scope_on = (uint8_t)(on != 0); }
-int16_t vsynth_scope_at(uint32_t k) { return scope_buf[(scope_w + k) % VS_SCOPE_N]; }   /* k = 0 the oldest of the last VS_SCOPE_N samples .. VS_SCOPE_N - 1 the newest */
+COLD void vsynth_scope(int on) { scope_on = (uint8_t)(on != 0); }
+COLD int16_t vsynth_scope_at(uint32_t k) { return scope_buf[(scope_w + k) % VS_SCOPE_N]; }   /* k = 0 the oldest of the last VS_SCOPE_N samples .. VS_SCOPE_N - 1 the newest */
 
 void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {

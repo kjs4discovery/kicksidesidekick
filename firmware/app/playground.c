@@ -27,18 +27,6 @@ static const uint8_t PG_WID[PG_N] = {TX_W_BASS, TX_W_SAD, TX_W_CALL, TX_W_COMP};
 static const uint8_t PG_BASSES[5] = {17, 25, 5, 30, 34};   /* BASS LAB's sounds: DRIVE BASS, OUTRUN BASS, EDS, WOBBLE BASS, PORTA BASS (stock list positions) */
 static const char *const SAD_LIGHTS[4] = {"HARMONY", "MELODY", "BASS", "OFF"};
 
-/* ------------------------------------------------------------------ the texts (tools/texts.txt, packed) --- */
-static char tx_buf[TX_BUF];
-static const char *tx_get(uint32_t id)   /* the text decoded into the one buffer (valid until the next call) */
-{
-    if (id >= TX_N || bi_unpack(TX_DICT, sizeof TX_DICT, TX_PACK + TX_IDX[id][0], TX_IDX[id][1], (uint8_t *)tx_buf, TX_IDX[id][2]) != BI_OK) {
-        tx_buf[0] = 0;
-        return tx_buf;
-    }
-    tx_buf[TX_IDX[id][2]] = 0;
-    return tx_buf;
-}
-
 /* t (in tx_buf, edited in place: the breaks become NULs) broken into lines of at most w pixels in font f; a "\n" is a forced break -> the lines' starts */
 static uint32_t tx_wrap(char *t, const felucca_font_t *f, int32_t w, const char **ln, uint32_t max)
 {

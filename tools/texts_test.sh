@@ -12,7 +12,7 @@ PY="$ROOT/.venv/bin/python"
 "$PY" -I "$ROOT/tools/texts.py" "$OUT/texts_gen.h"
 "$PY" -I "$ROOT/tools/texts.py" --dump > "$OUT/expected.txt"
 cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -I"$OUT" \
-   -o "$OUT/texts_test" "$ROOT/tools/texts_test.c" "$ROOT/firmware/app/builtin.c"
+   -o "$OUT/texts_test" "$ROOT/tools/texts_test.c"
 "$OUT/texts_test" > "$OUT/got.txt"
 cmp "$OUT/expected.txt" "$OUT/got.txt"
 echo "texts_test: every text decodes to what texts.txt says"

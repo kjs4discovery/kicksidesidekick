@@ -5,6 +5,7 @@
  * twice that many frames, filled by linear interpolation.
  * The song player (player.c) sends its events into the same MIDI stream from player_block, before each render. */
 #include "synth.h"
+#include "cold.h"
 #include "eas.h"
 #include "eas_data.h"
 #include "eas_synth.h"
@@ -40,7 +41,7 @@ void synth_send_now(uint8_t status, uint8_t d1, uint8_t d2)
     EAS_WriteMIDIStream(eas, stream, m, (status & 0xE0u) == 0xC0u ? 2 : 3);   /* program / pressure: 2 bytes */
 }
 
-int synth_init(void)
+COLD int synth_init(void)
 {
     const S_EAS_LIB_CONFIG *cfg = EAS_Config();
     if (!cfg || cfg->mixBufferSize != (EAS_I32)EAS_FRAMES || cfg->numChannels != 2)
@@ -55,11 +56,11 @@ int synth_init(void)
     return 0;
 }
 
-int synth_ready(void) { return ready; }
+COLD int synth_ready(void) { return ready; }
 
-void synth_band(int on) { band = (uint8_t)(on != 0); }
-uint32_t synth_pool_used(void) { return fw_eas_pool_used(); }
-uint32_t synth_pool_size(void) { return fw_eas_pool_size(); }
+COLD void synth_band(int on) { band = (uint8_t)(on != 0); }
+COLD uint32_t synth_pool_used(void) { return fw_eas_pool_used(); }
+COLD uint32_t synth_pool_size(void) { return fw_eas_pool_size(); }
 
 void synth_midi(uint8_t status, uint8_t d1, uint8_t d2)
 {
@@ -71,7 +72,7 @@ void synth_midi(uint8_t status, uint8_t d1, uint8_t d2)
     q_head = h + 1u;
 }
 
-void synth_panic(void)
+COLD void synth_panic(void)
 {
     vsynth_all_off();
     panic_req = 1;
@@ -119,8 +120,8 @@ static void eas_block(int32_t *lr, uint32_t n, uint32_t master_q12)
 static volatile uint8_t mute_want;
 static int32_t mute_cur = 4096;           /* the gain now, Q12 (the interrupt's) */
 static volatile uint8_t mute_done;        /* the gain is 0 */
-void synth_mute(int on) { mute_want = (uint8_t)(on != 0); }
-int synth_muted(void) { return mute_done; }
+COLD void synth_mute(int on) { mute_want = (uint8_t)(on != 0); }
+COLD int synth_muted(void) { return mute_done; }
 
 static void mute_apply(int32_t *lr, uint32_t n)
 {
@@ -194,19 +195,19 @@ static uint32_t sq_noff;
 static const uint8_t GM_DRUM[DR_N] = {36, 38, 42, 46, 39, 45, 50, 37};
 static const uint8_t GM_VEL[4] = {0, 40, 90, 124};
 
-void synth_drums(int on) { dr_on = (uint8_t)(on != 0); }
-int synth_drums_on(void) { return dr_on; }
-void synth_drum_pattern(uint32_t i) { dr_pat = i < JAM_PATTERNS ? i : JAM_DEFAULT; }
-uint32_t synth_drum_pattern_of(void) { return dr_pat; }
-uint32_t synth_patterns(void) { return JAM_PATTERNS; }
-const char *synth_pattern_name(uint32_t i) { return JAM[i < JAM_PATTERNS ? i : 0].name; }
-uint32_t synth_pattern_beats(uint32_t i) { return JAM[i < JAM_PATTERNS ? i : 0].beats; }
-void synth_drum_fill(uint32_t kind) { dr_fill_req = (uint8_t)(dr_on && kind >= 1u && kind <= 3u ? kind : 0u); }   /* M15: FILL 1, FILL 2, ENDING (the drums playing) */
-void synth_drum_kit(uint32_t kit) { dr_kit = (uint8_t)(kit < KITS ? kit : KIT_ACOUSTIC); }
-void synth_drum_volume(uint32_t v) { dr_vol = v > 127u ? 127u : v; }
-void synth_drum_tempo(uint32_t bpm) { dr_bpm = bpm < 60u ? 60u : bpm > 200u ? 200u : bpm; }
-uint32_t synth_drum_beat(void) { return dr_on && sq_run ? sq_beat : 0xFFu; }
-uint32_t synth_drum_hits(void) { return sq_hits; }
+COLD void synth_drums(int on) { dr_on = (uint8_t)(on != 0); }
+COLD int synth_drums_on(void) { return dr_on; }
+COLD void synth_drum_pattern(uint32_t i) { dr_pat = i < JAM_PATTERNS ? i : JAM_DEFAULT; }
+COLD uint32_t synth_drum_pattern_of(void) { return dr_pat; }
+COLD uint32_t synth_patterns(void) { return JAM_PATTERNS; }
+COLD const char *synth_pattern_name(uint32_t i) { return JAM[i < JAM_PATTERNS ? i : 0].name; }
+COLD uint32_t synth_pattern_beats(uint32_t i) { return JAM[i < JAM_PATTERNS ? i : 0].beats; }
+COLD void synth_drum_fill(uint32_t kind) { dr_fill_req = (uint8_t)(dr_on && kind >= 1u && kind <= 3u ? kind : 0u); }   /* M15: FILL 1, FILL 2, ENDING (the drums playing) */
+COLD void synth_drum_kit(uint32_t kit) { dr_kit = (uint8_t)(kit < KITS ? kit : KIT_ACOUSTIC); }
+COLD void synth_drum_volume(uint32_t v) { dr_vol = v > 127u ? 127u : v; }
+COLD void synth_drum_tempo(uint32_t bpm) { dr_bpm = bpm < 60u ? 60u : bpm > 200u ? 200u : bpm; }
+COLD uint32_t synth_drum_beat(void) { return dr_on && sq_run ? sq_beat : 0xFFu; }
+COLD uint32_t synth_drum_hits(void) { return sq_hits; }
 
 static void gm_offs(void)
 {
@@ -220,7 +221,8 @@ static void gm_offs(void)
 static void seq_hits(uint32_t ctl)
 {
     const struct jam_pattern *p = &JAM[sq_pat];
-    uint32_t w = sq_fill ? JAM_FILL[p->fam % JAM_FAMILIES][sq_fill - 1u][sq_step % p->steps % 16u] : p->step[sq_step], i;
+    const struct jam_fill *f = &JAM_FILL[p->fam % JAM_FAMILIES][sq_fill ? sq_fill - 1u : 0u];
+    uint32_t w = sq_fill ? jam_word(f->mask, f->at, 1u, 0u, sq_step % p->steps % 16u) : jam_word(p->mask, p->at, p->bars, sq_step / p->steps, sq_step % p->steps), i;
     if (sq_kit == KIT_ACOUSTIC)
         gm_offs();
     for (i = 0; i < DR_N; i++) {

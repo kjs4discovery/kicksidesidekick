@@ -1233,15 +1233,11 @@ static void draw_synth_menu(void)
 
 static void draw_synth_help(void)
 {
-    static const char *const L[7][2] = {{"PRESETS", "the sound"}, {"SELECT", "tempo"}, {"ALGO", "pages"},
-                                        {"K1-K4", "quick / page"}, {"OCT- OCT+", "keys' octave"}, {"MASTER", "volume"},
-                                        {"keys", "play"}};
-    static const char *const R[11][2] = {{"EDIT", "next page"}, {"ENV", "envelope"}, {"FX", "effect pages"},
-                                         {"ARP", "arp on/off"}, {"PLAY", "drums"}, {"SEQ", "pattern"},
-                                         {"HOME", "main / mode"}, {"GLO", "again: settings"},
-                                         {"SAVE", "save sound"}, {"LFO", "lfo + glide"}, {"SCL", "waveform"}};
+    const char *rows[18][2];             /* M16: 7 rows on the left, 11 on the right (tools/texts.txt) */
+    const char *(*L)[2] = rows, *(*R)[2] = rows + 7;
     uint32_t r, band;
     char t[32] = "CPU ";
+    tx_table(TX_H_SYNTH, rows, 18u);
     synth_top("SYNTH CONTROLS", "any button: back");
     for (band = 0; band < 2u; band++) {  /* two bands of 90 rows (the canvas holds 144) */
         int32_t y0 = (int32_t)band * 90;
