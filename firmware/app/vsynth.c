@@ -893,10 +893,16 @@ typedef char rev_fits[(1116 + 1188 + 1277 + 1356 + 556 + 441 + 579 + 464 <= VS_R
 /* the bit-crush: fewer bits (16 down to 7) and a held sample (1 to 8 samples) as CRUSH goes up */
 static int32_t cr_hold, cr_n;
 
-/* M7 (D039), ours. The fuzz: the sound driven 2x .. 64x into a tanh curve (dsp.c softclip), then a one-pole tone
- * filter (~3 kHz, darker as FUZZ rises); its level follows the dry sound's (the two envelopes' ratio, a control tick
- * late), so turning FUZZ up changes the colour, not the loudness */
-static int32_t fz_lp, fz_ein, fz_eout, fz_norm = 4096;
+/* M7 (D039), ours; M16 Part 2.5. The fuzz: a high-pass (~150 Hz), the sound driven 2x .. 128x into a hard-knee clipper with two thresholds (asymmetric: the
+ * positive half higher than the negative; the DC that makes is taken out after), then a one-pole tone filter (~5 kHz at little FUZZ, ~1.7 kHz at full).
+ * Its level follows the dry sound's: the ratio of two envelopes (fast up, ~0.7 ms; slow down, ~46 ms), taken each control tick. From silence the ratio
+ * starts at its smallest (what an unclipped signal needs) and rises in quarter steps (it falls at once), and the output is held under 1.25 x the dry
+ * envelope: a note's first milliseconds cannot come out over-boosted (the pop of M7..M15) */
+#define FZ_POS 20000                      /* the clipper's thresholds */
+#define FZ_NEG 11000
+#define FZ_HP 47                          /* the high-pass follower takes 1 / this a sample: ~150 Hz */
+#define FZ_MAKE 3300                      /* the make-up: the output envelope over the dry one, Q12 */
+static int32_t fz_hp, fz_lp, fz_dc, fz_ein, fz_eout, fz_norm;
 
 /* the tremolo: the level dips by up to DEPTH at RATE (0.1 .. 12 Hz, a sine), ramped across each control block */
 static uint32_t tr_ph;
@@ -1171,8 +1177,8 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     cr_every = 1 + crush / 18;                               /* 1 .. 8 samples held */
     dlen = delay_len();
     fuzz = cv[VP_FUZZ];
-    fz_gain = 2 + fuzz * fuzz * 62 / 16129;                 /* 2 .. 64 */
-    fz_tone = 14000 - fuzz * 50;                             /* the tone filter's coefficient, Q15 */
+    fz_gain = 2 + fuzz * fuzz * 126 / 16129;                /* 2 .. 128 */
+    fz_tone = 16700 - fuzz * 54;                             /* the tone filter's coefficient, Q15: ~5 kHz .. ~1.7 kHz */
     tdepth = cv[VP_TREM_DEPTH];
     pmix = cv[VP_PHA_MIX];
     if (fuzz)
@@ -1308,17 +1314,23 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             for (i = 0; i < CTL; i++) {
                 int32_t x = mix[i] >> 3;
                 if (fuzz) {                                  /* M7: the fuzz, first */
-                    int32_t y = softclip(clamp(x, -30000, 30000) * fz_gain), ay, ax = x < 0 ? -x : x;
-                    fz_lp += (y - fz_lp) * fz_tone / 32768;  /* (|y - lp| < 65536, tone < 14001: no overflow) */
-                    ay = fz_lp < 0 ? -fz_lp : fz_lp;
-                    fz_ein += (ax - fz_ein) / 512;           /* (~12 ms) */
-                    fz_eout += (ay - fz_eout) / 512;
-                    x = fz_lp * fz_norm / 4096;
+                    int32_t y, z, ay, ax = x < 0 ? -x : x;
+                    fz_hp += (x * 256 - fz_hp) / FZ_HP;      /* (the followers keep 8 or 9 more bits: they settle at 0) */
+                    y = clamp(clamp(x - fz_hp / 256, -30000, 30000) * fz_gain, -FZ_NEG, FZ_POS);
+                    fz_lp += (y - fz_lp) * fz_tone / 32768;  /* (|y - lp| <= 31000, tone <= 16700: no overflow) */
+                    fz_dc += (fz_lp * 512 - fz_dc) / 512;
+                    z = fz_lp - fz_dc / 512;
+                    ay = z < 0 ? -z : z;
+                    fz_ein += ax > fz_ein ? (ax - fz_ein + 31) / 32 : -((fz_ein - ax + 2047) / 2048);
+                    fz_eout += ay > fz_eout ? (ay - fz_eout + 31) / 32 : -((fz_eout - ay + 2047) / 2048);
+                    x = clamp(z * fz_norm / 4096, -fz_ein - fz_ein / 4, fz_ein + fz_ein / 4);   /* (a limiter: never over 1.25 x the dry envelope) */
                 }
                 mix[i] = x;
             }
-            if (fuzz)                                        /* the level: dry's x 1.2 (it sounds denser) */
-                fz_norm = fz_eout > 64 ? clamp(fz_ein * 4915 / fz_eout, 0, 4 * 4096) : fz_norm;
+            if (fuzz) {                                      /* the level: the dry envelope x 0.8 (a clipped wave is dense: this is still louder to the ear) */
+                int32_t low = FZ_MAKE / fz_gain, want = fz_ein > 64 && fz_eout > 64 ? clamp(fz_ein * FZ_MAKE / fz_eout, low, 4 * 4096) : low;
+                fz_norm = want <= fz_norm ? want : fz_norm + (want - fz_norm + 3) / 4;
+            }
         }
         for (i = 0; i < CTL; i++) {
             int32_t x = mix[i], l, r;

@@ -212,6 +212,37 @@ static double lfo_effect(uint32_t p, double *stat)
     return lfo_ratio(bo, eo, bf, ef);
 }
 
+/* M16 Part 2.5: no pop (run last: it moves the noise's state) */
+static void fuzz_pop(void)
+{
+    double r;
+    uint32_t pk;
+        {                                 /* M16 Part 2.5: no pop: at attack 0 a fuzzed note's first 5 ms peak is within 2 x its steady peak (M15: 11 .. 23 x) */
+            static const char *const FZN[4] = {"NEON PAD", "E-GUITAR", "EDS", "POTATO"};
+            uint32_t s, i, n, first;
+            for (s = 0; s < 4u; s++) {
+                double pk5 = 0, pks = 0;
+                dry();
+                vsynth_load(named(FZN[s]));
+                vsynth_set(VP_ARP_ON, 0), vsynth_set(VP_ATK, 0), vsynth_set(VP_REV_MIX, 0), vsynth_set(VP_DLY_MIX, 0), vsynth_set(VP_CHO_MIX, 0);
+                vsynth_set(VP_FUZZ, 127);
+                run(0.6, &r, &pk, 0);
+                vsynth_key(52, 1);
+                run(1.0, &r, &pk, 0);
+                for (first = 0; first < CAP && abs(cap[first]) < 256; first++)
+                    ;
+                for (i = first; i < first + 220u && i < CAP; i++)
+                    pk5 = fabs((double)cap[i]) > pk5 ? fabs((double)cap[i]) : pk5;
+                for (n = 13230; n < CAP; n++)
+                    pks = fabs((double)cap[n]) > pks ? fabs((double)cap[n]) : pks;
+                printf("fuzz 127 %-9s first 5 ms peak %8.0f, steady %8.0f: %.2f x\n", FZN[s], pk5, pks, pk5 / pks);
+                check(pk5 < 2.0 * pks, "the fuzz's pop");
+                vsynth_key(52, 0);
+                run(3.0, &r, &pk, 0);
+            }
+        }
+}
+
 int main(void)
 {
     uint8_t *mem = mem_main;
@@ -731,6 +762,7 @@ int main(void)
         }
         printf("LFO on FILTER: the smallest effect over %u presets x%.2f (need x%.2f)\n", n, worst, LFO_MIN_RATIO);
     }
+    fuzz_pop();
     printf("voices at most %u, notes %u: %s\n", vsynth_stats()->voices_max, vsynth_stats()->notes,
            fails ? "FAILURES" : "ALL PASS");
     return fails != 0;

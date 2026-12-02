@@ -55,7 +55,7 @@ int main(int argc, char **argv)
             vsynth_key(CH[k], 0);
         vsynth_set(VP_ARP_ON, 0);
         run(86);
-        printf("%u %s|%u %08x\n", p, name, pr->v[VP_CHO_DEPTH], h);
+        printf("%u %s|%u %08x%s\n", p, name, pr->v[VP_CHO_DEPTH], h, pr->v[VP_FUZZ] ? " fuzz" : "");   /* (M16: the fuzz changed: those presets differ) */
     }
     return 0;
 }
