@@ -217,6 +217,134 @@ static void test_fifths(void)
     CHECK(worst == 3u, "the longest run of one answer is 3 (%u)", worst);
 }
 
+/* M17: THE MAJOR/MINOR GAME's examples: every chord type and scale in all 12 keys, every register and inversion; never the same example twice in a row */
+static uint32_t t_rnd_s = 12345u;
+static uint32_t t_rnd(void) { return t_rnd_s = t_rnd_s * 1664525u + 1013904223u, t_rnd_s ^ t_rnd_s >> 13; }
+static uint32_t t_stuck(void) { return 0x00005550u; }
+
+static void test_game(void)
+{
+    static const struct { uint32_t trick, minor, type, mask; const char *name; } T[] = {
+        {GT_CHORD, 0, 0, 0x091, "major"}, {GT_CHORD, 1, 0, 0x089, "minor"}, {GT_BROKEN, 0, 0, 0x091, "broken major"}, {GT_BROKEN, 1, 0, 0x089, "broken minor"},
+        {GT_SEVENTH, 0, 0, 0x891, "maj7"}, {GT_SEVENTH, 0, 1, 0x491, "7"}, {GT_SEVENTH, 1, 0, 0x489, "m7"},
+        {GT_COLOUR, 0, 0, 0x291, "6"}, {GT_COLOUR, 0, 1, 0x095, "add9"}, {GT_COLOUR, 0, 2, 0x895, "maj9"},
+        {GT_COLOUR, 1, 0, 0x289, "m6"}, {GT_COLOUR, 1, 1, 0x08D, "m(add9)"}, {GT_COLOUR, 1, 2, 0x48D, "m9"},
+        {GT_SCALE, 0, 0, 0xAB5, "major scale"}, {GT_SCALE, 1, 0, 0x5AD, "natural minor scale"}};
+    uint32_t i, root, k, v, lowest = 127, highest = 0;
+    for (i = 0; i < sizeof T / sizeof T[0]; i++)
+        for (root = 0; root < 12u; root++)
+            for (v = 0; v < 400u; v++) {
+                struct pg_ex x = {0};
+                uint32_t got = 0, lo = 127, hi = 0;
+                x.trick = (uint8_t)T[i].trick, x.minor = (uint8_t)T[i].minor, x.type = (uint8_t)T[i].type, x.root = (uint8_t)root;
+                pg_ex_notes(&x, t_rnd(), v & 1u);
+                CHECK(x.n >= 3u && x.n <= PG_EX_NOTES, "%s: %u notes", T[i].name, x.n);
+                for (k = 0; k < x.n; k++) {
+                    got |= 1u << ((x.note[k] + 120u - root) % 12u);
+                    lo = x.note[k] < lo ? x.note[k] : lo;
+                    hi = x.note[k] > hi ? x.note[k] : hi;
+                }
+                CHECK(got == T[i].mask, "%s in key %u: notes %03x, wanted %03x", T[i].name, root, got, T[i].mask);
+                lowest = lo < lowest ? lo : lowest;
+                highest = hi > highest ? hi : highest;
+                if (!(v & 1u)) {          /* levels 1..5 */
+                    if (T[i].trick == GT_CHORD)
+                        CHECK(x.block && x.n == 3u && x.note[0] % 12u == root && x.note[0] >= 55 && x.note[0] <= 66, "level 1: block, root position, middle");
+                    if (T[i].trick == GT_BROKEN)
+                        CHECK(!x.block && x.n == 5u && hi - lo >= 15u && hi - lo <= 20u, "broken: 5 notes over about 1 1/2 octaves (%u)", hi - lo);
+                    if (T[i].trick == GT_COLOUR)
+                        CHECK(x.block && hi - lo >= 19u && hi - lo <= 27u, "colour: spread about 2 octaves (%u, %s)", hi - lo, T[i].name);
+                    if (T[i].trick == GT_SCALE)
+                        CHECK(!x.block && (x.n == 8u || x.n == 15u) && x.note[0] % 12u == root && hi - x.note[0] == 12u, "scale: one octave up (and back)");
+                }
+            }
+    printf("  game examples: %u chord types and scales x 12 keys, notes %u..%u\n", i, lowest, highest);
+    for (v = 0; v < 6u; v++) {
+        uint32_t prev = 0xFFFFFFFFu, h = 0, n = 0, run = 0, last = 9, tricks = 0;
+        for (i = 0; i < 20000u; i++) {
+            struct pg_ex x;
+            uint32_t m = pg_game_pick(t_rnd(), h, n), id = pg_ex_new(&x, v, m, prev, t_rnd);
+            CHECK(id != prev, "level %u: the same example twice in a row (%x)", v + 1u, id);
+            CHECK(v == 5u || x.trick == v, "level %u plays its own trick", v + 1u);
+            tricks |= 1u << x.trick;
+            run = m == last ? run + 1u : 1u;
+            CHECK(run <= 3u, "the same answer at most 3 times");
+            last = m, h = h << 1 | m, n += n < 8u, prev = id;
+        }
+        CHECK(v < 5u || tricks == 31u, "MIX uses every trick (%x)", tricks);
+        for (i = 0, prev = 0xFFFFFFFFu; i < 50u; i++) {   /* a source stuck on one value */
+            struct pg_ex x;
+            uint32_t id = pg_ex_new(&x, v, 0, prev, t_stuck);
+            CHECK(id != prev, "stuck source, level %u: no repeat", v + 1u);
+            prev = id;
+        }
+    }
+}
+
+/* M17: THE CIRCLE OF FIFTHS: the 24 keys in wheel order, their sharps and flats, the note that blinks at every ALGO step, the jumps' targets */
+static void test_circle24(void)
+{
+    static const char *const ORDER = "C Am G Em D Bm A F#m E C#m B G#m F# Ebm Db Bbm Ab Fm Eb Cm Bb Gm F Dm ";
+    static const char *const SIG[12] = {"", "F#", "F# C#", "F# C# G#", "F# C# G# D#", "F# C# G# D# A#", "F# C# G# D# A# E#", "Bb Eb Ab Db Gb", "Bb Eb Ab Db", "Bb Eb Ab", "Bb Eb", "Bb"};
+    static const uint8_t CW[12] = {6, 1, 8, 3, 10, 5, 0, 7, 2, 9, 4, 11};   /* position c -> c + 1: the pitch class that is new */
+    char all[128] = "", n[5], t[64];
+    uint32_t k, i;
+    for (k = 0; k < PG_KEYS24; k++) {
+        int32_t s = pg_cf_sig(k), m = s < 0 ? -s : s;
+        uint32_t mask = 0;
+        pg_cf_name(k, n);
+        strcat(all, n), strcat(all, " ");
+        t[0] = 0;
+        for (i = 0; i < (uint32_t)m; i++) {
+            char a[3];
+            pg_cf_acc(s, i, a);
+            if (i)
+                strcat(t, " ");
+            strcat(t, a);
+        }
+        CHECK(!strcmp(t, SIG[k / 2u]), "%s: '%s', wanted '%s'", n, t, SIG[k / 2u]);
+        for (i = 0; i < 7u; i++) {        /* the signature's notes are in the key's scale */
+            uint32_t third, fifth;
+            mask |= 1u << pg_cf_chord(k, i, 0, &third, &fifth);
+        }
+        CHECK(mask == pg_fifth_mask(k / 2u), "%s: its seven chords are its scale", n);
+        CHECK(pg_cf_tonic(k) == (k & 1u ? (pg_cf_tonic(k - 1u) + 9u) % 12u : k / 2u * 7u % 12u), "%s: the tonic", n);
+        printf("  %-3s %s %d: %s\n", n, s < 0 ? "flats " : "sharps", m, t);
+    }
+    CHECK(!strcmp(all, ORDER), "the order: %s", all);
+    for (k = 0; k < PG_KEYS24; k++) {
+        uint32_t up = (k + 1u) % PG_KEYS24, dn = (k + PG_KEYS24 - 1u) % PG_KEYS24;
+        uint32_t want_up = k & 1u ? CW[k / 2u] : 12u, want_dn = k & 1u ? 12u : 12u;
+        if (!(k & 1u)) {                  /* back from a major key to the minor before it: one notch counter-clockwise: the raised note is lowered again */
+            uint32_t c = k / 2u, p;
+            for (p = 0; p < 12u; p++)
+                if ((pg_fifth_mask((c + 11u) % 12u) & ~pg_fifth_mask(c)) >> p & 1u)
+                    want_dn = p;
+        }
+        CHECK(pg_cf_blink(k, up) == want_up, "ALGO up from %u: blinks %u, wanted %u", k, pg_cf_blink(k, up), want_up);
+        CHECK(pg_cf_blink(k, dn) == want_dn, "ALGO down from %u: blinks %u, wanted %u", k, pg_cf_blink(k, dn), want_dn);
+    }
+    CHECK(pg_cf_blink(1, 2) == 6u && pg_cf_blink(0, 23) == 10u, "Am -> G: F#; C -> Dm: Bb");
+    {
+        static const struct { uint32_t k; int32_t j; uint32_t land; const char *to; } L[] = {
+            {0, 1, 0, "G"}, {0, -1, 0, "F"}, {0, 6, 0, "F#"}, {0, -6, 0, "F#"}, {0, 0, 1, "Am"}, {0, 0, 2, "Cm"}, {0, -3, 2, "Ebm"}, {0, -3, 0, "Eb"},
+            {0, 2, 1, "Bm"}, {1, 0, 0, "C"}, {22, 1, 0, "C"}, {4, 0, 2, "Dm"}};
+        for (i = 0; i < sizeof L / sizeof L[0]; i++) {
+            uint32_t to = pg_cf_land(L[i].k, L[i].j, L[i].land);
+            pg_cf_name(to, n);
+            CHECK(!strcmp(n, L[i].to), "land %u %d %u: %s, wanted %s", L[i].k, L[i].j, L[i].land, n, L[i].to);
+        }
+        for (k = 0; k < PG_KEYS24; k++) {
+            int32_t j;
+            for (j = -6; j <= 6; j++) {
+                uint32_t maj = pg_cf_land(k, j, 0), rel = pg_cf_land(k, j, 1), par = pg_cf_land(k, j, 2);
+                CHECK(maj % 2u == 0u && rel == maj + 1u && par % 2u == 1u && pg_cf_tonic(par) == pg_cf_tonic(maj) &&
+                      maj / 2u == (uint32_t)((int32_t)(k / 2u) + j + 12) % 12u, "the targets from %u by %d", k, j);
+            }
+        }
+    }
+}
+
 int main(void)
 {
     test_window();
@@ -227,10 +355,12 @@ int main(void)
     test_gaps();
     test_gap_goal();
     test_fifths();
+    test_game();
+    test_circle24();
     if (fails) {
         printf("playground_test: %d FAILED\n", fails);
         return 1;
     }
-    printf("playground_test: window, BASS goal, mood remap (3 songs x 6 octaves x 12 pitch classes), SAD goal, stop-time rule, GAP goal, the circle of fifths' notes, the game's pick: ok\n");
+    printf("playground_test: window, BASS goal, mood remap (3 songs x 6 octaves x 12 pitch classes), SAD goal, stop-time rule, GAP goal, the circle of fifths' notes, the game's pick and examples, the circle's 24 keys: ok\n");
     return 0;
 }

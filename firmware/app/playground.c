@@ -128,8 +128,8 @@ static void pg_info_draw(void)
         title = "MAKE IT SAD";
         id = TX_I_SAD;
     } else if (pg.nug == NG_CIRCLE) {
-        title = CF_NAME[cf.move];
-        id = TX_I_F1 + cf.move;
+        title = CF_NAME[cf.ch];
+        id = TX_I_F1 + cf.ch;
     } else if (pg.nug == NG_GAME) {
         title = "MAJOR / MINOR";
         id = TX_I_GAME;
@@ -169,9 +169,7 @@ __attribute__((noinline)) static uint32_t pg_find(const char *title)   /* the li
 __attribute__((noinline)) static void pg_halt(void)
 {
     player_play(0);
-    player_gaps(0, 0);
     player_mood(0);
-    player_halt_at(-1);
     player_quiet(0, 50);
     game_hush();
     synth_midi(0xB0u | PG_HARM_CH, 123u, 0);   /* (the harmonica's notes end) */
@@ -724,8 +722,6 @@ __attribute__((noinline)) static void pg_list_input(uint32_t down)
 /* a key pressed (ui.c's key loop; the sound is already on): CALL & RESPONSE's response sparks */
 __attribute__((noinline)) static void pg_key(uint32_t note)
 {
-    if (pg.nug == NG_CIRCLE)
-        circle_key(note);
     if (pg.nug == NG_CALL && pg.phase != PH_HOOK && player_state() == PL_PLAYING && pg.resp) {
         uint32_t r = rnd_next();
         pg.spark_x[pg.spark_n & 7u] = (uint8_t)(10u + r % 86u);
@@ -767,8 +763,10 @@ __attribute__((noinline)) static uint32_t pg_split(const char *t, const felucca_
 static const char *pg_ctl1(void)
 {
     static const char *const T[PG_N] = {"K1 prog|K2 style|K3 level|K4 turn", "K1 song|K2 major/minor|K3 level|K4 lights",
-                                        "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights|SEQ drums", "ALGO key|K2 move|K3 option|K4 lights",
+                                        "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights|SEQ drums", "K1 chapter|ALGO key|PLAY",
                                         "K3 level|PLAY replay"};
+    if (pg.nug == NG_CIRCLE && cf.ch == 1u)
+        return "K1 chapter|K2 jump|K3 land|ALGO key";
     return T[pg.nug];
 }
 static const char *pg_ctl2(void)
@@ -968,6 +966,8 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
         }
         if (band == 2)
             text_in(0, 240, 12, &FONT_L, pg.nug == NG_GAME ? "Good job!" : "Great job!", C_WHITE);
+        if (band == 3 && pg.nug == NG_GAME && gm_streak() && !(gm_streak() % 5u))   /* M17: 5 in a row */
+            text_in(0, 240, 4, &FONT_XS, gm_mix() ? "5 in a row! You've got it." : "5 in a row! Try a harder level (K3)", C_HI);
         cv_blit(0, (uint32_t)band * 48u);
     }
 }

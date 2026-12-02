@@ -292,15 +292,16 @@ static void comp_frame(uint32_t now);
 static int circle_open(void), game_open(void);   /* (fifths.c: M16 THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME) */
 static void circle_input(const int32_t *d, uint32_t down, uint32_t now), game_input(const int32_t *d, uint32_t down, uint32_t now);
 static void circle_tick(uint32_t now), game_tick(uint32_t now), circle_frame(uint32_t now), game_frame(uint32_t now);
-static void circle_key(uint32_t note), game_key(uint32_t k), game_hush(void);
+static void game_key(uint32_t k), game_hush(void), circle_hush(void);
+static uint32_t gm_streak(void), gm_mix(void);
 static const char *circle_do_text(void), *game_do_text(void);
-static const char *const CF_NAME[4] = {"ONE NOTE CHANGES", "YOUR CHORDS", "RIDE IT HOME", "NEAR AND FAR"};
-static struct {
-    uint8_t move, loop, hints, jump, lights, drums, c, wait;   /* THE CIRCLE: K2; move 2's loop; move 3's hints; move 4's notches; K4; SEQ; ALGO's position; move 3 waits for you */
-    uint8_t want, from, shown, newpc, right, wrong, va, preset;   /* the root wanted; the arrow's start and end; the changed note; presses right and wrong; the verse's first bar */
-    int32_t armed;                       /* move 3: the bar whose end the band stops at; move 4: the bar it last jumped in (-1: none) */
-    uint32_t wait_ms, flash_ms, h;       /* ... since; ALGO's one-note change (until); the screen drawn (a hash) */
-    char was[4], now[4];                 /* ... its names */
+static const char *const CF_NAME[4] = {"CHORDS OF THE KEY", "KEY CHANGES", "RELATIVE MINOR", "SHARPS & FLATS"};
+static struct {                          /* M17: THE CIRCLE OF FIFTHS */
+    uint8_t ch, k, from, land, drums, preset, playing, arrow;   /* K1's chapter; ALGO's key (0..23: C, Am, G, ...); where the last jump or turn came from; K3; SEQ */
+    int8_t jump;                         /* K2: -6..+6 notches */
+    uint8_t blink, on[4], dr[3], pad;    /* SHARPS & FLATS: the note that changed (12: none); the notes sounding (chord 3, bass); the drums sounding */
+    int32_t step;                        /* the eighth playing (-1: none yet) */
+    uint32_t t0, ms, turn_ms, jump_ms, h;   /* the start; an eighth's length; ALGO's last turn (the blink); the last jump (the banner); the screen drawn */
 } cf;
 static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY PLAYGROUND: "NOT IN THIS NUGGET") */
 
@@ -928,7 +929,7 @@ __attribute__((noinline)) static uint32_t lit_press(uint32_t l, int32_t tk, int3
     struct song_event e;
     uint32_t a = 0, b = 0, lf, lt, i, k, n, full = 0, mine = 0, again = 0;
     int32_t att;
-    int looping, found;
+    int looping;
     *half = *gap = 0;
     if (!st || tk < 0)
         return 0;
@@ -959,14 +960,12 @@ __attribute__((noinline)) static uint32_t lit_press(uint32_t l, int32_t tk, int3
     }
     full |= sounding_in(l, lo, hi) & ~mine;
     *half &= ~full;
-    found = attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &b) != 0;
-    if (looping && (!found || b >= lt)) {          /* the next attack is after the loop's jump */
-        found = (n = attack_notes(l, (int32_t)lf - 1, 1, v, SONG_VOICING_NOTES, &b)) != 0;
+    n = attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &b);
+    if (looping && (!n || b >= lt)) {              /* the next attack is after the loop's jump */
+        n = attack_notes(l, (int32_t)lf - 1, 1, v, SONG_VOICING_NOTES, &b);
         b += lt - lf;
-    } else {
-        n = found ? attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &b) : 0;
     }
-    if (found && press_gap(tk, (int32_t)a, (int32_t)b))
+    if (n && press_gap(tk, (int32_t)a, (int32_t)b))
         for (i = 0; i < n; i++)
             again |= key_bit_in(player_pitch_of(l, v[i]) & 127u, lo, hi);
     *gap = again & (full | *half);
@@ -1172,16 +1171,66 @@ static void rnd_keep(void)               /* the next start finds other words the
         rnd_ram[i] = rnd_next();
 }
 
-/* M15 / M16: the splash light show. One of 9 sequences of about 1.5 s, picked at random when it starts (SPLASH_SHOW_T0 into the splash: the boot is not
- * delayed), on the 27 key lights */
+/* M15 / M16 / M17: the splash light show. One of 5 sequences, picked at random when it starts (SPLASH_SHOW_T0 into the splash: the boot is not delayed),
+ * on the 27 key lights: about 1.5 s; the SPARKLE about 2 s */
 #define SPLASH_SHOW_T0 300u
 #define SPLASH_SHOW_MS 1500u
-#define SPLASH_SEQS 9u
+#define SPLASH_SEQS 5u
+#define SPARK_SEQ 2u
+#define SPARK_MS 2000u
+#define SPARK_END 1850u                  /* from here every lit key steps down together */
+#define SPARK_STEP 70u                   /* a fade's step: the lights have off, dim, middle and bright (M15-02) */
+#define SPARK_MAX 14u                    /* keys lit at once: about half */
+static uint16_t spark_at[NKEYS];         /* each key's start (ms into the show, + 1; 0: dark) */
+static uint8_t spark_hold[NKEYS];        /* ... how long it holds bright, ms - 150 */
+
+/* M17: the SPARKLE: keys fade in and out at random, the number lit growing to about half over the first two thirds; then all fade out together. Returns the
+ * bright keys; the middle and dim ones go to ui.mid_keys and ui.dim_keys */
+static uint32_t sparkle(uint32_t t)
+{
+    uint32_t k, lit = 0, want = t >= 1333u ? SPARK_MAX : t * SPARK_MAX / 1333u + 1u, m[4] = {0, 0, 0, 0}, spawn;
+    ui.mid_keys = ui.dim_keys = 0;
+    for (k = 0; k < NKEYS; k++) {
+        uint32_t age, h, lv, cap;
+        if (!spark_at[k])
+            continue;
+        age = t + 1u - spark_at[k];
+        h = 150u + spark_hold[k];
+        lv = age < 2u * SPARK_STEP ? 1u + age / SPARK_STEP : age < 2u * SPARK_STEP + h ? 3u :
+             age < 4u * SPARK_STEP + h ? 2u - (age - 2u * SPARK_STEP - h) / SPARK_STEP : 0u;
+        if (t >= SPARK_END) {            /* the ending: capped at middle, then dim, then off */
+            cap = t < SPARK_END + 2u * SPARK_STEP ? 2u - (t - SPARK_END) / SPARK_STEP : 0u;
+            lv = lv > cap ? cap : lv;
+        }
+        if (!lv) {
+            spark_at[k] = 0;
+            continue;
+        }
+        m[lv] |= 1u << k;
+        lit++;
+    }
+    spawn = t < SPARK_END && lit < want;
+    if (spawn) {                         /* one new key a frame, on a dark one */
+        k = rnd_below(NKEYS);
+        if (!spark_at[k]) {
+            spark_at[k] = (uint16_t)(t + 1u);
+            spark_hold[k] = (uint8_t)rnd_below(251u);
+            m[1] |= 1u << k;
+            lit++;
+        }
+    }
+    if (lit > (player_stats.spark & 255u))
+        player_stats.spark = (player_stats.spark & ~255u) | lit;
+    player_stats.spark = (player_stats.spark & 255u) | lit << 8;
+    ui.mid_keys = m[2];
+    ui.dim_keys = m[1];
+    return m[3];
+}
+
 static uint32_t splash_keys(uint32_t now)
 {
-    static const uint8_t ARP[8] = {7, 11, 14, 19, 23, 26, 14, 7};   /* C4 E4 G4 ... : the keys (F3 = 0) of C, E, G in octaves, the chord's keys only */
-    uint32_t t, u, k, m = 0, h;
-    if (now < SPLASH_SHOW_T0 || now >= SPLASH_SHOW_T0 + SPLASH_SHOW_MS)
+    uint32_t t, u, k, m;
+    if (now < SPLASH_SHOW_T0 || now >= SPLASH_SHOW_T0 + SPARK_MS)
         return 0;
     if (!ui.splash_picked) {
         ui.splash_picked = 1;
@@ -1191,6 +1240,10 @@ static uint32_t splash_keys(uint32_t now)
         rnd_keep();
     }
     t = now - SPLASH_SHOW_T0;
+    if (ui.splash_seq == SPARK_SEQ)
+        return sparkle(t);
+    if (t >= SPLASH_SHOW_MS)
+        return 0;
     u = t * 52u / SPLASH_SHOW_MS;        /* 0..51: up (0..26), then down */
     k = u < 27u ? u : 52u - u;
     switch (ui.splash_seq) {
@@ -1200,38 +1253,12 @@ static uint32_t splash_keys(uint32_t now)
     case 1:                              /* down then up */
         m = 3u << (25u - (k < 25u ? k : 25u));
         break;
-    case 2:                              /* a random sparkle across the key-bed: about 20 keys, each lit about 200 ms */
-        for (u = 0; u < 20u; u++) {
-            h = rnd_hash(player_stats.rnd_seed + u);
-            if (t >= u * 70u && t < u * 70u + 220u)
-                m |= 1u << (h % 27u);
-        }
-        break;
-    case 3:                              /* two lights from the middle out to the ends, then back to meet */
-    case 4:                              /* both ends inward, then out */
+    default:                             /* 3: two lights from the middle out to the ends, then back to meet; 4: both ends inward, then out */
         u = t * 28u / SPLASH_SHOW_MS;
         k = u < 14u ? u : 27u - u;
         if (ui.splash_seq == 3u)
             k = 13u - k;
         m = 1u << k | 1u << (26u - k);
-        break;
-    case 5:                              /* a chase: three lit keys, two dark between, up then down */
-        m = 0x49u << k >> 6;
-        break;
-    case 6:                              /* rain: short runs falling from the top, from random keys */
-        for (u = 0; u < 9u; u++) {
-            uint32_t from = 14u + rnd_hash(player_stats.rnd_seed + u) % 13u;
-            if (t >= u * 130u && t < u * 130u + 360u) {
-                k = (t - u * 130u) / 40u;
-                m |= 3u << (from - (k < from ? k : from));
-            }
-        }
-        break;
-    case 7:                              /* the C chord climbing in octaves */
-        m = 1u << ARP[t * 8u / SPLASH_SHOW_MS];
-        break;
-    default:                             /* the wave: a block of 3 travelling up and back */
-        m = 7u << (k * 24u / 26u);
         break;
     }
     return m & ((1u << NKEYS) - 1u);
@@ -4808,7 +4835,7 @@ void app_frame(void)
     if (lm.on)                           /* M10.1: SONG LEARN's melody synth: its voices started (for the tests) */
         player_stats.synth_notes = vsynth_stats()->notes;
     input();
-    if (pg.on && ui.view == V_PLAY)      /* M12: a nugget's clock (goals, lights, the celebration), pop-up or not */
+    if (pg.on && (ui.view == V_PLAY || (ui.view == V_HELP && pg.nug == 4u)))   /* M12: a nugget's clock (goals, lights, the celebration), pop-up or not (M17: the circle plays on under its info window) */
         pg_tick(now);
     ann_tick(now);
     player_stats.ui_view = (uint32_t)ui.view + (ui.splash ? 16u : 0u);

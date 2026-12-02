@@ -42,13 +42,10 @@ void player_count_in_bars(uint32_t bars); /* M3: the count-in's length, 1 or 2 b
 void player_count_in_volume(uint32_t cc7);/* M3: the count-in beep's channel volume, 0..127 */
 void player_quiet(uint32_t layers, uint32_t pct);  /* M4: the layers (bit l) play at pct % of their loudness */
 void player_bass_octave(int32_t semis);   /* M5: the bass layer sounds this far up (12: the setting +1 OCTAVE) */
-/* M12 (THEORY PLAYGROUND, playground.h): MINOR on the pitched layers (the key's 3rd and 6th a semitone down), taking effect at the next bar line (at once
- * while stopped or paused: the sounding notes end there); player_mood_now(): what sounds. Gaps (stop-time): from tick origin, in every even bar
- * the band is silent on beats 3-4 (the sounding notes cut, no new note-ons). Both off by default. */
-void player_halt_at(int32_t tick);          /* M16: pause on reaching this tick (-1: no) */
+/* M12 (THEORY PLAYGROUND, playground.h): MINOR on the pitched layers (the key's 3rd and 6th a semitone down), taking effect at once (M16);
+ * player_mood_now(): what sounds. Off by default. */
 void player_mood(int minor);
 int player_mood_now(void);
-void player_gaps(int on, int32_t origin_tick);
 void player_transpose(int32_t semitones); /* every layer but the percussion channel's, -11..+11; at once (sounding notes
                                            * released) */
 int32_t player_transpose_of(void);
@@ -229,6 +226,8 @@ struct player_stats {
     /* M17 (tools/m17_test.py) */
     uint32_t rx_from;                     /* the last song command that stopped a mode: the view | the mode << 8 | playing << 16 | the synth on << 17 | drums on << 18 | arp on << 19 | commands that did << 20 */
     uint32_t press_gaps, press_gap_last;  /* frames a key was dark before being struck again; the last: ticks to the attack | ticks between the two attacks << 16 */
+    uint32_t game_ex;                     /* THE GAME's example: its id (root | minor << 4 | type << 5 | trick << 8) | notes << 16 | right in a row << 24 */
+    uint32_t spark;                       /* the splash's SPARKLE: the most keys lit at once | lit now << 8 */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

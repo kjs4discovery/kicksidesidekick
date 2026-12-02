@@ -1,265 +1,319 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* M16: two nuggets of THEORY PLAYGROUND's HARMONY group. Included by ui.c after comping.c (their state, cf, and CF_NAME are declared there).
- * THE CIRCLE OF FIFTHS (docs/plan-M16.md Part 5): the wheel; BACKTRACK's engine in the wheel's key (bt_load / bt_live, a key change at a bar line), style
- * POP, MEDIUM; four moves (K2). THE MAJOR/MINOR GAME (Part 6): an example, major or minor; the left half of the keys answers MAJOR, the right half MINOR. */
-#define CF_BARS 6u                       /* RIDE IT HOME: backtrack 25's verse bars 3..8 (iii vi ii V I I) */
+/* M16, reworked in M17: two nuggets of THEORY PLAYGROUND's HARMONY group. Included by ui.c after comping.c (their state, cf, and CF_NAME are declared there).
+ * THE CIRCLE OF FIFTHS (docs/plan-M17.md Part 4): the wheel in four chapters (K1), its own little band on the GM synth (piano, bass, drums: the song player
+ * stays stopped; the logic is playground.h's). THE MAJOR/MINOR GAME (Part 3): an example, major or minor, in six levels; the left half of the keys answers
+ * MAJOR, the right half MINOR. */
 #define CF_KEYS_LEFT 12u                 /* the game: keys 0..11 (F3..E4) MAJOR, 12..26 MINOR */
+#define GM_CH 12u                        /* both nuggets' piano: GM Acoustic Grand on a channel of its own */
+#define CF_BASS_CH 11u
+#define CF_BLINK_MS 150u                 /* SHARPS & FLATS: the new note: 3 times on and off, this long each */
+enum { CH_CHORDS, CH_CHANGES, CH_RELATIVE, CH_SHARPS };
 
 static void pg_lights(uint32_t now);     /* (playground.c) */
 
-static int cf_playing(void) { int st = player_state(); return st == PL_PLAYING || st == PL_COUNT_IN; }
-
-static void cf_mutes(void)
+static void circle_hush(void)
 {
-    ui.muted = 8u | (cf.drums ? 0u : 1u);
-    player_mute(ui.muted);
+    static const uint8_t DR[3] = {36, 38, 42};
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        if (cf.on[i])
+            synth_midi(0x80u | (i < 3u ? GM_CH : CF_BASS_CH), cf.on[i], 0), cf.on[i] = 0;
+    for (i = 0; i < 3u; i++)
+        if (cf.dr[i])
+            synth_midi(0x89u, DR[i], 0), cf.dr[i] = 0;
 }
 
-static void cf_loop6(void)               /* the loop: bars 3..8 of the verse */
+static void circle_stop(void)
 {
-    ui.a_bar = cf.va + 2u;
-    ui.b_bar = ui.a_bar + CF_BARS - 1u;
-    set_from_bar(ui.a_bar);
-    set_loop(LOOP_BARS);
+    circle_hush();
+    cf.playing = 0;
+    cf.arrow = 0;
+    ui.redraw = 1;
 }
 
-/* the move's backtrack in the wheel's key, stopped; 1: it cannot open */
-static int cf_load(void)
+static void circle_start(uint32_t now)
 {
-    static const uint8_t LOOPS[3] = {7, 1, 23};
-    uint32_t num = cf.move == 1u ? LOOPS[cf.loop] : cf.move == 2u ? 25u : 7u, k;
-    player_halt_at(-1);
-    player_play(0);
-    cf.wait = 0;
-    cf.armed = -1;
-    for (k = 0; k < bt.n; k++) {
-        const struct lib_item *it = bt_item(k);
-        if (it && it->number == num)
-            break;
-    }
-    if (k == bt.n) {
-        vpop_keep("Needs backtracks", "", "send them (the laptop)", 0);
-        return 1;
-    }
-    bt.prog = k, bt.style = 0, bt.structure = BS_LOOP, bt.cplx = 2, bt.bpm_turned = 1;
-    bt.key = cf.c * 7u % 12u;
-    bt_sound(cf.preset);
-    if (bt_load(0))
-        return 1;
-    cf.va = (uint8_t)ui.a_bar;
-    if (cf.move == 2u)
-        cf_loop6();
-    cf.shown = cf.from = cf.c;
-    cf_mutes();
-    return 0;
+    circle_hush();
+    cf.playing = 1;
+    cf.arrow = 0;
+    cf.jump_ms = 0;
+    cf.step = -1;
+    cf.t0 = now;
+    cf.ms = 30000u / bt.bpm;
+    ui.redraw = 1;
+}
+
+/* both nuggets: the screen wants a song open; it is never played. 1: there is none */
+static int cf_song(void)
+{
+    pg_sad_build();
+    if (ui.nfl && !sad_load(0))
+        return 0;
+    vpop_keep("Needs songs", "", "send the songs (the laptop)", 0);
+    return 1;
 }
 
 static int circle_open(void)
 {
-    cf.move = cf.loop = cf.hints = cf.lights = cf.c = cf.right = cf.wrong = 0;
+    if (cf_song())
+        return 1;
+    cf.ch = cf.k = cf.land = cf.playing = cf.arrow = 0;
+    cf.on[0] = cf.on[1] = cf.on[2] = cf.on[3] = cf.dr[0] = cf.dr[1] = cf.dr[2] = 0;
     cf.jump = 1;
     cf.drums = 1;
-    cf.preset = PG_EPIANO_PRESET;
-    cf.flash_ms = 0;
+    cf.blink = 12;
+    cf.turn_ms = cf.jump_ms = 0;
     bt.bpm = 100;
-    return cf_load();
+    cf.preset = PG_EPIANO_PRESET;
+    bt_sound(cf.preset);
+    synth_midi(0xC0u | GM_CH, 0, 0);
+    synth_midi(0xB0u | GM_CH, 7u, 105u);
+    synth_midi(0xC0u | CF_BASS_CH, 33u, 0);
+    synth_midi(0xB0u | CF_BASS_CH, 7u, 100u);
+    synth_midi(0xB9u, 7u, 70u);
+    return 0;
 }
 
-static void cf_go(void)
+/* the chord of bar `bar` of the chapter's loop (cf.k): its degree; -> its root's pitch class, *third, *fifth; *key: the key it is of */
+static uint32_t cf_bar_chord(uint32_t bar, uint32_t *third, uint32_t *fifth, uint32_t *key)
 {
-    cf.wait = 0;
-    cf.armed = -1;
-    player_halt_at(-1);
-    player_start(start_point(), player_count_in_of());
+    static const uint8_t PR[3][4] = {{0, 3, 4, 0},       /* KEY CHANGES: I IV V I (i iv V i) */
+                                     {0, 4, 5, 3},       /* RELATIVE MINOR: I V vi IV */
+                                     {0, 5, 2, 6}};      /* ... and i VI III VII */
+    uint32_t k = cf.k, d = bar % 7u;
+    if (cf.ch == CH_CHANGES)
+        d = PR[0][bar & 3u];
+    else if (cf.ch == CH_RELATIVE)
+        k = (cf.k & ~1u) | (bar >> 2 & 1u), d = PR[1u + (bar >> 2 & 1u)][bar & 3u];
+    *key = k;
+    return pg_cf_chord(k, d, cf.ch == CH_CHANGES, third, fifth);
 }
 
-/* the chord on bar `bar`: its root as it sounds, and whether it is minor */
-static uint32_t cf_chord(uint32_t bar, uint32_t *minor)
+/* the notes of bar `bar`'s chord, root position in the middle register */
+static void cf_bar_notes(uint32_t bar, uint8_t *o)
 {
-    uint32_t ev = song_bar_chord(ui.s, bar), r = song_cevt_root(ui.s, ev), m = song_cevt_mask(ui.s, ev);
-    if (r == SONG_NO_CHORD)
-        r = ui.s->key_root;
-    *minor = (m >> ((r + 3u) % 12u) & 1u) && !(m >> ((r + 4u) % 12u) & 1u);
-    return (r + (uint32_t)(ui.key + 12)) % 12u;
+    uint32_t third, fifth, key, r = 55u + (cf_bar_chord(bar, &third, &fifth, &key) + 5u) % 12u;
+    o[0] = (uint8_t)r, o[1] = (uint8_t)(r + third), o[2] = (uint8_t)(r + fifth);
 }
 
-static void circle_key(uint32_t note)    /* RIDE IT HOME: the next chord's root, any octave */
+static uint32_t cf_scale_note(uint32_t i)   /* SHARPS & FLATS: the scale up, note i (0..7) */
 {
-    uint32_t pos;
-    if (!cf.wait)
-        return;
-    if (note % 12u != cf.want) {
-        cf.wrong++;
+    uint32_t third, fifth, r = pg_cf_chord(cf.k, i % 7u, 0, &third, &fifth), t = pg_cf_tonic(cf.k);
+    return 55u + (t + 5u) % 12u + (r + 12u - t) % 12u + (i / 7u) * 12u;
+}
+
+static void cf_note_on(uint32_t i, uint32_t note, uint32_t vel)
+{
+    cf.on[i] = (uint8_t)note;
+    synth_midi(0x90u | (i < 3u ? GM_CH : CF_BASS_CH), note, vel);
+}
+
+/* a new eighth: what starts and stops */
+static void cf_step(uint32_t now)
+{
+    uint32_t s = (uint32_t)cf.step, i;
+    uint8_t v[3];
+    if (cf.ch == CH_CHANGES && s >= 32u) {   /* the 4 bars are over: the jump, and the progression again */
+        cf.from = cf.k;
+        cf.k = (uint8_t)pg_cf_land(cf.k, cf.jump, cf.land);
+        cf.arrow = 1;
+        cf.jump_ms = now | 1u;
+        cf.t0 += 32u * cf.ms;
+        s -= 32u;
+    } else if (cf.ch == CH_RELATIVE && s >= 64u) {
+        cf.t0 += 64u * cf.ms;
+        s -= 64u;
+    }
+    cf.step = (int32_t)s;
+    for (i = 0; i < 3u; i++)             /* the drums of the step before end */
+        if (cf.dr[i])
+            synth_midi(0x89u, i == 0u ? 36u : i == 1u ? 38u : 42u, 0), cf.dr[i] = 0;
+    if ((cf.ch == CH_CHORDS && s >= 56u) || (cf.ch == CH_SHARPS && s >= 16u)) {   /* the 7 chords, the scale: once */
+        circle_stop();
         return;
     }
-    cf.right++;
-    cf.wait = 0;
-    player_start((int32_t)((uint32_t)(cf.armed + 1) * ui.s->bar_ticks), 0);   /* the band goes on from that bar, no count-in */
-    pos = (uint32_t)(cf.armed + 1) - ui.a_bar;
-    cf.armed = -1;
-    if (pos == 4u)                       /* home */
-        pg_celebrate(plat_ms());
+    if (cf.ch == CH_SHARPS) {
+        if (!(s & 1u)) {
+            circle_hush();
+            cf_note_on(0, cf_scale_note(s / 2u), 100u);
+        }
+    } else if (!(s & 7u)) {
+        circle_hush();
+        cf_bar_notes(s / 8u, v);
+        for (i = 0; i < 3u; i++)
+            cf_note_on(i, v[i], 84u);
+    }
+    if ((cf.ch == CH_CHANGES || cf.ch == CH_RELATIVE) && !(s & 3u)) {   /* the bass: the root on beats 1 and 3 */
+        if (cf.on[3])
+            synth_midi(0x80u | CF_BASS_CH, cf.on[3], 0);
+        cf_bar_notes(s / 8u, v);
+        cf_note_on(3, v[0] - 24u + ((v[0] - 24u) < 36u ? 12u : 0u), 96u);
+    }
+    if (cf.drums) {
+        cf.dr[2] = 1;
+        synth_midi(0x99u, 42u, s & 1u ? 44u : 64u);
+        if (!(s & 3u)) {
+            i = s >> 2 & 1u;             /* beats 1, 3 the kick; 2, 4 the snare */
+            cf.dr[i] = 1;
+            synth_midi(0x99u, i ? 38u : 36u, i ? 80u : 96u);
+        }
+    }
 }
 
 static void circle_input(const int32_t *d, uint32_t down, uint32_t now)
 {
-    if (d[EN_ALGO]) {                    /* ALGO: the key, a notch a click (it changes at the next bar) */
+    uint32_t e;
+    if (d[EN_ALGO]) {                    /* ALGO: the key, round the wheel (each major, then its relative minor); whatever plays starts over in it */
         int32_t n = d[EN_ALGO];
         for (; n; n += n > 0 ? -1 : 1) {
-            if (!cf.move)                /* ONE NOTE CHANGES: the note that did, for the banner and a flash */
-                cf.newpc = (uint8_t)pg_fifth_change(cf.c, (int)n, cf.was, cf.now), cf.flash_ms = now | 1u;
-            cf.c = (uint8_t)((cf.c + (n > 0 ? 1u : 11u)) % 12u);
+            cf.from = cf.k;
+            cf.k = (uint8_t)((cf.k + (n > 0 ? 1u : PG_KEYS24 - 1u)) % PG_KEYS24);
         }
-        bt.w_key = cf.c * 7u % 12u;
-        bt.w_ms = now;
-    }
-    if (d[EN_K2]) {                      /* K2: the move (the band starts over in it) */
-        int was = cf_playing() || cf.wait;
-        cf.move = (uint8_t)clamp((int32_t)cf.move + d[EN_K2], 0, 3);
-        cf.flash_ms = 0;
-        if (!cf_load() && was)
-            cf_go();
-        vpop_show("Move", CF_NAME[cf.move], "", 0);
+        cf.blink = (uint8_t)pg_cf_blink(cf.from, cf.k);
+        cf.turn_ms = now | 1u;
+        cf.arrow = 0;
+        if (cf.ch == CH_SHARPS)
+            circle_stop();
+        else if (cf.playing)
+            circle_start(now);
         ui.redraw = 1;
     }
-    if (d[EN_K3]) {                      /* K3: the move's option */
-        if (cf.move == 1u) {
-            static const char *const L[3] = {"I-IV-V-I", "I-V-vi-IV", "ii-V-I"};
-            int was = cf_playing();
-            cf.loop = (uint8_t)clamp((int32_t)cf.loop + d[EN_K3], 0, 2);
-            if (!cf_load() && was)
-                cf_go();
-            vpop_show("Loop", L[cf.loop], "", 0);
-        } else if (cf.move == 2u) {
-            cf.hints = d[EN_K3] > 0;
-            vpop_show("Hints", cf.hints ? "ON" : "OFF", cf.hints ? "" : "after 4 seconds", 0);
-        } else if (cf.move == 3u) {
-            char v[4] = "";
-            cf.jump = (uint8_t)clamp((int32_t)cf.jump + d[EN_K3], 1, 6);
-            num_cat(v, cf.jump);
-            vpop_show("Jump", v, "notches clockwise", 0);
-        } else {
-            popup_open(0x20u + EN_K3);
-        }
+    if (d[EN_K1]) {                      /* K1: the chapter */
+        int was = cf.playing;
+        circle_stop();
+        cf.ch = (uint8_t)clamp((int32_t)cf.ch + d[EN_K1], 0, 3);
+        cf.turn_ms = 0;
+        if (was)
+            circle_start(now);
+        vpop_show("Chapter", CF_NAME[cf.ch], "", 0);
+    }
+    if (d[EN_K2] && cf.ch == CH_CHANGES) {
+        char v[8] = "";
+        cf.jump = (int8_t)clamp((int32_t)cf.jump + d[EN_K2], -6, 6);
+        snum_cat(v, cf.jump);
+        vpop_show("Jump", v, cf.jump < 0 ? "notches back" : "notches clockwise", 0);
         ui.redraw = 1;
     }
-    if (d[EN_K4]) {
-        static const char *const L[3] = {"SCALE", "CHORD", "OFF"};
-        cf.lights = (uint8_t)bt_wrap((int32_t)cf.lights + d[EN_K4], 3);
-        vpop_show("Key Lights", L[cf.lights], "", 0);
+    if (d[EN_K3] && cf.ch == CH_CHANGES) {
+        static const char *const L[3] = {"MAJOR", "RELATIVE MINOR", "PARALLEL MINOR"};
+        cf.land = (uint8_t)clamp((int32_t)cf.land + d[EN_K3], 0, 2);
+        vpop_show("Land On", L[cf.land], "", 0);
         ui.redraw = 1;
     }
-    if (d[EN_K1])
-        popup_open(0x20u + EN_K1);
+    for (e = 0; e < NE; e++)             /* the knobs with no job in this chapter */
+        if (d[e] && (e == EN_K4 || (cf.ch != CH_CHANGES && (e == EN_K2 || e == EN_K3))))
+            popup_open(0x20u + e);
     if (d[EN_PRESET]) {
         pg_sound(d[EN_PRESET]);
         cf.preset = (uint8_t)bt_snd();
     }
     if (d[EN_SELECT]) {
         bt.bpm = (uint32_t)clamp((int32_t)bt.bpm + d[EN_SELECT], 60, 160);
-        player_tempo(bt.bpm);
         vsynth_tempo(bt.bpm);
+        cf.ms = 30000u / bt.bpm;
+        cf.t0 = now - (uint32_t)(cf.step < 0 ? 0 : cf.step) * cf.ms;
         bt_vp(VK_TEMPO);
+        ui.redraw = 1;
     }
     if (down >> B_SEQ & 1u) {
         cf.drums = !cf.drums;
-        cf_mutes();
         vpop_show("Drums", cf.drums ? "ON" : "OFF", "", 0);
     }
     if (down >> B_PLAY & 1u) {
-        if (pg.phase == PH_HOOK || !(cf_playing() || cf.wait)) {
+        if (pg.phase == PH_HOOK || !cf.playing) {
             pg.phase = PH_PLAY;
-            cf_go();
+            circle_start(now);
         } else {
-            player_halt_at(-1);
-            player_play(0);
-            cf.wait = 0;
-            cf.armed = -1;
+            circle_stop();
         }
-        ui.redraw = 1;
     }
 }
 
 static void circle_tick(uint32_t now)
 {
-    int st = player_state();
-    int32_t tk = player_tick(0);
-    uint32_t bar, pos, landed;
-    bt_live();                           /* the key switches, at a bar line */
-    ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
-    if (!ui.s)
-        return;
-    landed = bt.key * 7u % 12u;          /* (7 x 7 = 1 mod 12: a key's position) */
-    if (landed != cf.shown)
-        cf.from = cf.shown, cf.shown = (uint8_t)landed;
-    bar = tk > 0 ? (uint32_t)tk / ui.s->bar_ticks : 0u;
-    pos = bar >= ui.a_bar ? bar - ui.a_bar : 0u;
-    if (cf.move == 2u) {                 /* RIDE IT HOME: stop before bars 4..7 of the progression and wait for the next root */
-        if (ui.b_bar - ui.a_bar + 1u != CF_BARS)   /* (a key change set the verse's loop again) */
-            cf.va = (uint8_t)ui.a_bar, cf_loop6();
-        else if (st == PL_PLAYING && tk > 0 && pos < 4u && cf.armed != (int32_t)bar) {
-            cf.armed = (int32_t)bar;
-            player_halt_at((int32_t)((bar + 1u) * ui.s->bar_ticks));
-        } else if (st == PL_PAUSED && !cf.wait && cf.armed >= 0 && tk >= (int32_t)((uint32_t)(cf.armed + 1) * ui.s->bar_ticks) - 1) {
-            uint32_t m;
-            cf.wait = 1;
-            cf.wait_ms = now;
-            cf.want = (uint8_t)cf_chord((uint32_t)cf.armed + 1u, &m);
-            ui.redraw = 1;
+    uint32_t i, keys = 0, mid = 0;
+    if (cf.playing) {
+        int32_t s = (int32_t)((now - cf.t0) / cf.ms);
+        if (s != cf.step) {
+            cf.step = s;
+            cf_step(now);
         }
     }
-    if (cf.move == 3u && st == PL_PLAYING && tk > 0 && pos % 4u == 3u && cf.armed != (int32_t)bar) {   /* NEAR AND FAR: every 4 bars, K3 notches on */
-        cf.armed = (int32_t)bar;
-        cf.c = (uint8_t)((cf.c + cf.jump) % 12u);
-        bt.w_key = cf.c * 7u % 12u;
-        bt.w_ms = now - 1000u;
+    if (cf.turn_ms && now - cf.turn_ms >= 6u * CF_BLINK_MS)
+        cf.turn_ms = 0;
+    if (cf.jump_ms && now - cf.jump_ms >= 4000u)
+        cf.jump_ms = 0;
+    if (pg.phase != PH_HOOK) {
+        if (cf.ch == CH_RELATIVE) {      /* the 7 notes both keys share, in every octave; the home note of the section brighter, flashing on its first beat */
+            uint32_t sec = cf.playing && cf.step >= 32;
+            keys = keys_of(1u << pg_cf_tonic(cf.playing ? (cf.k & ~1u) | sec : cf.k));
+            mid = keys_of(pg_fifth_mask(cf.k / 2u)) & ~keys;
+            if (cf.playing && cf.step >= 0 && ((uint32_t)cf.step & 31u) < 2u && (now - cf.t0) / CF_BLINK_MS & 1u)
+                keys = 0;
+        } else if (cf.ch == CH_SHARPS) {
+            mid = keys_of(pg_fifth_mask(cf.k / 2u));
+            if (cf.on[0])
+                keys = key_bit(cf.on[0]);
+            if (cf.turn_ms && cf.blink < 12u) {
+                uint32_t b = keys_of(1u << cf.blink);
+                mid &= ~b;
+                keys = (now - cf.turn_ms) / CF_BLINK_MS & 1u ? keys & ~b : keys | b;
+            }
+        } else if (cf.playing && cf.step >= 0) {   /* the chord's exact keys; a key the next chord strikes again goes dark just before */
+            for (i = 0; i < 3u; i++)
+                if (cf.on[i])
+                    keys |= key_bit(cf.on[i]);
+            if ((((uint32_t)cf.step & 7u) == 7u) && cf.t0 + ((uint32_t)cf.step + 1u) * cf.ms - now <= LG_GAP_MS &&
+                !(cf.ch == CH_CHORDS ? cf.step >= 55 : cf.step >= 31)) {
+                uint8_t v[3];
+                cf_bar_notes((uint32_t)cf.step / 8u + 1u, v);
+                for (i = 0; i < 3u; i++)
+                    keys &= ~key_bit(v[i]);
+            }
+        }
     }
-    if (cf.flash_ms && now - cf.flash_ms >= 4000u)
-        cf.flash_ms = 0;
-    if (pg.phase == PH_HOOK)
-        return;
-    if (cf.wait) {
-        if (cf.hints || now - cf.wait_ms >= 4000u)
-            ui.lit_keys = keys_of(1u << cf.want);
-    } else if (st == PL_PLAYING) {
-        ui.lit_keys = cf.lights == 0u ? keys_of(pg_fifth_mask(landed)) : cf.lights == 1u ? sounding_in(L_HARM, 0, (int32_t)NKEYS - 1) : 0u;
-    }
-    if (cf.flash_ms && now - cf.flash_ms < 2000u) {   /* the note that changed flashes */
-        uint32_t k = keys_of(1u << cf.newpc);
-        ui.lit_keys = (now - cf.flash_ms) / 150u & 1u ? ui.lit_keys & ~k : ui.lit_keys | k;
-    }
+    ui.lit_keys = keys;
+    ui.mid_keys = mid & ~keys;
+    ui.dim_keys = 0;
     if (pg.cele_t && now - pg.cele_t < PG_SWEEP_MS)
-        pg_lights(now);                  /* (the celebration's sweep) */
-    player_stats.cf = cf.c | (uint32_t)cf.move << 4 | (uint32_t)cf.wait << 8 | (uint32_t)cf.want << 9 | (uint32_t)cf.right << 16 | (uint32_t)cf.wrong << 24;
-    player_stats.cf_note = cf.newpc;
+        pg_lights(now);
+    player_stats.cf = cf.k | (uint32_t)cf.ch << 8 | (uint32_t)cf.playing << 12 | (uint32_t)cf.land << 16 | (uint32_t)(cf.jump + 8) << 20;
+    player_stats.cf_note = cf.blink | (uint32_t)(cf.step + 1) << 8 | (uint32_t)cf.from << 16;
 }
 
 static const char *circle_do_text(void)
 {
-    static char b[32];
-    static const char *const FAR[6] = {"smooth", "close", "a lift", "bright", "bold", "far away"};
-    if (cf.wait)
-        return "Play the next chord's root";
-    if (!cf_playing())
-        return "Press PLAY to start";
-    if (!cf.move) {
-        if (!cf.flash_ms)
-            return "Turn ALGO: one step round the wheel";
-        b[0] = 0;
-        text_cat(b, "One note changed:\n");
-        text_cat(b, cf.was);
-        text_cat(b, " -> ");
-        text_cat(b, cf.now);
+    static char b[64];
+    static const char *const FAR[7] = {"same key", "smooth", "close", "a lift", "bright", "bold", "far away"};
+    uint32_t a = (uint32_t)(cf.jump < 0 ? -cf.jump : cf.jump);
+    char n[5], m[5];
+    if (cf.ch == CH_CHORDS)
+        return "PLAY: hear the key's 7 chords\nALGO: change key";
+    if (cf.ch == CH_SHARPS)
+        return "ALGO: turn the circle and\nwatch the sharps and flats";
+    b[0] = 0;
+    if (cf.ch == CH_RELATIVE) {
+        pg_cf_name(cf.k & ~1u, n);
+        pg_cf_name(cf.k | 1u, m);
+        text_cat(b, n);
+        text_cat(b, " major and ");
+        text_cat(b, m);
+        text_cat(b, ": same\n7 notes, a different home");
         return b;
     }
-    if (cf.move == 1u)
-        return "Your six chords sit side by side";
-    if (cf.move == 2u)
-        return "Hear where each chord leads";
-    b[0] = 0;
-    num_cat(b, cf.jump);
-    text_cat(b, cf.jump > 1u ? " notches: " : " notch: ");
-    text_cat(b, FAR[cf.jump - 1u]);
+    if (!cf.jump_ms)
+        return "K2: jump size (- = back)\nK3: major or minor";
+    pg_cf_name(cf.from, n);
+    pg_cf_name(cf.k, m);
+    text_cat(b, n);
+    text_cat(b, " -> ");
+    text_cat(b, m);
+    text_cat(b, "\n");
+    if (a) {
+        num_cat(b, a);
+        text_cat(b, a > 1u ? " notches, " : " notch, ");
+    }
+    text_cat(b, cf.land == 2u ? "parallel minor" : cf.land == 1u ? (a ? "to the minor" : "relative minor") : FAR[a]);
     return b;
 }
 
@@ -281,50 +335,112 @@ static void cf_ray(uint32_t i, int32_t r, uint32_t j, int32_t s, uint16_t c)   /
     pg_disc(x1, y1, 3, c);
 }
 
+static void cf_ring(int32_t r, uint16_t c)   /* an outline circle round the wheel's centre */
+{
+    int32_t x = r, y = 0, e = 1 - r;
+    while (x >= y) {
+        uint32_t o;
+        for (o = 0; o < 8u; o++) {       /* the eight mirror points */
+            int32_t a = o & 4u ? y : x, b = o & 4u ? x : y;
+            cv_rect(120 + (o & 1u ? -a : a), 58 + (o & 2u ? -b : b), 1, 1, c);
+        }
+        y++;
+        if (e < 0)
+            e += 2 * y + 1;
+        else
+            x--, e += 2 * (y - x) + 1;
+    }
+}
+
 static void cf_wheel(void)
 {
-    uint32_t i, k = cf.shown, pminor = 0, proot = 0, pat = 99u;
-    int32_t tk = player_tick(0), x, y;
-    cv_begin(240, 117, C_BLACK);
-    if (ui.s && (cf_playing() || cf.wait) && tk >= 0) {
-        proot = cf_chord(cf.wait ? (uint32_t)cf.armed : (uint32_t)tk / ui.s->bar_ticks, &pminor);
-        pat = (pminor ? proot + 3u : proot) * 7u % 12u;
+    uint32_t i, k = cf.k, sec = cf.ch == CH_RELATIVE && cf.playing && cf.step >= 32, pat = 99u, pm = 0, bar = 0, dim = 0, third = 0, fifth = 0, key = 0, root = 0;
+    int32_t x, y;
+    if (cf.ch == CH_RELATIVE)
+        k = cf.playing ? (cf.k & ~1u) | sec : cf.k;
+    if (cf.playing && cf.step >= 0 && cf.ch != CH_SHARPS) {   /* the chord sounding: its spot (a minor chord on the inner ring; a diminished one has none) */
+        bar = (uint32_t)cf.step / 8u;
+        root = cf_bar_chord(bar, &third, &fifth, &key);
+        dim = fifth == 6u;
+        pm = third == 3u;
+        if (!dim)
+            pat = (pm ? root + 3u : root) * 7u % 12u;
     }
+    cv_begin(240, 117, C_BLACK);
+    cf_ring(57, C_GRAY);
+    cf_ring(39, C_GRAY);
+    if (cf.ch == CH_RELATIVE)            /* the line from the major key to its relative minor */
+        cf_ray(k / 2u, 40, k / 2u, 33, C_WHITE);
     for (i = 0; i < 12u; i++) {
-        uint32_t d = (i + 12u - k) % 12u, near = d <= 1u || d == 11u;
+        uint32_t d = (i + 12u - k / 2u) % 12u, near = d <= 1u || d == 11u, maj = !d && !(k & 1u), mnr = !d && (k & 1u);
         const felucca_font_t *f = !d ? &FONT_B : near ? &FONT_S : &FONT_XS;   /* (FONT_T has no lower case) */
         cf_at(i, 49, &x, &y);
-        if (!d)
+        if (maj)
             pg_disc(x, y, 10, C_HI);
-        else if (cf.move == 1u && near)
-            pg_disc(x, y, 9, DARK_AMB);
-        if (pat == i && !pminor)
+        if (pat == i && !pm)
             pg_disc(x, y, 10, C_WHITE);
-        text_in(x - 12, 24, y - f->h / 2, f, pg_fifth_key(i), !d || (pat == i && !pminor) ? C_BLACK : near ? C_WHITE : C_GRAY);
-        cf_at(i, 31, &x, &y);
+        text_in(x - 12, 24, y - f->h / 2, f, pg_fifth_key(i), maj || (pat == i && !pm) ? C_BLACK : near ? C_WHITE : C_GRAY);
+        cf_at(i, 29, &x, &y);
         f = &FONT_XS;
-        if (cf.move == 1u && near)
-            pg_disc(x, y, 7, RGB(26, 56, 84));
-        if (pat == i && pminor)
-            pg_disc(x, y, 8, C_WHITE);
-        text_in(x - 10, 20, y - f->h / 2, f, pg_fifth_minor(i), pat == i && pminor ? C_BLACK : !d ? C_HI : near ? C_WHITE : C_DIM);
+        if (mnr)
+            pg_disc(x, y, 9, C_HI);
+        if (pat == i && pm)
+            pg_disc(x, y, 9, C_WHITE);
+        text_in(x - 10, 20, y - f->h / 2, f, pg_fifth_minor(i), mnr || (pat == i && pm) ? C_BLACK : !d ? C_HI : near ? C_WHITE : C_DIM);
     }
-    if (cf.move == 3u && cf.from != cf.shown)
-        cf_ray(cf.from, 36, cf.shown, 36, COL_BLUE);
-    if (pat < 12u)                       /* the pointer: the chord playing */
-        cf_ray(pat, 0, pat, pminor ? 16 : 18, C_WHITE);
-    else
-        pg_disc(120, 58, 3, C_LINE);
+    if (cf.ch == CH_CHANGES && cf.arrow)
+        cf_ray(cf.from / 2u, cf.from & 1u ? 18 : 40, cf.k / 2u, cf.k & 1u ? 18 : 40, COL_BLUE);
+    if (cf.ch == CH_CHORDS && cf.playing && cf.step >= 0) {   /* the numeral beside the spot; the diminished chord in a box of its own */
+        char num[4];
+        const char *r = "I\0\0\0II\0\0III\0IV\0\0V\0\0\0VI\0\0VII" + bar % 7u * 4u;
+        for (i = 0; i < 4u; i++)         /* the numeral: small letters for a minor and a diminished chord */
+            num[i] = (char)(r[i] && third == 3u ? r[i] | 32 : r[i]);
+        if (dim) {
+            char t[16] = "";
+            uint32_t pc = root;
+            text_cat(t, num);
+            text_cat(t, "  ");
+            text_cat(t, pg_fifth_key(pc * 7u % 12u));
+            text_cat(t, " dim");
+            cv_rect(160, 94, 80, 22, C_HI);
+            cv_rect(161, 95, 78, 20, C_BLACK);
+            text_in(160, 80, 97, &FONT_XS, t, C_WHITE);
+        } else {
+            cf_at(pat, pm ? 29 : 49, &x, &y);
+            x = x >= 120 ? 204 : 36;     /* beside the wheel, level with its spot, a line to it */
+            y = y < 12 ? 12 : y > 104 ? 104 : y;
+            cv_rect(x - 17, y - 10, 34, 20, C_WHITE);
+            text_in(x - 17, 34, y - 8, &FONT_B, num, C_BLACK);
+        }
+    }
+    if (cf.ch == CH_SHARPS) {            /* the big count beside the wheel */
+        int32_t sig = pg_cf_sig(cf.k);
+        char t[4] = "";
+        num_cat(t, (uint32_t)(sig < 0 ? -sig : sig));
+        text_in(0, 62, 30, &FONT_L, t, C_WHITE);
+        text_in(0, 62, 62, &FONT_XS, sig > 0 ? (sig == 1 ? "SHARP" : "SHARPS") : sig < 0 ? (sig == -1 ? "FLAT" : "FLATS") : "NONE", C_HI);
+        if (cf.k & 1u) {
+            char s[12] = "";
+            text_cat(s, pg_fifth_key(cf.k / 2u));
+            text_cat(s, " major");
+            text_in(178, 62, 36, &FONT_XS, "same as", C_GRAY);
+            text_in(178, 62, 52, &FONT_XS, s, C_WHITE);
+        }
+        if (cf.turn_ms && cf.blink == 12u) {
+            text_in(0, 62, 84, &FONT_XS, "no change:", C_GRAY);
+            text_in(0, 62, 98, &FONT_XS, "same notes", C_GRAY);
+        }
+    }
     cv_blit(0, 71);
 }
 
 static void circle_frame(uint32_t now)
 {
     const char *d = circle_do_text();
-    uint32_t h = hash(d, 11u), flash = cf.flash_ms && now - cf.flash_ms < 2000u ? 1u + ((now - cf.flash_ms) / 150u & 1u) : 0u;
-    int32_t tk = player_tick(0);
-    uint32_t sig = h ^ (cf.shown | (uint32_t)cf.move << 4 | (uint32_t)cf.loop << 6 | (uint32_t)cf.hints << 8 | (uint32_t)cf.jump << 9 | flash << 12 | bt.bpm << 14 |
-                        (uint32_t)(tk > 0 && ui.s ? (uint32_t)tk / ui.s->bar_ticks + 1u : 0u) << 22 | (uint32_t)cf_playing() << 31);
+    uint32_t h = hash(d, 11u), sig = h ^ (cf.k | (uint32_t)cf.ch << 5 | (uint32_t)cf.playing << 7 | (uint32_t)(cf.turn_ms != 0u) << 8 | bt.bpm << 9 |
+                                          (uint32_t)(cf.playing ? cf.step / 8 + 1 : 0) << 17 | (uint32_t)cf.arrow << 30);
+    char t[48] = "";
+    (void)now;
     if (!ui.redraw && sig == cf.h) {
         lcd_done();
         return;
@@ -333,28 +449,25 @@ static void circle_frame(uint32_t now)
         pg_dobar(d, C_HI, C_BLACK), pg.h_do = h;
     if (ui.redraw)
         pg_ctlbar();
-    cv_begin(240, 15, C_BLACK);
-    {
-        char t[48] = "";
-        if (flash) {                     /* the new key's scale, the changed note blinking */
-            uint32_t i;
-            for (i = 0; i < 7u; i++) {
-                char n[4];
-                uint32_t pc = pg_fifth_degree(cf.c, i, n);
-                cv_text(36 + (int32_t)i * 26, 0, &FONT_B, n, pc != cf.newpc ? C_GRAY : flash == 1u ? C_WHITE : C_HI);
-            }
-        } else {
-            text_cat(t, CF_NAME[cf.move]);
-            text_cat(t, " | ");
-            text_cat(t, pg_fifth_key(cf.shown));
-            text_cat(t, " | ");
-            num_cat(t, bt.bpm);
-            text_cat(t, " BPM");
-            if (cf.move == 2u)
-                text_cat(t, cf.hints ? " | HINTS ON" : " | HINTS OFF");
-            text_in(0, 240, 0, &FONT_XS, t, C_HI);
+    if (cf.ch == CH_SHARPS) {            /* the key's sharps or flats, in order */
+        int32_t s = pg_cf_sig(cf.k), n = s < 0 ? -s : s, i;
+        pg_cf_name(cf.k, t);
+        text_cat(t, n ? s > 0 ? "  SHARPS:" : "  FLATS:" : "  no sharps or flats");
+        for (i = 0; i < n; i++) {
+            char a[3];
+            pg_cf_acc(s, (uint32_t)i, a);
+            text_cat(t, " ");
+            text_cat(t, a);
         }
+    } else {
+        pg_cf_name(cf.k, t);
+        text_cat(t, " | ");
+        text_cat(t, CF_NAME[cf.ch]);
+        text_cat(t, " | ");
+        num_cat(t, bt.bpm);
     }
+    cv_begin(240, 15, C_BLACK);
+    text_in(0, 240, 0, &FONT_XS, t, C_HI);
     cv_blit(0, 56);
     cf_wheel();
     cf.h = sig;
@@ -363,72 +476,67 @@ static void circle_frame(uint32_t now)
 }
 
 /* ------------------------------------------------------------------ THE MAJOR/MINOR GAME --- */
-#define GM_CH 12u                        /* EASY and MEDIUM: GM Acoustic Grand on a channel of their own */
 enum { GS_ASK, GS_RIGHT, GS_WRONG };
+#define GM_BLOCK_MS 2000u                /* a block chord */
+#define GM_NOTE_MS 167u                  /* one note after another: 4 a beat at 90 BPM */
+#define GM_LAST_MS 700u                  /* ... the last one */
+#define GM_WRONG_MS 2000u                /* "Incorrect, please try again" */
 static struct {
-    uint8_t level, minor, root, state, hist, n, song, right, wrong, on[3];
-    int8_t chord;                        /* the example's chord sounding (-1: none yet; -2: over) */
-    uint32_t t0;                         /* the example's start; WRONG: since */
+    uint8_t level, state, hist, n, right, wrong, streak, idx;   /* idx: the notes of the example started (n + 1: over) */
+    uint16_t on, pad;                    /* the notes sounding (bits) */
+    uint32_t t0, id;                     /* the example's start (WRONG: since); its id */
+    struct pg_ex x;
 } gm;
+static const char *const GM_LEVEL[6] = {"CHORDS", "BROKEN CHORDS", "SEVENTHS", "COLOUR CHORDS", "SCALES", "MIX"};
 
-static void game_hush(void)
+static uint32_t gm_streak(void) { return gm.streak; }
+static uint32_t gm_mix(void) { return gm.level == PG_GAME_MIX; }
+
+static void game_off(uint32_t bits)
 {
     uint32_t i;
-    for (i = 0; i < 3u; i++)
-        if (gm.on[i])
-            synth_midi(0x80u | GM_CH, gm.on[i], 0), gm.on[i] = 0;
-    gm.chord = -2;
+    for (i = 0; i < PG_EX_NOTES; i++)
+        if (gm.on >> i & bits >> i & 1u)
+            synth_midi(0x80u | GM_CH, gm.x.note[i], 0), gm.on &= (uint16_t)~(1u << i);
+}
+
+static void game_hush(void)               /* the examples' notes end (leaving either nugget too) */
+{
+    game_off(0xFFFFu);
+    gm.idx = PG_EX_NOTES + 1u;
+    circle_hush();
 }
 
 static void game_play(uint32_t now)      /* the example, from its start */
 {
     game_hush();
-    player_play(0);
-    player_halt_at(-1);
     gm.t0 = now;
-    gm.chord = -1;
-    if (gm.level == 2u) {                /* HARD: the song's first 4 bars */
-        player_mood(pg.flip ? (pg.sad_minor ? 2 : 1) : 0);
-        player_start(start_point(), 0);
-        player_halt_at(start_point() + (int32_t)(4u * ui.s->bar_ticks));
-        gm.chord = -2;
-    }
+    gm.idx = 0;
 }
+
+static uint32_t game_rnd(void) { return rnd_next(); }
 
 static void game_round(uint32_t now)     /* a new question */
 {
-    gm.minor = (uint8_t)pg_game_pick(rnd_next(), gm.hist, gm.n);
-    gm.hist = (uint8_t)(gm.hist << 1 | gm.minor);
+    uint32_t minor = pg_game_pick(rnd_next(), gm.hist, gm.n);
+    gm.hist = (uint8_t)(gm.hist << 1 | minor);
     gm.n += gm.n < 8u;
-    gm.root = (uint8_t)rnd_below(12u);
     gm.state = GS_ASK;
-    if (gm.level == 2u) {                /* a song of MAKE IT SAD's, in its own mood or the other, as the answer asks */
-        game_hush();
-        player_play(0);
-        gm.song = (uint8_t)rnd_below(ui.nfl);
-        pg.flip = 0;
-        if (sad_load(gm.song))
-            return;
-        pg.flip = (uint8_t)(gm.minor ^ pg.sad_minor);
-    }
+    game_hush();
+    gm.id = pg_ex_new(&gm.x, gm.level, minor, gm.id, game_rnd);
     game_play(now);
     ui.redraw = 1;
 }
 
 static int game_open(void)
 {
-    pg_sad_build();
-    if (!ui.nfl) {
-        vpop_keep("Needs songs", "", "send the songs (the laptop)", 0);
+    if (cf_song())
         return 1;
-    }
-    pg.sad_cplx = 1;
-    pg.sad_lights = 3;
     bt_sound(PG_EPIANO_PRESET);
-    if (sad_load(0))                     /* (the screen wants a song open; HARD loads its own) */
-        return 1;
-    gm.level = gm.hist = gm.n = gm.right = gm.wrong = 0;
+    gm.level = gm.hist = gm.n = gm.right = gm.wrong = gm.streak = 0;
     gm.state = GS_ASK;
+    gm.id = 0xFFFFFFFFu;
+    gm.on = 0;
     synth_midi(0xC0u | GM_CH, 0, 0);
     synth_midi(0xB0u | GM_CH, 7u, 115u);
     return 0;
@@ -440,15 +548,15 @@ static void game_key(uint32_t k)
     if (gm.state != GS_ASK || pg.cele_t || !gm.n)
         return;
     game_hush();
-    player_halt_at(-1);
-    player_play(0);
-    if ((k >= CF_KEYS_LEFT) == gm.minor) {
+    if ((k >= CF_KEYS_LEFT) == gm.x.minor) {
         gm.state = GS_RIGHT;
         gm.right++;
+        gm.streak++;
         pg_celebrate(now);
     } else {
         gm.state = GS_WRONG;
         gm.wrong++;
+        gm.streak = 0;
         gm.t0 = now;
     }
     ui.redraw = 1;
@@ -456,7 +564,6 @@ static void game_key(uint32_t k)
 
 static void game_input(const int32_t *d, uint32_t down, uint32_t now)
 {
-    static const char *const LV[3] = {"EASY", "MEDIUM", "HARD"};
     uint32_t e;
     if (pg.phase == PH_HOOK) {           /* PLAY on the welcome screen: the first round (game_tick) */
         if (down >> B_PLAY & 1u)
@@ -464,8 +571,9 @@ static void game_input(const int32_t *d, uint32_t down, uint32_t now)
         return;
     }
     if (d[EN_K3]) {
-        gm.level = (uint8_t)clamp((int32_t)gm.level + d[EN_K3], 0, 2);
-        vpop_show("Level", LV[gm.level], "", 0);
+        gm.level = (uint8_t)clamp((int32_t)gm.level + d[EN_K3], 0, PG_GAME_MIX);
+        gm.streak = 0;
+        vpop_show("Level", GM_LEVEL[gm.level], "", 0);
         game_round(now);
     }
     for (e = 0; e < NE; e++)
@@ -482,7 +590,7 @@ static void game_input(const int32_t *d, uint32_t down, uint32_t now)
 
 static void game_tick(uint32_t now)
 {
-    static const uint8_t PROG[4] = {0, 5, 7, 0};
+    uint32_t el;
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
     if (pg.phase == PH_HOOK) {
         gm.n = 0;
@@ -492,28 +600,30 @@ static void game_tick(uint32_t now)
         game_round(now);                 /* (PLAY on the welcome screen, or a knob: the first round) */
     if (gm.state == GS_RIGHT && !pg.cele_t)
         game_round(now);
-    if (gm.state == GS_WRONG && now - gm.t0 >= 2000u) {
-        gm.state = GS_ASK;
+    if (gm.state == GS_WRONG && now - gm.t0 >= GM_WRONG_MS) {
+        gm.state = GS_ASK;               /* the same example again */
         game_play(now);
         ui.redraw = 1;
     }
-    if (gm.state == GS_ASK && gm.chord != -2) {   /* EASY: one triad 2 s; MEDIUM: I IV V I or i iv V i, a second each (V stays major) */
-        uint32_t dur = gm.level ? 1000u : 2000u, i = (now - gm.t0) / dur, cnt = gm.level ? 4u : 1u;
-        if (i >= cnt) {
-            game_hush();
-        } else if ((int32_t)i != gm.chord) {
-            uint32_t root = 55u + (gm.root + 5u) % 12u + PROG[gm.level ? i : 0u], third = gm.minor && (!gm.level || PROG[i] != 7u) ? 3u : 4u, k;
-            game_hush();
-            gm.chord = (int8_t)i;
-            gm.on[0] = (uint8_t)root, gm.on[1] = (uint8_t)(root + third), gm.on[2] = (uint8_t)(root + 7u);
-            for (k = 0; k < 3u; k++)
-                synth_midi(0x90u | GM_CH, gm.on[k], 96);
+    el = now - gm.t0;
+    if (gm.state == GS_ASK && gm.idx <= gm.x.n) {
+        uint32_t due = gm.x.block ? gm.x.n : el / GM_NOTE_MS + 1u;
+        due = due > gm.x.n ? gm.x.n : due;
+        while (gm.idx < due) {
+            if (!gm.x.block)
+                game_off(0xFFFFu);
+            synth_midi(0x90u | GM_CH, gm.x.note[gm.idx], 96);
+            gm.on |= (uint16_t)(1u << gm.idx);
+            gm.idx++;
         }
+        if (el >= (gm.x.block ? GM_BLOCK_MS : (gm.x.n - 1u) * GM_NOTE_MS + GM_LAST_MS))
+            game_hush();
     }
     ui.mid_keys = (1u << NKEYS) - 1u;    /* both halves are answers */
     if (pg.cele_t && now - pg.cele_t < PG_SWEEP_MS)
         pg_lights(now);
-    player_stats.game = gm.minor | (uint32_t)gm.level << 1 | (uint32_t)gm.state << 3 | (uint32_t)gm.root << 8 | (uint32_t)gm.right << 16 | (uint32_t)gm.wrong << 24;
+    player_stats.game = gm.x.minor | (uint32_t)gm.level << 1 | (uint32_t)gm.state << 4 | (uint32_t)gm.right << 16 | (uint32_t)gm.wrong << 24;
+    player_stats.game_ex = gm.id | (uint32_t)gm.x.n << 16 | (uint32_t)gm.streak << 24;
 }
 
 static const char *game_do_text(void)
@@ -533,11 +643,23 @@ static void game_face(int32_t cx, int32_t s, uint16_t col)   /* s: 1 a smile, -1
 
 static void game_frame(uint32_t now)
 {
-    static const char *const LV[3] = {"LEVEL EASY", "LEVEL MEDIUM", "LEVEL HARD"};
     uint32_t h = gm.state * 3u + gm.level * 17u + 1u;
+    char t[32] = "LEVEL ";
     int32_t i;
     (void)now;
     if (!ui.redraw && h == pg.h_do) {
+        lcd_done();
+        return;
+    }
+    pg.h_do = h;
+    ui.redraw = 0;
+    if (gm.state == GS_WRONG) {          /* M17: a screen of its own */
+        lcd_fill(0, 0, 240, 240, C_BLACK);
+        cv_begin(240, 150, C_BLACK);
+        game_face(120, -1, COL_BLUE);
+        text_in(0, 240, 80, &FONT_L, "Incorrect,", C_WHITE);
+        text_in(0, 240, 116, &FONT_M, "please try again", C_WHITE);
+        cv_blit(0, 45);
         lcd_done();
         return;
     }
@@ -553,9 +675,10 @@ static void game_frame(uint32_t now)
     }
     text_in(12, 104, 72, &FONT_M, "MAJOR", C_HI);
     text_in(124, 104, 72, &FONT_M, "MINOR", COL_BLUE);
-    text_in(0, 240, 113, &FONT_XS, LV[gm.level], C_GRAY);
+    num_cat(t, gm.level + 1u);
+    text_cat(t, "  ");
+    text_cat(t, GM_LEVEL[gm.level]);
+    text_in(0, 240, 113, &FONT_XS, t, C_GRAY);
     cv_blit(0, 56);
-    pg.h_do = h;
-    ui.redraw = 0;
     lcd_done();
 }

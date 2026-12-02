@@ -46,11 +46,9 @@ static volatile int32_t start_want;
 static volatile uint32_t mute_want, tempo_want = 120;
 static volatile uint8_t var_want[SONG_LAYERS] = {1, 1, 1, 1};
 static volatile int8_t transpose_want, bass_oct_want;
-/* M12 (THEORY PLAYGROUND, playground.h): the mood remap (applied at a bar line) and the stop-time gaps; both off outside it, so SONG LEARN and BACKTRACK are unchanged */
-static volatile uint8_t mood_want, pub_mood, gap_on;
-static volatile int32_t gap_origin;
+/* M12 (THEORY PLAYGROUND, playground.h): the mood remap; off outside it, so SONG LEARN and BACKTRACK are unchanged */
+static volatile uint8_t mood_want, pub_mood;
 static uint8_t mood_cur;
-static volatile int32_t halt_at = -1;     /* M16: pause there (a bar line), once; -1: not asked */
 static uint8_t mood_was;                  /* M16: the mood before the last change, and the notes then sounding: their note-offs are the pitches they began with */
 static uint32_t held_was[SONG_LAYERS][4];
 static volatile uint8_t hold_want, pub_held;   /* M5: layers held (their streams being rebuilt) */   /* bass_oct: M5, the bass layer this far up (sound only) */
@@ -148,15 +146,7 @@ COLD void player_pause(void)
 }
 
 COLD void player_mood(int minor) { mood_want = (uint8_t)(minor < 0 ? 0 : minor > 2 ? 2 : minor); }   /* M14: 0 as the file, 1 a major song to minor (lowered), 2 a minor song to major (raised) */
-COLD void player_halt_at(int32_t tick) { halt_at = tick; }
 COLD int player_mood_now(void) { return pub_mood; }
-COLD void player_gaps(int on, int32_t origin_tick)
-{
-    gap_origin = origin_tick;
-    __asm__ volatile("" ::: "memory");
-    gap_on = (uint8_t)(on != 0);
-}
-
 COLD uint32_t player_song_bpm(const struct song *s) { return s ? (60000000u + s->tempo_us / 2u) / s->tempo_us : 120u; }
 
 COLD void player_mute(uint32_t layers) { mute_want = layers & ((1u << SONG_LAYERS) - 1u); }
@@ -396,10 +386,6 @@ static void dispatch(uint32_t l, const struct song_event *e)
         if (mute_cur >> l & 1u) {
             player_stats.notes_skipped[l]++;
             active[l][w] |= bit;          /* M15: due, not sounding (never sent): the key lights show what a muted part plays (BASS LAB's YOUR TURN) */
-            return;
-        }
-        if (gap_on && pg_in_gap((int32_t)e->tick - gap_origin, song->bar_ticks)) {   /* M12: stop-time: no new notes in the gap */
-            player_stats.gap_dropped++;
             return;
         }
         player_stats.nlog[player_stats.nlog_n++ & (PL_NLOG - 1u)] = (e->tick & 0xFFFFFu) | n << 20 | l << 27;
@@ -793,16 +779,6 @@ void player_block(uint32_t n)
     from = tick_of(q);
     q += mul64(n, inc);
     to = tick_of(q);
-    if (halt_at >= 0 && state == PL_PLAYING && from < halt_at && to >= halt_at) {   /* M16: THE CIRCLE OF FIFTHS waits, the game's example ends */
-        run_events(halt_at);
-        log_chords(from, halt_at, f0);
-        q = q_of(halt_at);
-        halt_at = -1;
-        pause(f0);
-        pub_tick = tick_of(q);
-        pub_state = state;
-        return;
-    }
     if (sw_song) {                        /* M9: a swap asked for at a bar line (BACKTRACK) */
         if (state != PL_PLAYING || from >= sw_at) {   /* too late: the main loop plans again */
             sw_song = 0;
@@ -886,17 +862,6 @@ void player_block(uint32_t n)
         pub_tick = end;
         pub_state = PL_STOPPED;
         return;
-    }
-    if (gap_on && from >= 0) {            /* M12: the gap begins inside this block: the sounding notes end there (no tails in the silence) */
-        int32_t gs = pg_gap_start_in(gap_origin, from, to, song->bar_ticks);
-        if (gs >= 0) {
-            uint32_t l;
-            run_events(gs);
-            for (l = 0; l < SONG_LAYERS; l++)
-                if (song->layer[l].variants)
-                    release(l);
-            player_stats.gap_cuts++;
-        }
     }
     if (mood_want != mood_cur) {         /* M12; M16: another mood, at once: new notes use it, the notes sounding keep their pitch to their note-off */
         uint32_t l, w;
