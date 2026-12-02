@@ -244,7 +244,7 @@ def test_m16p3(rep):
     # the fuzz: E-GUITAR (preset 2, FUZZ as stored), EDS (6) and POTATO (5) with FUZZ turned to the top (FX page 3, K4); this package and 0.15.0's
     fuzz = {"E-GUITAR": (1, False), "EDS": (5, True), "POTATO": (4, True)}
     for nm, (k, up) in fuzz.items():
-        ev = [f"4500:{PRE}:{k}"] + ((P(4800, "FX") + P(5000, "FX") + P(5200, "FX") + [f"5400:{K4}:127"] + P(5600, "HOME")) if up else []) + key(7000, "E3", 1000)
+        ev = [f"4500:{PRE}:{k}"] + ((P(4800, "FX") + P(5000, "FX") + P(5200, "FX") + [f"5400:{K4}:127"] + P(5600, "HOME")) if up else []) + key(7000, "A3", 1000)           # (the keys are F3..G5)
         jobs[f"fz-{nm}"] = (lambda ev, nm: lambda: sy_run(f"m16p3-fz-{nm}", 8400, ev))(ev, nm)
         if OLD_PKG.exists():
             jobs[f"fzold-{nm}"] = (lambda ev, nm: lambda: m5.run(f"m16p3-fzold-{nm}", 8400, ["4050:e0:3", "4200:PLAY", "4260:PLAY^"] + ev, mode=None,
@@ -325,7 +325,12 @@ def main():
         if k in only:
             reports[k] = []
             t = time.time()
-            results[k] = fn(reports[k])
+            try:
+                results[k] = fn(reports[k])
+            except Exception:            # (a part that breaks is a failure in the report; the others still run)
+                import traceback
+                reports[k] += [f"\n## {k}\n", "- FAIL: the test itself broke:\n```\n" + traceback.format_exc() + "```"]
+                results[k] = False
             times[k] = time.time() - t
     sha = subprocess.run(["sha256sum", str(m5.PKG)], capture_output=True, text=True).stdout.split()[0]
     text = [f"# M16 emulator tests (a short smoke run: D079, amended)\n\nPackage: {m5.PKG}, sha256 {sha}\n"]
