@@ -111,6 +111,9 @@ void vsynth_all_off(void);
 #define VS_SCOPE_N 384u
 void vsynth_grid(uint32_t ev, uint32_t c);   /* M15 (synth.c, the audio interrupt): the drums' clock: 0 stopped, 1 started, 2 a bar line at control tick c of this block */
 void vsynth_scope(int on);                /* M14: record the output for the waveform box (SYNTH's SCL) */
+int16_t vsynth_scope_r_at(uint32_t k);    /* M15: the right channel, for k = VS_SCOPE_N / 2 .. VS_SCOPE_N - 1 (the newest half) */
+uint32_t vsynth_note_log(uint8_t *out8);  /* M15: notes started so far; out8[8]: the last 8 (the newest at index (count - 1) % 8) */
+uint32_t vsynth_voice_info(uint32_t i, uint32_t *note);   /* M15: voice i's note and envelope level (0..32767; 0: silent) */
 int16_t vsynth_scope_at(uint32_t k);      /* the last VS_SCOPE_N samples (11 kHz, 15 bits): k = 0 the oldest .. VS_SCOPE_N - 1 the newest */
 void vsynth_gain(uint32_t q8);            /* M10.1: an overall gain on the output, 256 = 1 (SONG LEARN's QUIET melody on this synth); any context */
 const struct vs_stats *vsynth_stats(void);

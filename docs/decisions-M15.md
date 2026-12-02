@@ -40,3 +40,14 @@ family number in the pattern record (the old pad byte). The plan said endings la
 the 3/4 drafts for TRIPLE fit 6/8's 2 x 6 steps as they are (a fill on the last third of the bar), so they were not rewritten. synth.c: a request (`synth_drum_fill`, only while the drums play) starts at the next bar line, replaces
 that one bar's hits (the pattern's phase goes on), the ending's bar is followed by the drums stopping. On the drum menu page FX = FILL 1, SCL = FILL 2, ENV = ENDING (pop-ups "Fill 1 at the next bar", "Ending at
 the next bar"; with the drums off "Fills need drums"); the page shows 7 rows now and a second hint row.
+
+**M15-06 (Part 3.4) The visualizer box.** 220 x 100 px at y 84 (M14's was 220 x 34), on by default; the preset name moved up (y 34, the BPM line under it at y 69, HOLD at its left) to make room, the drum line is at
+y 188. SCL cycles WAVEFORM, EQ, VOICES, STEREO XY, SYNTHWAVE, FIREWORKS, RIPPLES, OFF (the name shows 1 s at the box's top left); the view lasts until power-off (`sy.vw`, kept when the mode is left and entered). All
+views draw at 15 frames a second from vsynth's ring (M14's 384 left samples at 11 kHz, plus **384 B for the right channel of the newest 192**: STEREO XY), its voices (`vsynth_voice_info`: note and envelope level) and a
+note-on log (`vsynth_note_log`, 8 B; the arp's steps are note-ons too). **New RAM in the whole milestone so far: 512 B** (92,604 -> 93,116; the box's state `vz` about 90 B, the right ring 384 B, stats and logs the rest;
+the plan's allowance is 1,200 B in all, 1 KB for the views). EQ: Goertzel (float, the FPU is single precision) on 10 log-spaced bands, 100 Hz .. 4.8 kHz (100 154 236 363 559 859 1,321 2,031 3,122 4,800), a triangle
+window over the newest 256 samples; the bar is 1.5 dB a pixel-step from a floor of about 10 in the ring's units to about 3,000; a bar falls 6 px a frame, its cap 1 px. VOICES: 8 meters on a concave scale (quiet
+notes still show), the note's name under each ("--" before the voice has played). STEREO XY: dots, the older ones dim. SYNTHWAVE: sun radius 30 + level / 6, striped on its lower 60 %, the glow halo above a level of
+12, 6 cross lines scrolling one cell a beat (the BPM), 9 lines to the vanishing point, the horizon flashes white for 3 frames at a note-on. FIREWORKS: up to 4 bursts of 12 particles (M12's directions), height and
+colour from the pitch, size 2..4 from the level, 14 frames. RIPPLES: up to 6 flat rings, place across the box from the pitch, 20 frames, a drum hit shakes the surface 1 px for 3 frames. Looked at in the emulator
+(8 screenshots, all views): all draw inside the box. The audio interrupt only writes the ring (the UI draws), so the CPU number is the render's: measured in Part 8.

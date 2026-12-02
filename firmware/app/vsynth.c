@@ -235,6 +235,8 @@ static int32_t gl_step[NVOICE];
 static uint32_t mod_ph;                   /* the LFO's phase */
 
 static struct vs_stats st;
+static volatile uint8_t nlog[8];          /* M15: the last notes started (voice_start), for the SIMPLE SYNTH views: nlog[(nl_n - 1) % 8] the newest */
+static volatile uint32_t nl_n;
 
 static int16_t *dl_l, *dl_r, *ch_buf;    /* the delay's lines, the chorus's (in the caller's memory) */
 static int16_t *rv_buf;                  /* the reverb's (after them) */
@@ -527,6 +529,7 @@ static void voice_start(uint32_t note)
     {
         voice_t *v = &trk[0].v[best];
         int sounding = v->active;
+        nlog[nl_n++ & 7u] = (uint8_t)note;   /* M15: the views' note-ons */
         v->note = (uint8_t)note;
         v->vel = 100;
         v->gate = 1;
@@ -1104,6 +1107,21 @@ static uint32_t drums_tick(int32_t *out)
 static volatile uint8_t scope_on;
 static int16_t scope_buf[VS_SCOPE_N];
 static volatile uint32_t scope_w;
+static int16_t scope_r[VS_SCOPE_N / 2u];   /* M15: STEREO XY: the right channel of the newest half of the ring (the same sample numbers: index % 192) */
+int16_t vsynth_scope_r_at(uint32_t k) { return scope_r[(scope_w + k) % (VS_SCOPE_N / 2u)]; }   /* k = VS_SCOPE_N / 2 .. VS_SCOPE_N - 1, as vsynth_scope_at's */
+uint32_t vsynth_note_log(uint8_t *out8)   /* the notes started: the count so far; out8: the last 8 (index n % 8) */
+{
+    uint32_t i;
+    for (i = 0; i < 8u; i++)
+        out8[i] = nlog[i];
+    return nl_n;
+}
+uint32_t vsynth_voice_info(uint32_t i, uint32_t *note)   /* voice i (0..NVOICE - 1): its note and its envelope level (0..32767), 0 when silent */
+{
+    const voice_t *v = &trk[0].v[i % NVOICE];
+    *note = v->note;
+    return v->active && v->env_out > 0 ? (uint32_t)v->env_out : 0u;
+}
 void vsynth_scope(int on) { scope_on = (uint8_t)(on != 0); }
 int16_t vsynth_scope_at(uint32_t k) { return scope_buf[(scope_w + k) % VS_SCOPE_N]; }   /* k = 0 the oldest of the last VS_SCOPE_N samples .. VS_SCOPE_N - 1 the newest */
 
@@ -1399,5 +1417,8 @@ void vsynth_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         st.voices_max = st.voices;
     if (scope_on)
         for (i = 0; i + 4u <= n; i += 4u)
+        {
+            scope_r[scope_w % (VS_SCOPE_N / 2u)] = (int16_t)((lr[2u * i + 1u] + lr[2u * (i + 1u) + 1u] + lr[2u * (i + 2u) + 1u] + lr[2u * (i + 3u) + 1u]) >> 11);
             scope_buf[scope_w++ % VS_SCOPE_N] = (int16_t)((lr[2u * i] + lr[2u * (i + 1u)] + lr[2u * (i + 2u)] + lr[2u * (i + 3u)]) >> 11);
+        }
 }

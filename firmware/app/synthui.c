@@ -31,6 +31,8 @@ static uint32_t pg_pos(uint32_t pg)
     return 0;
 }
 enum { M_LEARN, M_BACKTRACK, M_THEORY, M_SYNTH, MODES };   /* M8: the mode screen's choices, in order (M11: THEORY before SYNTH) */
+/* M15: the visualizer box's views, SCL cycles them */
+enum { VW_WAVE, VW_EQ, VW_VOICES, VW_XY, VW_SYNTHWAVE, VW_FIREWORKS, VW_RIPPLES, VW_OFF, VW_N };
 #define QUICK_MS 1200u                   /* the bottom row shows a quick knob's value this long */
 #define SY_SET_ROWS 3u                   /* SYNTH's settings: drum volume, drum kit, (M11) hold */
 static const uint8_t QUICK[4] = {VP_CUT, VP_RES, VP_REV_MIX, VP_DLY_MIX};
@@ -52,13 +54,15 @@ static struct {
     uint32_t sv_slot, sv_cursor, sv_confirm, sv_back;   /* M10: the SAVE screen: the slot, the name's cursor, the REPLACE question */
     char sv_name[VS_NAME + 1];
     /* M11 */
-    uint8_t hold, scope, scope_only, pad_;   /* HOLD; M14: SCL shows the waveform box (replaces M11's SCALE lock); only the box is drawn now */
+    uint8_t hold, scope, scope_only, vw;   /* HOLD; the visualizer box is on (SCL cycles its view vw, this session only: M15), only the box is drawn now */
+    uint32_t vw_until;                   /* the view's name is shown until */
     uint32_t scope_ms;                   /* the box's last drawing */
     struct vs_preset mo_a;               /* MORPH: A, the sound as it was when the page was entered */
     uint32_t mo_b, mo_amt, mo_vary, mo_rng, mo_new;   /* B (a list index), AMOUNT, VARY, the PRNG, NEW's count */
 } sy = {.bpm = 120};
 
 static void synth_load(uint32_t i);
+static void vz_reset(void);              /* M15: the visualizer box's state, fresh */
 static uint32_t keys_of(uint32_t mask);   /* (btview.c, M8: the keys whose notes are in a pitch-class mask) */
 static void bt_enter(void);              /* (bt.c, M8) */
 static void bt_leave(void);
@@ -183,8 +187,10 @@ static void mode_choose(uint32_t m)
     player_stats.mode = 2;
     lib_release();                       /* (nothing open yet; the synth takes the song buffer) */
     vsynth_start(dec, sizeof dec);
-    sy.scope = sy.hold = 0;   /* M11, M14: the waveform box and HOLD are off each time SYNTH is entered */
-    vsynth_scope(0);
+    sy.hold = 0;                         /* M11: HOLD is off each time SYNTH is entered */
+    sy.scope = sy.vw != VW_OFF;          /* M15: the visualizer box is on (by default), the view last chosen kept until power-off */
+    vsynth_scope(sy.scope);
+    vz_reset();
     sy.scr = SY_MAIN;
     sy.bpm = 120;
     vsynth_tempo(sy.bpm);
@@ -217,7 +223,7 @@ static void mode_leave(void)
         keys_program(0);                 /* M10.3: the keys' default program again */
     }
     sy.mode_sel = M_LEARN;               /* (M8: the cursor on SONG LEARN, as at power-on) */
-    sy.scope = sy.hold = 0;   /* M11, M14 */
+    sy.scope = sy.hold = 0;   /* M11, M14 (M15: sy.vw stays) */
     vsynth_scope(0);
     plat_lights_mid(0, 0);               /* (SCALE lock's key lights) */
     synth_panic();
@@ -613,10 +619,13 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
                                                                     : synth_page(SY_PAGE, PG_FX1);
     if (down & 1u << B_LFO)              /* M11: the LFO + GLIDE page (from the main screen or any page); on it: the main screen */
         sy.scr == SY_PAGE && sy.page == PG_LFO ? synth_page(SY_MAIN, 0) : synth_page(SY_PAGE, PG_LFO);
-    if (down & 1u << B_SEL) {            /* M14: SCL: the waveform box on / off (it replaces M11's SCALE lock); its light is on while it is shown */
-        sy.scope = !sy.scope;
+    if (down & 1u << B_SEL) {            /* M15: SCL cycles the views: WAVEFORM, EQ, VOICES, STEREO XY, SYNTHWAVE, FIREWORKS, RIPPLES, OFF; the name shows 1 s; the light is on while a view is */
+        sy.vw = (uint8_t)((sy.vw + 1u) % VW_N);
+        sy.scope = sy.vw != VW_OFF;
         vsynth_scope(sy.scope);
+        sy.vw_until = now + 1000u;
         sy.scope_ms = 0;
+        sy.shown = 0xFFFFFFFFu;
         ui.redraw = 1;
     }
     if (down & 1u << B_HOME) {           /* a tap: the main screen; from it the mode screen (held 2 s: the mode screen at once, ui.c) */
@@ -732,7 +741,7 @@ static uint32_t synth_hash(uint32_t now)
     for (k = 0; k < VP_N; k++)
         h = h * 31u + r->v[k];
     h = h * 31u + sy.bpm * 1031u + (uint32_t)(ui.oct + 8) * 65537u + sy.menu_sel * 17u + sy.set_row * 3u;
-    h = h * 31u + sy.scope * 5u + sy.hold * 3u + sy.mo_b * 11u + sy.mo_amt * 13u + sy.mo_vary * 17u + sy.mo_new * 19u;   /* M11 */
+    h = h * 31u + sy.scope * 5u + sy.vw * 23u + (now < sy.vw_until) * 29u + sy.hold * 3u + sy.mo_b * 11u + sy.mo_amt * 13u + sy.mo_vary * 17u + sy.mo_new * 19u;   /* M11 */
     h = h * 31u + (uint32_t)synth_drums_on() * 5u + synth_drum_pattern_of() * 257u + synth_drum_beat() * 11u;
     h = h * 31u + drum_vol_set() * 13u + drum_kit_set() * 101u + (now < sy.quick_until ? sy.quick + 1u : 0) * 999u +
         (now < sy.quick_until && !SV(S_HINT) ? vsynth_get(QUICK[sy.quick]) * 77u : 0);   /* (M10.2: OFF: the value is in the bottom row) */
@@ -824,35 +833,272 @@ static void synth_drum_line(uint32_t now, int32_t y)
     cv_blit(0, (uint32_t)y);
 }
 
-/* M14: the waveform box (SCL): the synth's output, triggered on a rising zero crossing so the shape stands still, scaled to the box (220 x 34 at y 152) */
-static void draw_scope_box(void)
+/* ---------------------------------------------------------------- M15: the visualizer box --- */
+/* SCL cycles the views (this session only: sy.vw lasts until power-off, a mode left and entered again keeps it). The box is 220 x 100 at y 84 (M14's was 220 x 34); it is on
+ * by default. All of it is drawn from vsynth's ring (the output's left and right, 11 kHz, 384 samples left / the newest 192 right: M14's ring plus 384 B), its voices and its
+ * note-on log; the audio interrupt only writes the ring. */
+static const char *const VW_NAME[VW_N] = {"WAVEFORM", "EQ", "VOICES", "STEREO XY", "SYNTHWAVE", "FIREWORKS", "RIPPLES", "OFF"};
+#define VZ_Y 84
+#define VZ_H 100
+static const uint16_t VZ_COL[6] = {RGB(255, 90, 90), RGB(255, 200, 60), RGB(110, 230, 120), RGB(90, 170, 255), RGB(220, 120, 255), RGB(255, 255, 255)};
+static struct {
+    uint8_t eq_h[10], eq_pk[10], vm[8];  /* EQ's bars and their peak caps; VOICES' meters (px) */
+    uint8_t flash, shake, lv, nfw;       /* SYNTHWAVE's horizon flash (frames), RIPPLES' shake, the output level (0..100), the next firework slot */
+    uint8_t nrp, pad_;                   /* the next ripple slot */
+    struct { uint8_t x, y, age, col, sz; } fw[4];   /* FIREWORKS: up to 4 bursts (age 0..14, 0xFF: none) */
+    struct { uint8_t x, age; } rp[6];    /* RIPPLES (age 0..20, 0xFF: none) */
+    uint32_t seen, drums;                /* the note-on log read so far; the drum hits seen */
+} vz;
+
+static void vz_reset(void)
+{
+    uint8_t lg[8];
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        vz.fw[i].age = 0xFFu;
+    for (i = 0; i < 6u; i++)
+        vz.rp[i].age = 0xFFu;
+    for (i = 0; i < 10u; i++)
+        vz.eq_h[i] = vz.eq_pk[i] = 0;
+    for (i = 0; i < 8u; i++)
+        vz.vm[i] = 0;
+    vz.seen = vsynth_note_log(lg);
+    vz.drums = synth_drum_hits();
+    vz.flash = vz.shake = vz.lv = 0;
+}
+
+static void vz_note_on(uint32_t note)
+{
+    uint32_t h = note * 2654435761u + vz.seen * 40503u, y = 86u - (note > 36u ? (note - 36u > 60u ? 60u : note - 36u) : 0u) * 70u / 60u;
+    vz.flash = 3;
+    vz.fw[vz.nfw & 3u].x = (uint8_t)(24u + (h >> 8) % 172u);
+    vz.fw[vz.nfw & 3u].y = (uint8_t)(y < 16u ? 16u : y);
+    vz.fw[vz.nfw & 3u].age = 0;
+    vz.fw[vz.nfw & 3u].col = (uint8_t)(note % 12u / 2u);
+    vz.fw[vz.nfw & 3u].sz = (uint8_t)(2u + vz.lv / 40u);
+    vz.nfw++;
+    vz.rp[vz.nrp % 6u].x = (uint8_t)(10u + (note > 36u ? (note - 36u > 60u ? 60u : note - 36u) : 0u) * 190u / 60u);
+    vz.rp[vz.nrp % 6u].age = 0;
+    vz.nrp++;
+}
+
+/* the views' state a frame: the level, the note-ons since the last frame, the animations' ages */
+static void vz_step(void)
+{
+    uint8_t lg[8];
+    uint32_t n = vsynth_note_log(lg), i, m = 0, h = synth_drum_hits();
+    for (i = 0; i < 64u; i++) {
+        int32_t v = vsynth_scope_at(VS_SCOPE_N - 1u - i);
+        m += (uint32_t)(v < 0 ? -v : v);
+    }
+    m = m / 64u * 100u / 5000u;
+    vz.lv = (uint8_t)(m > 100u ? 100u : m);
+    if (n - vz.seen > 8u)
+        vz.seen = n - 8u;
+    for (; vz.seen != n; vz.seen++)
+        vz_note_on(lg[vz.seen & 7u]);
+    for (i = 0; i < 4u; i++)
+        if (vz.fw[i].age != 0xFFu && ++vz.fw[i].age >= 14u)
+            vz.fw[i].age = 0xFFu;
+    for (i = 0; i < 6u; i++)
+        if (vz.rp[i].age != 0xFFu && ++vz.rp[i].age >= 20u)
+            vz.rp[i].age = 0xFFu;
+    if (vz.flash)
+        vz.flash--;
+    if (h != vz.drums)
+        vz.shake = 3, vz.drums = h;
+    else if (vz.shake)
+        vz.shake--;
+}
+
+/* one band of the box: rows y .. y + h of the 100, a view at a time (the canvas holds 144 rows: all in one) */
+static void vz_wave(void)
 {
     uint32_t i, start = 0, peak = 1, n = 200;
     int32_t prev;
-    cv_begin(240, 36, C_BLACK);
-    if (sy.scope) {
-        cv_rect(10, 1, 220, 34, C_LINE);
-        cv_rect(11, 2, 218, 32, C_BLACK);
-        for (i = 1; i + n < VS_SCOPE_N; i++)             /* the first rising zero crossing in the older half */
-            if (vsynth_scope_at(i - 1u) < 0 && vsynth_scope_at(i) >= 0) {
-                start = i;
-                break;
-            }
-        for (i = 0; i < n; i++) {
-            int32_t v = vsynth_scope_at(start + i);
-            uint32_t a = (uint32_t)(v < 0 ? -v : v);
-            peak = a > peak ? a : peak;
+    for (i = 1; i + n < VS_SCOPE_N; i++)                 /* the first rising zero crossing in the older half */
+        if (vsynth_scope_at(i - 1u) < 0 && vsynth_scope_at(i) >= 0) {
+            start = i;
+            break;
         }
-        if (peak < 400u)                                  /* (silence: a flat line, not the noise floor scaled up) */
-            peak = 400u;
-        prev = 17;
-        for (i = 0; i < n; i++) {
-            int32_t y = 17 - (int32_t)vsynth_scope_at(start + i) * 14 / (int32_t)peak, x = 12 + (int32_t)i * 216 / (int32_t)n, y0 = prev < y ? prev : y, y1 = prev < y ? y : prev;
-            cv_rect(x, y0, 2, y1 - y0 + 1, C_HI);         /* (a vertical run joins the points) */
-            prev = y;
+    for (i = 0; i < n; i++) {
+        int32_t v = vsynth_scope_at(start + i);
+        uint32_t a = (uint32_t)(v < 0 ? -v : v);
+        peak = a > peak ? a : peak;
+    }
+    if (peak < 400u)                                      /* (silence: a flat line, not the noise floor scaled up) */
+        peak = 400u;
+    cv_rect(11, 50, 218, 1, C_LINE);
+    prev = 50;
+    for (i = 0; i < n; i++) {
+        int32_t y = 50 - (int32_t)vsynth_scope_at(start + i) * 44 / (int32_t)peak, x = 12 + (int32_t)i * 216 / (int32_t)n, y0 = prev < y ? prev : y, y1 = prev < y ? y : prev;
+        cv_rect(x, y0, 2, y1 - y0 + 1, C_HI);             /* (a vertical run joins the points) */
+        prev = y;
+    }
+}
+
+/* EQ: 10 log-spaced bands (100 Hz .. 4.8 kHz at the ring's 11 kHz) by Goertzel over the newest 256 samples (a triangle window), each bar falls 6 px a frame, its cap 1 */
+static void vz_eq(void)
+{
+    static const float C[10] = {1.996753f, 1.992328f, 1.981880f, 1.957256f, 1.899454f, 1.765060f, 1.459675f, 0.803688f, -0.413902f, -1.837371f};
+    uint32_t b, i;
+    for (b = 0; b < 10u; b++) {
+        float s1 = 0.0f, s2 = 0.0f, c = C[b], p, q;
+        uint32_t ip, l, l2, h;
+        for (i = 0; i < 256u; i++) {
+            float w = (float)(i < 128u ? i : 255u - i) * (1.0f / 128.0f), s0 = (float)vsynth_scope_at(128u + i) * w + c * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        p = s1 * s1 + s2 * s2 - c * s1 * s2;
+        q = p * (1.0f / 4096.0f);
+        ip = q >= 4.0e9f ? 0xFFFFFFFFu : q > 1.0f ? (uint32_t)q : 0u;
+        l = ip ? 31u - (uint32_t)__builtin_clz(ip) : 0u;
+        l2 = l * 2u + (l ? (ip >> (l - 1u)) & 1u : 0u);   /* 2 log2: a step is 1.5 dB */
+        h = l2 > 12u ? (l2 - 12u) * 8u / 3u : 0u;   /* (the synth's output is quiet: about 10 -> 3,000 in the ring) */
+        h = h > 92u ? 92u : h;
+        vz.eq_h[b] = (uint8_t)(h > vz.eq_h[b] ? h : vz.eq_h[b] > 6u ? vz.eq_h[b] - 6u : 0u);
+        vz.eq_pk[b] = (uint8_t)(h >= vz.eq_pk[b] ? h : vz.eq_pk[b] ? vz.eq_pk[b] - 1u : 0u);
+        cv_rect(12 + (int32_t)b * 22, 96 - vz.eq_h[b], 18, vz.eq_h[b] + 1, vz.eq_h[b] > 60u ? C_AMB : C_HI);
+        cv_rect(12 + (int32_t)b * 22, 94 - vz.eq_pk[b], 18, 2, C_WHITE);
+    }
+}
+
+/* VOICES: 8 meters (a voice's envelope level, bright while it sounds), each with its note's name under it */
+static void vz_voices(void)
+{
+    uint32_t i, note, e, h;
+    for (i = 0; i < 8u; i++) {
+        char t[8] = "";
+        int32_t x = 14 + (int32_t)i * 26, on;
+        e = vsynth_voice_info(i, &note) >> 7;            /* 0..255 */
+        on = e != 0u;
+        h = 255u - (255u - e) * (255u - e) / 255u;       /* (a concave scale: quiet notes still show) */
+        h = h * 78u / 255u;
+        vz.vm[i] = (uint8_t)(h > vz.vm[i] ? h : vz.vm[i] > 5u ? vz.vm[i] - 5u : 0u);
+        cv_rect(x, 6, 20, 80, C_LINE);
+        cv_rect(x + 1, 7, 18, 78, C_BLACK);
+        cv_rect(x + 1, 84 - vz.vm[i], 18, vz.vm[i] + 1, vz.vm[i] > 60u ? C_AMB : C_HI);
+        if (note >= 12u) {
+            text_cat(t, SHARP[note % 12u]);
+            num_cat(t, note / 12u - 1u);
+        } else {
+            text_cat(t, "--");
+        }
+        text_in(x - 3, 26, 87, &FONT_T, t, on ? C_WHITE : C_DIM);
+    }
+}
+
+/* STEREO XY: right against left, the newest 192 pairs as dots (older dim): a diagonal line in mono, a cloud with the chorus or the phaser */
+static void vz_xy(void)
+{
+    uint32_t i, peak = 400;
+    for (i = 0; i < 192u; i++) {
+        int32_t l = vsynth_scope_at(192u + i), r = vsynth_scope_r_at(192u + i);
+        uint32_t a = (uint32_t)(l < 0 ? -l : l), b = (uint32_t)(r < 0 ? -r : r);
+        peak = a > peak ? a : peak;
+        peak = b > peak ? b : peak;
+    }
+    cv_rect(120, 4, 1, 92, C_LINE);
+    cv_rect(14, 50, 212, 1, C_LINE);
+    for (i = 0; i < 192u; i++) {
+        int32_t l = vsynth_scope_at(192u + i), r = vsynth_scope_r_at(192u + i);
+        cv_rect(120 + l * 100 / (int32_t)peak, 50 - r * 44 / (int32_t)peak, 2, 2, i < 120u ? RGB(120, 84, 24) : C_HI);
+    }
+}
+
+/* SYNTHWAVE: a striped sunset over a perspective grid scrolling toward you, one cell a beat; the sun swells with the output level, a note-on flashes the horizon */
+static void vz_synthwave(uint32_t now)
+{
+    const int32_t hy = 56;
+    int32_t r = 30 + (int32_t)vz.lv / 6, k, i, ph = (int32_t)(now * sy.bpm % 60000u * 256u / 60000u);
+    cv_rect(11, 1, 218, 98, RGB(10, 4, 28));
+    if (vz.lv > 12) {                                    /* the glow */
+        for (k = 1; k <= r + 6; k++) {
+            int32_t R = r + 6, hw = 0;
+            while (hw < R && hw * hw + k * k < R * R)
+                hw++;
+            cv_rect(120 - hw, hy - k, 2 * hw, 1, RGB(48, 8, 52));
         }
     }
-    cv_blit(0, 152);
+    for (k = 1; k <= r; k++) {                           /* the sun: rows up from the horizon, the lower ones striped */
+        int32_t hw = 0;
+        while (hw < r && hw * hw + k * k < r * r)
+            hw++;
+        if (k < r * 6 / 10 && k % 6 < 1 + k / 10)
+            continue;
+        cv_rect(120 - hw, hy - k, 2 * hw, 1, RGB(255, (uint8_t)(60 + 140 * k / r), (uint8_t)(160 - 120 * k / r)));
+    }
+    cv_rect(11, hy, 218, 43, C_BLACK);
+    for (i = 0; i < 6; i++) {                            /* the cross lines, nearer ones further apart */
+        int32_t t = (i * 256 + ph) / 6, y = hy + 2 + 40 * t * t / 65536;
+        cv_rect(11, y, 218, 1, RGB(150, 30, 170));
+    }
+    for (i = -4; i <= 4; i++)                            /* the lines to the vanishing point */
+        for (k = hy + 1; k < 98; k += 2)
+            cv_rect(120 + i * (k - hy) * 28 / 42, k, 1, 2, RGB(110, 24, 140));
+    cv_rect(11, hy, 218, vz.flash ? 2 : 1, vz.flash ? C_WHITE : RGB(255, 80, 200));
+}
+
+/* FIREWORKS: a note-on launches a burst: its height and colour from the pitch, its size from the level (M12's pixel particles, up to 4 bursts) */
+static void vz_fireworks(void)
+{
+    static const int8_t D[12][2] = {{64, 0}, {55, 32}, {32, 55}, {0, 64}, {-32, 55}, {-55, 32}, {-64, 0}, {-55, -32}, {-32, -55}, {0, -64}, {32, -55}, {55, -32}};
+    uint32_t b, i;
+    for (b = 0; b < 4u; b++) {
+        int32_t a = vz.fw[b].age, rad = a * 3, sz = (int32_t)vz.fw[b].sz - (a > 10 ? 2 : a > 7 ? 1 : 0);
+        if (vz.fw[b].age == 0xFFu)
+            continue;
+        sz = sz < 1 ? 1 : sz;
+        for (i = 0; i < 12u; i++) {
+            int32_t x = (int32_t)vz.fw[b].x + D[i][0] * rad / 64, y = (int32_t)vz.fw[b].y + D[i][1] * rad / 64 + a * a / 8;
+            if (x > 11 && x < 227 && y > 1 && y < 98)
+                cv_rect(x, y, sz, sz, VZ_COL[vz.fw[b].col % 6u]);
+        }
+    }
+}
+
+/* RIPPLES: a dark pond; a note-on drops a ring (its place across the box from the pitch) that grows and fades; a drum hit shakes the surface by a pixel */
+static void vz_ripples(void)
+{
+    static const int8_t CS[24] = {64, 62, 55, 45, 32, 17, 0, -17, -32, -45, -55, -62, -64, -62, -55, -45, -32, -17, 0, 17, 32, 45, 55, 62};
+    uint32_t b, k;
+    int32_t dy = vz.shake ? (vz.shake & 1u ? 1 : -1) : 0;
+    cv_rect(11, 1, 218, 98, RGB(6, 10, 26));
+    for (b = 0; b < 6u; b++) {
+        int32_t a = vz.rp[b].age, r = 3 + a * 2;
+        uint16_t c = a < 6 ? RGB(210, 235, 255) : a < 13 ? RGB(100, 160, 230) : RGB(46, 74, 140);
+        if (vz.rp[b].age == 0xFFu)
+            continue;
+        for (k = 0; k < 24u; k++) {
+            int32_t x = (int32_t)vz.rp[b].x + CS[k] * r / 64 + 11, y = 52 + dy + CS[(k + 18u) % 24u] * r / 64 / 3;
+            if (x > 11 && x < 228 && y > 1 && y < 98)
+                cv_rect(x, y, 2, 1, c);
+        }
+    }
+}
+
+/* the box: the view chosen (SCL), at 15 frames a second; the rest of the screen stays as it is */
+static void draw_viz_box(uint32_t now)
+{
+    cv_begin(240, VZ_H, C_BLACK);
+    if (sy.scope) {
+        cv_rect(10, 0, 220, VZ_H, C_LINE);
+        cv_rect(11, 1, 218, VZ_H - 2, C_BLACK);
+        vz_step();
+        switch (sy.vw) {
+        case VW_EQ: vz_eq(); break;
+        case VW_VOICES: vz_voices(); break;
+        case VW_XY: vz_xy(); break;
+        case VW_SYNTHWAVE: vz_synthwave(now); break;
+        case VW_FIREWORKS: vz_fireworks(); break;
+        case VW_RIPPLES: vz_ripples(); break;
+        default: vz_wave(); break;
+        }
+    }
+    if (now < sy.vw_until)                               /* the view's name, one second */
+        cv_text(16, 3, &FONT_XS, VW_NAME[sy.vw], C_WHITE);
+    cv_blit(0, VZ_Y);
 }
 
 static void draw_synth_main(uint32_t now)
@@ -876,8 +1122,8 @@ static void draw_synth_main(uint32_t now)
     text_cat(t, "  ");
     text_cat(t, vsynth_engine_name(r->engine));
     synth_top("SIMPLE SYNTH", t);
-    cv_begin(240, 112, C_BLACK);         /* the preset, big */
-    text_in(0, 240, 24, &FONT_L, name, C_WHITE);
+    cv_begin(240, 50, C_BLACK);          /* the preset, big (M15: higher up: the visualizer box is taller) */
+    text_in(0, 240, 0, &FONT_L, name, C_WHITE);
     t[0] = 0;
     num_cat(t, sy.bpm);
     text_cat(t, " BPM");
@@ -889,12 +1135,12 @@ static void draw_synth_main(uint32_t now)
         text_cat(t, "   OCT ");
         snum_cat(t, ui.oct);
     }
-    text_in(0, 240, 76, &FONT_XS, t, C_GRAY);
+    text_in(0, 240, 35, &FONT_XS, t, C_GRAY);
     if (sy.hold)                         /* M11: HOLD, when on */
-        text_in(0, 240, 92, &FONT_XS, "HOLD", C_AMB);
-    cv_blit(0, 40);
-    draw_scope_box();                    /* M14: the waveform (SCL), else the band is cleared */
-    synth_drum_line(now, sy.scope ? 188 : 170);
+        cv_text(6, 35, &FONT_XS, "HOLD", C_AMB);
+    cv_blit(0, 34);
+    draw_viz_box(now);                   /* M15: the visualizer box (SCL), else the band is cleared */
+    synth_drum_line(now, 188);
     if (!SV(S_HINT) && now < sy.quick_until) {   /* M10.2: Pop-ups OFF: the turned value in the bottom row again (as before M10.1) */
         char v[16] = "";
         t[0] = 0;
@@ -1102,7 +1348,7 @@ static void draw_synth(void)
     if (sy.scope_only && !ui.redraw && sy.scr == SY_MAIN && sy.drawn_scr == sy.scr * 16u + sy.page) {   /* M14: just the waveform box */
         sy.scope_only = 0;
         sy.scope_ms = now;
-        draw_scope_box();
+        draw_viz_box(now);
         return;
     }
     sy.scope_only = 0;
