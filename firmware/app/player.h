@@ -45,6 +45,7 @@ void player_bass_octave(int32_t semis);   /* M5: the bass layer sounds this far 
 /* M12 (THEORY PLAYGROUND, playground.h): MINOR on the pitched layers (the key's 3rd and 6th a semitone down), taking effect at the next bar line (at once
  * while stopped or paused: the sounding notes end there); player_mood_now(): what sounds. Gaps (stop-time): from tick origin, in every even bar
  * the band is silent on beats 3-4 (the sounding notes cut, no new note-ons). Both off by default. */
+void player_halt_at(int32_t tick);          /* M16: pause on reaching this tick (-1: no) */
 void player_mood(int minor);
 int player_mood_now(void);
 void player_gaps(int on, int32_t origin_tick);
@@ -221,6 +222,7 @@ struct player_stats {
     uint32_t arp_grid_off, lfo_sync;      /* SYNC arp: steps fired (count) and the distance (control ticks, signed) of the last from the drums' grid; the LFO's sync rate now (0 none) */
     /* M16 (tools/m16_test.py) */
     uint32_t rnd_seed;                    /* the random source's value at the splash's pick */
+    uint32_t cf, cf_note, game;           /* THE CIRCLE OF FIFTHS: position | move << 4 | waiting << 8 | the wanted pc << 9 | right << 16 | wrong << 24; the changed note's pc; THE GAME: mode | level << 1 | state << 3 | key << 8 | right << 16 | wrong << 24 */
     uint32_t viz;                         /* SIMPLE SYNTH's box: the view's height | the strip's instruments << 8 | the step << 16 | the mountains << 24 */
     uint32_t cr_riffs;                    /* CALL & RESPONSE: this chorus's A | B << 8 | chorus << 16 | the riffs used << 20 */
     uint32_t key_bridges, bass_fit;       /* frames a folded key stayed lit through; BASS LAB: the keys' octave chosen (+8) | the loop's lowest << 8 | highest << 16 | notes outside << 24 */

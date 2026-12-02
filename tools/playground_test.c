@@ -2,6 +2,7 @@
 /* playground_test.c: THEORY PLAYGROUND's pure logic (firmware/app/playground.h) on the laptop: the hit window, each nugget's goal counter, the
  * mood remap and the stop-time rule, driven with synthetic beat times and key events. tools/playground_test.sh builds it under ASan + UBSan. */
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include "../firmware/app/playground.h"
 
@@ -181,6 +182,41 @@ static void test_gap_goal(void)
     CHECK(g.filled >= PG_GAPS_GOAL, "the goal of %u is reached", PG_GAPS_GOAL);
 }
 
+/* M16: THE CIRCLE OF FIFTHS: the one note that changes at each notch, all 12 keys, both ways; THE MAJOR/MINOR GAME's pick */
+static void test_fifths(void)
+{
+    static const char *const UP[12] = {"F -> F#", "C -> C#", "G -> G#", "D -> D#", "A -> A#", "E -> E#", "B -> B#", "Gb -> G", "Db -> D", "Ab -> A", "Eb -> E", "Bb -> B"};
+    static const char *const DOWN[12] = {"B -> Bb", "F# -> F", "C# -> C", "G# -> G", "D# -> D", "A# -> A", "E# -> E", "C -> Cb", "G -> Gb", "D -> Db", "A -> Ab", "E -> Eb"};
+    uint32_t c, h = 0, n = 0, i, run = 1, worst = 1, last = 9;
+    int dir;
+    for (c = 0; c < 12u; c++)
+        for (dir = -1; dir <= 1; dir += 2) {
+            char was[4], now[4], t[16];
+            uint32_t pc = pg_fifth_change(c, dir, was, now), a = pg_fifth_mask(c), b = pg_fifth_mask(c + (dir > 0 ? 1u : 11u)), gone = a & ~b, come = b & ~a;
+            snprintf(t, sizeof t, "%s -> %s", was, now);
+            CHECK(gone && !(gone & (gone - 1u)) && come == 1u << pc, "key %u dir %d: one note changes (%03x -> %03x)", c, dir, gone, come);
+            CHECK(gone == 1u << ((pc + (dir > 0 ? 11u : 1u)) % 12u), "key %u dir %d: it moves a semitone %s", c, dir, dir > 0 ? "up" : "down");
+            CHECK(!strcmp(t, dir > 0 ? UP[c] : DOWN[c]), "key %u dir %d: %s, wanted %s", c, dir, t, dir > 0 ? UP[c] : DOWN[c]);
+            printf("  %-2s %s: %s\n", pg_fifth_key(c), dir > 0 ? "clockwise        " : "counter-clockwise", t);
+        }
+    for (i = 0; i < 100000u; i++) {
+        uint32_t m = pg_game_pick((i * 2654435761u) >> 13, h, n);
+        run = m == last ? run + 1u : 1u;
+        worst = run > worst ? run : worst;
+        last = m;
+        h = h << 1 | m;
+        n += n < 8u;
+    }
+    for (i = 0, h = 0, n = 0, run = 0; i < 20u; i++) {   /* a source stuck on one value */
+        uint32_t m = pg_game_pick(1u, h, n);
+        run = m ? run + 1u : 0u;
+        CHECK(run <= 3u, "never the same answer 4 times in a row");
+        h = h << 1 | m;
+        n += n < 8u;
+    }
+    CHECK(worst == 3u, "the longest run of one answer is 3 (%u)", worst);
+}
+
 int main(void)
 {
     test_window();
@@ -190,10 +226,11 @@ int main(void)
     test_mood_goal();
     test_gaps();
     test_gap_goal();
+    test_fifths();
     if (fails) {
         printf("playground_test: %d FAILED\n", fails);
         return 1;
     }
-    printf("playground_test: window, BASS goal, mood remap (3 songs x 6 octaves x 12 pitch classes), SAD goal, stop-time rule, GAP goal: ok\n");
+    printf("playground_test: window, BASS goal, mood remap (3 songs x 6 octaves x 12 pitch classes), SAD goal, stop-time rule, GAP goal, the circle of fifths' notes, the game's pick: ok\n");
     return 0;
 }

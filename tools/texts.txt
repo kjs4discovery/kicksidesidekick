@@ -114,3 +114,25 @@ SELECT=choose a nugget|PRESETS=-|ALGORITHM=-|MASTER=volume|OCT- OCT+=keys' octav
 @H_SYNTH fit=table
 PRESETS=the sound|SELECT=tempo|ALGO=pages|K1-K4=quick / page|OCT- OCT+=keys' octave|MASTER=volume|keys=play|EDIT=next page|ENV=envelope|FX=effect pages|ARP=arp on/off|PLAY=drums|SEQ=pattern|HOME=main / mode|GLO=again: settings|SAVE=save sound|LFO=lfo + glide|SCL=waveform
 
+# ---------------------------------------------------------------------------------------------------- THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME (M16)
+@W_FIFTH fit=welcome
+The 12 keys on one wheel. Neighbours share almost every note, and that explains key signatures, the chords in a key, and why music pulls toward home.
+
+@W_GAME fit=welcome
+Can you hear major from minor? The band plays a short example. Press a key on the left half for MAJOR, or on the right half for MINOR.
+
+@I_F1 fit=info
+Neighbouring keys share 6 of their 7 notes. Each step clockwise raises one note (a new sharp); each step counter-clockwise lowers one (a new flat). That's where key signatures come from.
+
+@I_F2 fit=info
+A key's six main chords sit side by side: the key, the keys either side of it, and the three minor chords inside them. Almost every song in a key uses only these.
+
+@I_F3 fit=info
+Going down a 5th, one notch counter-clockwise, is the strongest pull in music. Each chord here wants the next, all the way home.
+
+@I_F4 fit=info
+Moving to a neighbouring key sounds smooth because almost every note stays. The far side of the wheel shares few notes, so that change sounds bold, even jarring.
+
+@I_GAME fit=info
+Major usually sounds bright or happy, minor darker or sad. The difference is mostly one note: the chord's middle note (the 3rd) is one key lower in minor.
+

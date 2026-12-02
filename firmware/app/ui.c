@@ -289,6 +289,19 @@ static int comp_open(void);              /* (comping.c: M13 COMPING LAB) */
 static uint32_t comp_input(uint32_t down, uint32_t now);   /* (returns: a control other than HOME / GLO was used) */
 static void comp_tick(uint32_t now);
 static void comp_frame(uint32_t now);
+static int circle_open(void), game_open(void);   /* (fifths.c: M16 THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME) */
+static void circle_input(const int32_t *d, uint32_t down, uint32_t now), game_input(const int32_t *d, uint32_t down, uint32_t now);
+static void circle_tick(uint32_t now), game_tick(uint32_t now), circle_frame(uint32_t now), game_frame(uint32_t now);
+static void circle_key(uint32_t note), game_key(uint32_t k), game_hush(void);
+static const char *circle_do_text(void), *game_do_text(void);
+static const char *const CF_NAME[4] = {"ONE NOTE CHANGES", "YOUR CHORDS", "RIDE IT HOME", "NEAR AND FAR"};
+static struct {
+    uint8_t move, loop, hints, jump, lights, drums, c, wait;   /* THE CIRCLE: K2; move 2's loop; move 3's hints; move 4's notches; K4; SEQ; ALGO's position; move 3 waits for you */
+    uint8_t want, from, shown, newpc, right, wrong, va, preset;   /* the root wanted; the arrow's start and end; the changed note; presses right and wrong; the verse's first bar */
+    int32_t armed;                       /* move 3: the bar whose end the band stops at; move 4: the bar it last jumped in (-1: none) */
+    uint32_t wait_ms, flash_ms, h;       /* ... since; ALGO's one-note change (until); the screen drawn (a hash) */
+    char was[4], now[4];                 /* ... its names */
+} cf;
 static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY PLAYGROUND: "NOT IN THIS NUGGET") */
 
 /* M10 (D057): the VALUE POP-UP: a title and a value in a big font over the screen, for BACKTRACK's knobs (and "SAVED U05").
@@ -1224,7 +1237,7 @@ static void lights(void)
         lit |= 1u << B_OCTDN;
     if (ui.oct > 0)
         lit |= 1u << B_OCTUP;
-    if (ui.view != V_PLAY || st == PL_STOPPED)
+    if (ui.view != V_PLAY || (st == PL_STOPPED && !(pg.on && pg.nug >= 4u)))   /* (M16: THE CIRCLE OF FIFTHS' flash and the game's keys light with the band stopped) */
         ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
     if (ui.splash)
         ui.lit_keys = splash_keys(plat_ms());   /* M15: the splash's light show */
@@ -1754,7 +1767,7 @@ static uint32_t learn_jobs(void)
         return j | 1u << B_PLAY | 1u << B_EDIT | 1u << B_SEL | 1u << B_HOME;
     case V_PLAY:                         /* every button, but the layer buttons of layers the song does not have */
         if (pg.on)                       /* M12: a nugget: PLAY starts / stops, HOME goes up; M14: BASS LAB, COMPING LAB: SEQ drums; COMPING LAB: EDIT hands (SELECT does not restart any more) */
-            return j | 1u << B_PLAY | 1u << B_HOME | (pg.nug == 0u || pg.nug == 3u ? 1u << B_SEQ : 0u) | (pg.nug == 3u ? 1u << B_EDIT : 0u);
+            return j | 1u << B_PLAY | 1u << B_HOME | (pg.nug == 0u || pg.nug == 3u || pg.nug == 4u ? 1u << B_SEQ : 0u) | (pg.nug == 3u ? 1u << B_EDIT : 0u);
         j = ALL_BUTTONS & ~(1u << B_SAVE);   /* (M10.2: SAVE has no job on the play screen: the controls pop-up) */
         /* (M10.3: BACKTRACK keeps SEQ: it steps the band kit, bt_play_input) */
         for (l = 0; l < SONG_LAYERS; l++)
@@ -2000,6 +2013,11 @@ static void input(void)
             uint8_t note = (uint8_t)(KEY_LOW + (int32_t)k + 12 * ui.oct);
             ui.key_note[k] = note;
             ui.key_route[k] = (uint8_t)(bt.on || lm_active());   /* M10.3: SONG LEARN's melody preset plays on the keys too */
+            if (pg.on && pg.nug == 5u && ui.view == V_PLAY && pg.phase != PH_HOOK) {   /* M16: THE MAJOR/MINOR GAME: a key is an answer and makes no sound */
+                ui.key_route[k] = 2;
+                game_key(k);
+                continue;
+            }
             player_stats.key_route = ui.key_route[k];
             if (pg.on && ui.view == V_PLAY)
                 pg_key(note);            /* M12: a nugget's goals (the hit window, a gap filled) */
@@ -2009,6 +2027,8 @@ static void input(void)
                 synth_midi(0x90u | SYNTH_KEYS_CH, note, (uint8_t)VELOCITY);
             player_stats.key_note_last = note;
         } else if (!(keys & bit) && (ui.keys & bit)) {
+            if (ui.key_route[k] == 2u)   /* (an answer: nothing sounded) */
+                continue;
             if (ui.key_route[k])         /* (released the way it was pressed) */
                 vsynth_key(ui.key_note[k], 0);
             else
@@ -4359,6 +4379,7 @@ static void part_info(struct pinfo *pi, int st, int32_t tb, int32_t k, int32_t n
 #include "btview.c"
 #include "playground.c"
 #include "comping.c"
+#include "fifths.c"
 
 static void frame_play(uint32_t now)
 {

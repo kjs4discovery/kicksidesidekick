@@ -50,6 +50,7 @@ static volatile int8_t transpose_want, bass_oct_want;
 static volatile uint8_t mood_want, pub_mood, gap_on;
 static volatile int32_t gap_origin;
 static uint8_t mood_cur;
+static volatile int32_t halt_at = -1;     /* M16: pause there (a bar line), once; -1: not asked */
 static uint8_t mood_was;                  /* M16: the mood before the last change, and the notes then sounding: their note-offs are the pitches they began with */
 static uint32_t held_was[SONG_LAYERS][4];
 static volatile uint8_t hold_want, pub_held;   /* M5: layers held (their streams being rebuilt) */   /* bass_oct: M5, the bass layer this far up (sound only) */
@@ -147,6 +148,7 @@ COLD void player_pause(void)
 }
 
 COLD void player_mood(int minor) { mood_want = (uint8_t)(minor < 0 ? 0 : minor > 2 ? 2 : minor); }   /* M14: 0 as the file, 1 a major song to minor (lowered), 2 a minor song to major (raised) */
+COLD void player_halt_at(int32_t tick) { halt_at = tick; }
 COLD int player_mood_now(void) { return pub_mood; }
 COLD void player_gaps(int on, int32_t origin_tick)
 {
@@ -791,6 +793,16 @@ void player_block(uint32_t n)
     from = tick_of(q);
     q += mul64(n, inc);
     to = tick_of(q);
+    if (halt_at >= 0 && state == PL_PLAYING && from < halt_at && to >= halt_at) {   /* M16: THE CIRCLE OF FIFTHS waits, the game's example ends */
+        run_events(halt_at);
+        log_chords(from, halt_at, f0);
+        q = q_of(halt_at);
+        halt_at = -1;
+        pause(f0);
+        pub_tick = tick_of(q);
+        pub_state = state;
+        return;
+    }
     if (sw_song) {                        /* M9: a swap asked for at a bar line (BACKTRACK) */
         if (state != PL_PLAYING || from >= sw_at) {   /* too late: the main loop plans again */
             sw_song = 0;

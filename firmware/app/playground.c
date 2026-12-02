@@ -10,22 +10,25 @@
 #define PG_CELE_MS 3000u
 #define PG_BAR_H 53                      /* M16: the DO THIS bar (was 56) */
 #define PG_SWEEP_MS 1000u
-#define PG_N 4u                          /* the nuggets (M14: BASS LAB, MAKE IT SAD, CALL & RESPONSE, COMPING LAB) */
+#define PG_N 6u                          /* the nuggets (M14: BASS LAB, MAKE IT SAD, CALL & RESPONSE, COMPING LAB; M16: THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME) */
 #define COL_BLUE RGB(90, 160, 255)
 #define COL_CH RGB(70, 170, 240)          /* the left hand's / the band's blue (the grid, the bass line) */
 #define PG_EPIANO_PRESET 0u
 #define PG_ESITAR_PRESET 2u              /* M16: CALL & RESPONSE's own sound for the keys */
 #define PG_HARMONICA 22u                 /* GM Harmonica (0-based), CALL & RESPONSE's call */
 #define PG_HARM_CH 13u                   /* its channel (the band's are the song's; the keys' is SYNTH_KEYS_CH) */
-#define PG_ROWS 6u
-enum { NG_BASS, NG_SAD, NG_CALL, NG_COMP };
-static const char *const PG_NAME[PG_N] = {"BASS LAB", "MAKE IT SAD", "CALL & RESPONSE", "COMPING LAB"};
+#define PG_ROWS 7u
+#define PG_ROW_H 27
+enum { NG_BASS, NG_SAD, NG_CALL, NG_COMP, NG_CIRCLE, NG_GAME };
+static const char *const PG_NAME[PG_N] = {"BASS LAB", "MAKE IT SAD", "CALL & RESPONSE", "COMPING LAB", "CIRCLE OF FIFTHS",
+                                       "MAJOR/MINOR GAME"};
 static const char *const PG_ASK[PG_N] = {"Hear a bass line, then play it", "Switch a song major / minor", "A blues conversation with the band",
-                                         "Same chords, different rhythms"};
-static const uint8_t PG_LIST[PG_N] = {NG_BASS, NG_CALL, NG_SAD, NG_COMP};   /* the list's order */
-static const uint8_t PG_GROUP[PG_N] = {1, 2, 1, 3};                           /* each nugget's group (1 PLAY ALONG, 2 HARMONY, 3 RHYTHM): new nuggets just name one */
+                                         "Same chords, different rhythms",
+                                         "The 12 keys on one wheel", "Hear which is which"};
+static const uint8_t PG_LIST[PG_N] = {NG_BASS, NG_CALL, NG_SAD, NG_CIRCLE, NG_GAME, NG_COMP};   /* the list's order */
+static const uint8_t PG_GROUP[PG_N] = {1, 2, 1, 3, 2, 2};                           /* each nugget's group (1 PLAY ALONG, 2 HARMONY, 3 RHYTHM): new nuggets just name one */
 static const char *const PG_GNAME[4] = {"ALL NUGGETS", "PLAY ALONG", "HARMONY", "RHYTHM"};
-static const uint8_t PG_WID[PG_N] = {TX_W_BASS, TX_W_SAD, TX_W_CALL, TX_W_COMP};   /* the welcome texts */
+static const uint8_t PG_WID[PG_N] = {TX_W_BASS, TX_W_SAD, TX_W_CALL, TX_W_COMP, TX_W_FIFTH, TX_W_GAME};   /* the welcome texts */
 static const uint8_t PG_BASSES[5] = {17, 25, 5, 30, 34};   /* BASS LAB's sounds: DRIVE BASS, OUTRUN BASS, EDS, WOBBLE BASS, PORTA BASS (stock list positions) */
 static const char *const SAD_LIGHTS[4] = {"HARMONY", "MELODY", "BASS", "OFF"};
 
@@ -124,6 +127,12 @@ static void pg_info_draw(void)
     } else if (pg.nug == NG_SAD) {
         title = "MAKE IT SAD";
         id = TX_I_SAD;
+    } else if (pg.nug == NG_CIRCLE) {
+        title = CF_NAME[cf.move];
+        id = TX_I_F1 + cf.move;
+    } else if (pg.nug == NG_GAME) {
+        title = "MAJOR / MINOR";
+        id = TX_I_GAME;
     } else if (pg.nug == NG_CALL) {
         title = "CALL & RESPONSE";
         id = TX_I_CALL;
@@ -162,7 +171,9 @@ __attribute__((noinline)) static void pg_halt(void)
     player_play(0);
     player_gaps(0, 0);
     player_mood(0);
+    player_halt_at(-1);
     player_quiet(0, 50);
+    game_hush();
     synth_midi(0xB0u | PG_HARM_CH, 123u, 0);   /* (the harmonica's notes end) */
     pg.cr_note = 0;
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
@@ -191,7 +202,7 @@ __attribute__((noinline)) static void pg_to_list(void)
 __attribute__((noinline)) static void pg_stats(void)
 {
     player_stats.pg_on = 1;
-    player_stats.pg_nugget = ui.view == V_TLIST ? 4u : pg.nug;
+    player_stats.pg_nugget = ui.view == V_TLIST ? PG_N : pg.nug;
     player_stats.pg_phase = pg.phase;
     player_stats.pg_goal = pg.nug == NG_CALL ? pg.last_bar : pg.flip;
     player_stats.pg_cele = pg.cele_n;
@@ -324,7 +335,10 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
             pg_to_list();
             return;
         }
-    } else if (comp_open()) {            /* BASS LAB, COMPING LAB (comping.c) */
+    } else if (n == NG_CIRCLE ? circle_open() : n == NG_GAME ? game_open() : 0) {   /* (fifths.c) */
+        pg_to_list();
+        return;
+    } else if ((n == NG_BASS || n == NG_COMP) && comp_open()) {   /* BASS LAB, COMPING LAB (comping.c) */
         pg_to_list();
         return;
     }
@@ -620,6 +634,15 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
         pg.phase = PH_PLAY;
         ui.redraw = 1;
     }
+    if (pg.nug == NG_CIRCLE || pg.nug == NG_GAME) {   /* (fifths.c) */
+        pg.nug == NG_CIRCLE ? circle_input(d, down, now) : game_input(d, down, now);
+        if (down >> B_HOME & 1u) {
+            pg_to_list();
+            return;
+        }
+        pg_stats();
+        return;
+    }
     if (pg.nug == NG_SAD) {
         sad_input(d);
     } else {                             /* CALL & RESPONSE: PRESETS, ALGO, SELECT; K1-K4 have no job (M15: the NOT IMPLEMENTED pop-up) */
@@ -693,6 +716,8 @@ __attribute__((noinline)) static void pg_list_input(uint32_t down)
 /* a key pressed (ui.c's key loop; the sound is already on): CALL & RESPONSE's response sparks */
 __attribute__((noinline)) static void pg_key(uint32_t note)
 {
+    if (pg.nug == NG_CIRCLE)
+        circle_key(note);
     if (pg.nug == NG_CALL && pg.phase != PH_HOOK && player_state() == PL_PLAYING && pg.resp) {
         uint32_t r = rnd_next();
         pg.spark_x[pg.spark_n & 7u] = (uint8_t)(10u + r % 86u);
@@ -734,13 +759,15 @@ __attribute__((noinline)) static uint32_t pg_split(const char *t, const felucca_
 static const char *pg_ctl1(void)
 {
     static const char *const T[PG_N] = {"K1 prog|K2 style|K3 level|K4 turn", "K1 song|K2 major/minor|K3 level|K4 lights",
-                                        "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights|SEQ drums"};
+                                        "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights|SEQ drums", "ALGO key|K2 move|K3 option|K4 lights",
+                                        "K3 level|PLAY replay"};
     return T[pg.nug];
 }
 static const char *pg_ctl2(void)
 {
     static const char *const T[PG_N] = {"PRESETS sound|ALGO key|SEL tempo|SEQ drums", "PRESETS sound|ALGO key|SEL tempo|GLO info",
-                                        "PLAY start|GLO info|HOME back", "PRESETS sound|ALGO key|SEL tempo|EDIT parts"};
+                                        "PLAY start|GLO info|HOME back", "PRESETS sound|ALGO key|SEL tempo|EDIT parts", "PRESETS sound|SEL tempo|SEQ drums|GLO info",
+                                        "GLO info|HOME back"};
     return T[pg.nug];
 }
 
@@ -748,6 +775,10 @@ static const char *pg_ctl2(void)
 static const char *pg_do_text(void)
 {
     int st = player_state();
+    if (pg.nug == NG_CIRCLE)
+        return circle_do_text();
+    if (pg.nug == NG_GAME)
+        return game_do_text();
     if (pg.nug == NG_SAD) {
         if (st == PL_STOPPED || st == PL_PAUSED)
             return "Press PLAY to continue";
@@ -928,7 +959,7 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
             }
         }
         if (band == 2)
-            text_in(0, 240, 12, &FONT_L, "Great job!", C_WHITE);
+            text_in(0, 240, 12, &FONT_L, pg.nug == NG_GAME ? "Good job!" : "Great job!", C_WHITE);
         cv_blit(0, (uint32_t)band * 48u);
     }
 }
@@ -975,6 +1006,10 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
     }
     if (pg.nug == NG_CALL)
         cr_tick();
+    if (pg.nug == NG_CIRCLE)
+        circle_tick(now);
+    if (pg.nug == NG_GAME)
+        game_tick(now);
     if (pg.nug == NG_SAD) {
         uint32_t m = (uint32_t)player_mood_now() != 0u;
         if (m != pg.snd) {               /* the mood the band plays in changed (at the bar line) */
@@ -982,7 +1017,8 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
             ui.redraw = 1;
         }
     }
-    pg_lights(now);
+    if (pg.nug != NG_GAME && pg.nug != NG_CIRCLE)
+        pg_lights(now);
     {
         char c[112] = "";
         vpop_text(player_stats.pg_do, pg_do_text(), sizeof player_stats.pg_do);
@@ -1017,6 +1053,10 @@ __attribute__((noinline)) static void pg_frame(uint32_t now)
     }
     if (pg.nug == NG_COMP || pg.nug == NG_BASS) {   /* BASS LAB, COMPING LAB (comping.c) */
         comp_frame(now);
+        return;
+    }
+    if (pg.nug == NG_CIRCLE || pg.nug == NG_GAME) {   /* (fifths.c) */
+        pg.nug == NG_CIRCLE ? circle_frame(now) : game_frame(now);
         return;
     }
     d = pg_do_text();
@@ -1056,12 +1096,12 @@ __attribute__((noinline)) static void draw_pg_list(void)
     cv_blit(0, 0);
     for (i = 0; i < PG_ROWS; i++) {
         int sel = i == pg.sel;
-        cv_begin(240, 31, C_BLACK);
+        cv_begin(240, PG_ROW_H, C_BLACK);
         if (i < n) {
             if (sel)
-                cv_rect(2, 0, 236, 31, C_LINE);
+                cv_rect(2, 0, 236, PG_ROW_H, C_LINE);
             if (r[i] == 0xFEu) {
-                cv_text(10, 6, &FONT_B, "What are theory nuggets?", sel ? C_WHITE : C_GRAY);
+                cv_text(10, 4, &FONT_B, "What are theory nuggets?", sel ? C_WHITE : C_GRAY);
             } else if (r[i] >= 0x80u) {
                 char c[24] = "";
                 uint32_t g = r[i] - 0x80u, cnt = 0;
@@ -1070,13 +1110,13 @@ __attribute__((noinline)) static void draw_pg_list(void)
                     cnt += !g || PG_GROUP[j] == g;
                 num_cat(c, cnt);
                 text_cat(c, cnt == 1u ? " nugget" : " nuggets");
-                cv_text(10, 15, &FONT_XS, c, sel ? C_HI : C_DIM);
+                cv_text(10, 13, &FONT_XS, c, sel ? C_HI : C_DIM);
             } else {
                 cv_text(10, 0, &FONT_B, PG_NAME[r[i]], sel ? C_WHITE : C_GRAY);
-                cv_text(10, 15, &FONT_XS, PG_ASK[r[i]], sel ? C_HI : C_DIM);
+                cv_text(10, 13, &FONT_XS, PG_ASK[r[i]], sel ? C_HI : C_DIM);
             }
         }
-        cv_blit(0, 27u + i * 31u);
+        cv_blit(0, 26u + i * PG_ROW_H);
     }
     draw_legend(Y_LEGEND, "SELECT choose|PLAY open|GLO info|HOME back");
 }
