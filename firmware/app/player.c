@@ -50,6 +50,8 @@ static volatile int8_t transpose_want, bass_oct_want;
 static volatile uint8_t mood_want, pub_mood, gap_on;
 static volatile int32_t gap_origin;
 static uint8_t mood_cur;
+static uint8_t mood_was;                  /* M16: the mood before the last change, and the notes then sounding: their note-offs are the pitches they began with */
+static uint32_t held_was[SONG_LAYERS][4];
 static volatile uint8_t hold_want, pub_held;   /* M5: layers held (their streams being rebuilt) */   /* bass_oct: M5, the bass layer this far up (sound only) */
 static volatile int loop_mode_want;
 static volatile uint32_t loop_from_want, loop_to_want;
@@ -314,6 +316,8 @@ static void release(uint32_t l)
 {
     uint32_t w, b;
     for (w = 0; w < 4u; w++)
+        held_was[l][w] = 0;
+    for (w = 0; w < 4u; w++)
         while (active[l][w]) {
             b = (uint32_t)__builtin_ctz(active[l][w]);
             active[l][w] &= active[l][w] - 1u;
@@ -348,16 +352,18 @@ static void seek_all(int32_t tick)
 COLD uint32_t player_sounding(uint32_t l, uint32_t w) { return l < SONG_LAYERS ? active[l][w & 3u] : 0u; }
 
 /* the note as sent: transposed, except on the percussion channel (its notes are drums, not pitches) */
-static uint32_t pitch(uint32_t l, uint32_t n)
+static uint32_t pitch_in(uint32_t l, uint32_t n, uint32_t mood)
 {
     int32_t t;
     if (song->layer[l].channel == CLICK_CH)
         return n;
-    if (mood_cur && l)                    /* M12: MINOR: the key's 3rd and 6th a semitone down (not the drums) */
-        n = pg_mood_note(n, song->key_root, mood_cur);
+    if (mood && l)                        /* M12: MINOR: the key's 3rd and 6th a semitone down (not the drums) */
+        n = pg_mood_note(n, song->key_root, mood);
     t = (int32_t)n + transpose_cur + (l == 1u ? bass_oct_cur : 0);   /* (layer 1: the bass) */
     return (uint32_t)(t < 0 ? t + 12 * ((11 - t) / 12) : t > 127 ? t - 12 * ((t - 116) / 12) : t);
 }
+
+static uint32_t pitch(uint32_t l, uint32_t n) { return pitch_in(l, n, mood_cur); }
 
 /* M10.3: SEQ stepped the band kit while a song plays: layers 1 and 2 get the kit's program (the layer's own for 0xFF) */
 static void kit_programs_send(void)
@@ -409,12 +415,20 @@ static void dispatch(uint32_t l, const struct song_event *e)
         if (active[l][w] & bit)
             send(l, 0x80u, n, 0);         /* restarted: end the one sounding */
         active[l][w] |= bit;
+        held_was[l][w] &= ~bit;           /* (M16: the pitch is this note's now) */
         send(l, 0x90u, n, vel);
         player_stats.notes_on[l]++;
         player_stats.note_on_last[l] = n;
         return;
     }
     case 0x80u:
+        if (l && mood_was != mood_cur) {  /* M16: a note begun before the mood changed ends at the pitch it began with */
+            uint32_t o = pitch_in(l, e->d1, mood_was);
+            if (held_was[l][o >> 5] >> (o & 31u) & 1u) {
+                held_was[l][o >> 5] &= ~(1u << (o & 31u));
+                n = o, w = n >> 5, bit = 1u << (n & 31u);
+            }
+        }
         if (active[l][w] & bit) {
             active[l][w] &= ~bit;
             send(l, 0x80u, n, 0);
@@ -425,7 +439,7 @@ static void dispatch(uint32_t l, const struct song_event *e)
     }
 }
 
-COLD uint32_t player_pitch_of(uint32_t l, uint32_t n) { return pitch(l, n); }   /* M15: a file note as the layer sends it now (the key lights' next note) */
+COLD uint32_t player_pitch_of(uint32_t l, uint32_t n) { return song ? pitch(l, n) : n; }   /* (M16: no song taken yet: the note as it is) */   /* M15: a file note as the layer sends it now (the key lights' next note) */
 
 /* every event with tick < limit, within this block's budget */
 static void run_events(int32_t limit)
@@ -872,17 +886,14 @@ void player_block(uint32_t n)
             player_stats.gap_cuts++;
         }
     }
-    if (mood_want != mood_cur && from >= 0 && song->bar_ticks) {   /* M12: another mood: at the next bar line, the sounding notes (the old pitches) end */
-        int32_t bt = (int32_t)song->bar_ticks, bl = (from + bt - 1) / bt * bt;
-        if (bl < to) {
-            uint32_t l;
-            run_events(bl);
-            for (l = 1u; l < SONG_LAYERS; l++)
-                if (song->layer[l].variants && song->layer[l].channel != CLICK_CH)
-                    release(l);
-            mood_cur = pub_mood = mood_want;
-            player_stats.mood_cur = mood_cur;
-        }
+    if (mood_want != mood_cur) {         /* M12; M16: another mood, at once: new notes use it, the notes sounding keep their pitch to their note-off */
+        uint32_t l, w;
+        mood_was = mood_cur;
+        for (l = 0; l < SONG_LAYERS; l++)
+            for (w = 0; w < 4u; w++)
+                held_was[l][w] = active[l][w];
+        mood_cur = pub_mood = mood_want;
+        player_stats.mood_cur = mood_cur;
     }
     run_events(to);
     log_chords(from, to, f0);

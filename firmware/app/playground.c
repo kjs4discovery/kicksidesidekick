@@ -14,6 +14,7 @@
 #define COL_BLUE RGB(90, 160, 255)
 #define COL_CH RGB(70, 170, 240)          /* the left hand's / the band's blue (the grid, the bass line) */
 #define PG_EPIANO_PRESET 0u
+#define PG_ESITAR_PRESET 2u              /* M16: CALL & RESPONSE's own sound for the keys */
 #define PG_HARMONICA 22u                 /* GM Harmonica (0-based), CALL & RESPONSE's call */
 #define PG_HARM_CH 13u                   /* its channel (the band's are the song's; the keys' is SYNTH_KEYS_CH) */
 #define PG_ROWS 6u
@@ -278,6 +279,9 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
     pg.nug = (uint8_t)n;
     pg.phase = PH_HOOK;
     pg.goal = pg.flip = pg.snd = pg.cr_over = pg.resp = pg.spark_n = 0;
+    pg.cr_used = 0;
+    pg.cr_round = 0xFF;
+    pg.hpage = 0;
     pg.cele_t = 0;
     pg.last_bar = BT_NONE;
     pg.shown = pg.h_do = pg.h_ctl = 0;
@@ -296,7 +300,7 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
             return;
         }
         bt.prog = k, bt.style = 4, bt.structure = BS_FULL, bt.key = 0, bt.cplx = 2, bt.bpm = 92, bt.bpm_turned = 1;   /* 12-BAR BLUES, SHUFFLE, MEDIUM, the whole form */
-        bt_sound(PG_EPIANO_PRESET);
+        bt_sound(PG_ESITAR_PRESET);
         if (bt_load(0)) {
             pg_to_list();
             return;
@@ -419,10 +423,10 @@ __attribute__((noinline)) static void sad_input(int32_t *d)
         pg.last_bar = BT_NONE;
         ui.redraw = 1;
     }
-    if (d[EN_K2]) {                      /* K2: a continuous knob: every detent, either way, toggles MAJOR <-> MINOR (M15); it changes at the next bar */
+    if (d[EN_K2]) {                      /* K2: a continuous knob: every detent, either way, toggles MAJOR <-> MINOR (M15), at once (M16: no pop-up, the screen says it) */
         pg.flip ^= (uint8_t)((d[EN_K2] < 0 ? -d[EN_K2] : d[EN_K2]) & 1);
         player_mood(pg.flip ? (pg.sad_minor ? 2 : 1) : 0);
-        vpop_show("Mood", pg.flip != pg.sad_minor ? "MINOR" : "MAJOR", player_state() == PL_PLAYING ? "will start at the next bar" : "", pg.flip != pg.sad_minor ? 2u : 1u);
+        ui.redraw = 1;
     }
     if (d[EN_K3]) {                      /* K3: SIMPLE / MEDIUM / BUSY, harmony, bass and drums together */
         pg.sad_cplx = (uint8_t)clamp((int32_t)pg.sad_cplx + d[EN_K3], 0, 2);
@@ -449,19 +453,63 @@ __attribute__((noinline)) static void sad_lights_set(void)
 }
 
 /* ------------------------------------------------------------------ CALL & RESPONSE --- */
-/* the call riffs (semitones above the key's home note, steps of the 12-step swung bar; "bar 1 | bar 2"); the user's table: the names, the notes. A note lasts
- * until the next begins; the last is held to the end of bar 2. Chorus 1 plays R1, chorus 2 R2, chorus 3 R3 (R4 is spare). Original, from the blues scale.
- *   R1  bar1 0:12 3:10 5:7 6:5 9:3 | bar2 0:0 -
- *   R2  bar1 0:0 3:3 5:5 6:6 9:7 | bar2 0:10 3:7 -
- *   R3  bar1 0:3 2:4 3:7 6:12 9:10 | bar2 0:7 3:5 5:3 6:0 -
- *   R4  bar1 0:7 3:7 6:10 9:7 | bar2 0:5 2:3 3:0 -   */
-struct riff { const char *name; uint8_t n, step[8], semi[8]; };   /* step 0..23 over the two bars */
-static const struct riff RIFFS[4] = {
-    {"R1", 6, {0, 3, 5, 6, 9, 12, 0, 0}, {12, 10, 7, 5, 3, 0, 0, 0}},
-    {"R2", 7, {0, 3, 5, 6, 9, 12, 15, 0}, {0, 3, 5, 6, 7, 10, 7, 0}},
-    {"R3", 8, {0, 2, 3, 6, 9, 12, 15, 17}, {3, 4, 7, 12, 10, 7, 5, 3}},
-    {"R4", 7, {0, 3, 6, 9, 12, 14, 15, 0}, {7, 7, 10, 7, 5, 3, 0, 0}},
+/* the call riffs (semitones above the key's home note at a step of the 12-step swung bar; "bar 1 | bar 2"). A note lasts until the next begins; the last is
+ * held to the end of bar 2. R1-R4 are M14's, R5-R12 M16's (original, from the blues scale with an occasional major 3rd or 6th). Each chorus draws A and B
+ * at random (rnd.h): its calls 1 and 2 play A, call 3 plays B (the blues' AAB). Per note: step (0..23 over the two bars), semitones; RF_END ends a riff
+ *   R1  0:12 3:10 5:7 6:5 9:3 | 0:0 -                  R2  0:0 3:3 5:5 6:6 9:7 | 0:10 3:7 -
+ *   R3  0:3 2:4 3:7 6:12 9:10 | 0:7 3:5 5:3 6:0 -      R4  0:7 3:7 6:10 9:7 | 0:5 2:3 3:0 -
+ *   R5  0:7 2:10 3:12 6:10 9:7 | 0:5 3:3 6:0 -         R6  0:0 2:0 3:3 6:0 9:3 11:5 | 0:6 2:5 3:3 6:0 -
+ *   R7  3:12 5:12 6:10 9:12 | 0:10 3:7 6:5 9:7 -       R8  0:-2 3:0 6:3 9:5 | 0:7 6:0 -
+ *   R9  0:3 1:4 3:7 5:9 6:10 | 0:9 2:7 3:4 6:0 -       R10 0:12 3:12 5:10 6:12 9:15 | 0:12 3:10 6:7 -
+ *   R11 0:5 3:6 6:7 9:10 | 0:12 6:7 -                  R12 0:7 3:5 5:3 6:0 9:3 | 0:0 -   */
+#define N_(s, v) s, (int8_t)(v)
+#define RF_END -128, 0
+static const int8_t RIFF[] = {
+    N_(0, 12), N_(3, 10), N_(5, 7), N_(6, 5), N_(9, 3), N_(12, 0), RF_END,
+    N_(0, 0), N_(3, 3), N_(5, 5), N_(6, 6), N_(9, 7), N_(12, 10), N_(15, 7), RF_END,
+    N_(0, 3), N_(2, 4), N_(3, 7), N_(6, 12), N_(9, 10), N_(12, 7), N_(15, 5), N_(17, 3), N_(18, 0), RF_END,
+    N_(0, 7), N_(3, 7), N_(6, 10), N_(9, 7), N_(12, 5), N_(14, 3), N_(15, 0), RF_END,
+    N_(0, 7), N_(2, 10), N_(3, 12), N_(6, 10), N_(9, 7), N_(12, 5), N_(15, 3), N_(18, 0), RF_END,
+    N_(0, 0), N_(2, 0), N_(3, 3), N_(6, 0), N_(9, 3), N_(11, 5), N_(12, 6), N_(14, 5), N_(15, 3), N_(18, 0), RF_END,
+    N_(3, 12), N_(5, 12), N_(6, 10), N_(9, 12), N_(12, 10), N_(15, 7), N_(18, 5), N_(21, 7), RF_END,
+    N_(0, -2), N_(3, 0), N_(6, 3), N_(9, 5), N_(12, 7), N_(18, 0), RF_END,
+    N_(0, 3), N_(1, 4), N_(3, 7), N_(5, 9), N_(6, 10), N_(12, 9), N_(14, 7), N_(15, 4), N_(18, 0), RF_END,
+    N_(0, 12), N_(3, 12), N_(5, 10), N_(6, 12), N_(9, 15), N_(12, 12), N_(15, 10), N_(18, 7), RF_END,
+    N_(0, 5), N_(3, 6), N_(6, 7), N_(9, 10), N_(12, 12), N_(18, 7), RF_END,
+    N_(0, 7), N_(3, 5), N_(5, 3), N_(6, 0), N_(9, 3), N_(12, 0), RF_END,
 };
+#undef N_
+#define N_RIFFS 12u
+
+static const int8_t *riff_at(uint32_t r)
+{
+    const int8_t *p = RIFF;
+    for (; r; p += 2)
+        if (*p == -128)
+            r--;
+    return p;
+}
+
+/* a chorus's A and B: two different riffs, not yet used in this run while there are such */
+static void cr_draw(uint32_t round)
+{
+    uint32_t k, r;
+    for (k = 0; k < 2u; k++) {
+        if (__builtin_popcount(pg.cr_used) >= (int)N_RIFFS)
+            pg.cr_used = k ? (uint16_t)(1u << pg.cr_a) : 0u;
+        do
+            r = rnd_below(N_RIFFS);
+        while (pg.cr_used >> r & 1u);
+        pg.cr_used |= (uint16_t)(1u << r);
+        if (k)
+            pg.cr_b = (uint8_t)r;
+        else
+            pg.cr_a = (uint8_t)r;
+    }
+    pg.cr_round = (uint8_t)round;
+    player_stats.cr_riffs = pg.cr_a | (uint32_t)pg.cr_b << 8 | (uint32_t)round << 16 | (uint32_t)pg.cr_used << 20;
+}
+
 #define CR_ROUNDS 3u
 #define CR_FIRST_BAR 4u                  /* the file's bar where Round 1 starts (after the intro) */
 #define CR_LAST_BAR (CR_FIRST_BAR + 12u * CR_ROUNDS)   /* the ending's bar */
@@ -513,11 +561,13 @@ __attribute__((noinline)) static void cr_tick(void)
             cr_note_off();               /* ... and the response: the harmonica rests */
     }
     pg.resp = (uint8_t)(line_pos >= 2u);
+    if (round != pg.cr_round && round < CR_ROUNDS)
+        cr_draw(round);
     if (!pg.resp) {                      /* the call: the riff's notes, sent when their step comes (10 ticks ahead) */
-        const struct riff *rf = &RIFFS[round < 3u ? round : 0u];
+        const int8_t *rf = riff_at(line_pos == 0u || line_pos == 1u ? (j % 12u < 8u ? pg.cr_a : pg.cr_b) : pg.cr_a);
         uint32_t t0 = (bar - line_pos) * bt_, step_t = bt_ / 12u;
-        while (pg.cr_idx < rf->n && (int32_t)(t0 + rf->step[pg.cr_idx] * step_t) <= tk + 10) {
-            uint32_t note = 60u + rf->semi[pg.cr_idx] + (uint32_t)(ui.key + 12) % 12u;
+        while (rf[2u * pg.cr_idx] != -128 && (int32_t)(t0 + (uint32_t)rf[2u * pg.cr_idx] * step_t) <= tk + 10) {
+            uint32_t note = (uint32_t)(60 + rf[2u * pg.cr_idx + 1u] + (ui.key + 12) % 12);
             cr_note_off();
             pg.cr_note = note | 0x100u;
             synth_midi(0x90u | PG_HARM_CH, (uint8_t)note, 104);
@@ -537,6 +587,10 @@ __attribute__((noinline)) static void pg_go(void)                  /* PLAY: the 
         pg.goal = 0;
         pg.cr_over = 0;
         pg.cr_idx = 0;
+        if (player_state() == PL_STOPPED) {   /* a new run: a new draw */
+            pg.cr_used = 0;
+            pg.cr_round = 0xFF;
+        }
     }
     player_start(start_point(), player_count_in_of());
     ui.redraw = 1;
@@ -546,6 +600,12 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
 {
     int32_t d[NE], any = 0, e;
     int st = player_state();
+    if (pg.phase == PH_HOOK && pg.nug == NG_BASS && !pg.hpage && (down >> B_PLAY & 1u)) {   /* M16: BASS LAB's welcome: PLAY turns to its second page */
+        pg.hpage = 1;
+        pg.shown = 0;
+        ui.redraw = 1;
+        return;
+    }
     if (pg.nug == NG_COMP || pg.nug == NG_BASS) {   /* BASS LAB, COMPING LAB (comping.c) */
         uint32_t used = comp_input(down, now);
         if (pg.phase == PH_HOOK && used)   /* the welcome screen: any control but HOME / GLO goes on to the screen, doing its job */
@@ -754,12 +814,12 @@ __attribute__((noinline)) static void pg_hook(void)
     static const felucca_font_t *const F[4] = {&FONT_L, &FONT_M, &FONT_S, &FONT_XS};
     const char *ln[10];
     const felucca_font_t *f = &FONT_XS;
-    uint32_t n = 0, i, k;
+    uint32_t n = 0, i, k, id = PG_WID[pg.nug] + (pg.nug == NG_BASS && pg.hpage);   /* (M16: BASS LAB's has two pages: W_BASS, W_BASS2) */
     cv_begin(240, 144, C_BLACK);
     text_in(0, 240, 4, &FONT_B, PG_NAME[pg.nug], C_HI);
     for (k = 0; k < 4u; k++) {           /* the first font whose wrapped text fits the 114 px under the title (the last: whatever it takes) */
         f = F[k];
-        n = tx_wrap((char *)tx_get(PG_WID[pg.nug]), f, 226, ln, 10);
+        n = tx_wrap((char *)tx_get(id), f, 226, ln, 10);
         if (k == 3u || n * (uint32_t)(f->h + 2) <= 114u)
             break;
     }

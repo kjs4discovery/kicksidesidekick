@@ -16,6 +16,7 @@ static const char *const CL_HANDS[3] = {"BOTH", "HARMONY", "BASS"};   /* M15: ED
 static const char *const CL_LIGHTS[4] = {"BOTH", "HARMONY", "BASS", "OFF"};
 #define CL_LEVEL BT_CPLX_NAME            /* (index 1..3: SIMPLE, MEDIUM, BUSY) */
 #define CL_DRUMS_PCT 60u                 /* COMPING LAB's drums play at this % of their loudness (M13: 50) */
+#define CL_SPLIT 12                      /* M16: LIGHTS BOTH: the first key of the harmony's zone */
 #define CL_BASS_PCT 50u                  /* BASS LAB: the drums and the chord comp */
 static struct {
     uint8_t k, hands, drums, stage;      /* the progression (0..3), BOTH / RIGHT ONLY / LEFT ONLY, drums on, the DO THIS bar's stage */
@@ -51,7 +52,7 @@ static void cl_fit(uint32_t bar)
     uint32_t sig = (bt.prog | bt.style << 6 | bt.cplx << 12 | (uint32_t)bt.key << 16) ^ (bar + 1u) << 20, v, i, lo = 127u, hi = 0, out = 0, from, to;
     const struct song_stream *st;
     struct song_event e;
-    int32_t o;
+    int32_t o, up = ui.key + (SV(S_BASS_OCT) ? 12 : 0);
     if (!cl.bass || !ui.s || sig == cl.fit_sig)
         return;
     cl.fit_sig = sig;
@@ -66,7 +67,7 @@ static void cl_fit(uint32_t bar)
         song_event_get(st, i, &e);
         if (e.status != 0x90u || e.tick < from || e.tick >= to)
             continue;
-        p = player_pitch_of(L_BASS, e.d1);
+        p = (uint32_t)((int32_t)e.d1 + up);   /* (as the player will send it: not asked of it, it may not have taken this song yet) */
         lo = p < lo ? p : lo;
         hi = p > hi ? p : hi;
     }
@@ -76,7 +77,7 @@ static void cl_fit(uint32_t bar)
     for (i = 0; i < st->count; i++) {
         song_event_get(st, i, &e);
         if (e.status == 0x90u && e.tick >= from && e.tick < to) {
-            int32_t k = (int32_t)player_pitch_of(L_BASS, e.d1) - KEY_LOW - 12 * o;
+            int32_t k = (int32_t)e.d1 + up - KEY_LOW - 12 * o;
             out += k < 0 || k >= (int32_t)NKEYS;
         }
     }
@@ -183,7 +184,7 @@ static uint32_t comp_input(uint32_t down, uint32_t now)
             vpop_show("Bass Lab", cl.turn ? "YOUR TURN" : "LISTEN", st == PL_PLAYING ? "will start at the next bar" : "", 0);
         } else {                         /* COMPING LAB: the key lights */
             cl.lights = (uint8_t)bt_wrap((int32_t)cl.lights + d[EN_K4], 4);
-            vpop_show("Key Lights", CL_LIGHTS[cl.lights], "", 0);
+            vpop_show("Key Lights", CL_LIGHTS[cl.lights], cl.lights ? "" : "bass low, harmony high", 0);
         }
     }
     if (d[EN_PRESET])                    /* PRESETS: the sound of the keys (BASS LAB: its basses) */
@@ -266,7 +267,7 @@ static const char *cl_do_text(void)
     if (player_state() == PL_STOPPED || player_state() == PL_PAUSED)
         return "Press PLAY to start";
     if (!cl.bass)
-        return T[cl.stage > 2u ? 0 : cl.stage];
+        return T[cl.stage > 2u || (cl.stage == 2u && cl.drums) ? 0 : cl.stage];   /* (M16: "SEQ adds drums" only while they are off) */
     if (cl.tp)
         return "Play the lit keys";
     b[0] = 0;
@@ -282,15 +283,16 @@ __attribute__((noinline)) static void cl_lights(void)
 {
     int32_t tk = player_tick(0);
     uint32_t mode = cl.bass ? 2u : cl.lights, b = 0, h = 0;   /* 0 BOTH 1 HARMONY 2 BASS 3 OFF */
+    int split = mode == 0u;              /* M16: BOTH is a split keyboard, as a pianist's hands: the bass on the lowest 12 keys (F3..E4), the harmony on the upper 15 (F4..G5) */
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
     if (!ui.s || tk < 0 || player_state() != PL_PLAYING || pg.phase == PH_HOOK || mode == 3u)
         return;
     if (mode != 1u && (cl.bass || !(ui.muted >> L_BASS & 1u))) {
-        b = lit_in(L_BASS, tk, 0, (int32_t)NKEYS - 1, &cl.hold[0]);
-        ui.dim_keys = next_key(L_BASS, tk) & ~b;
+        b = lit_in(L_BASS, tk, 0, split ? CL_SPLIT - 1 : (int32_t)NKEYS - 1, &cl.hold[0]);
+        ui.dim_keys = next_key(L_BASS, tk, 0, split ? CL_SPLIT - 1 : (int32_t)NKEYS - 1) & ~b;
     }
     if (mode < 2u && !(ui.muted >> L_HARM & 1u))
-        h = lit_in(L_HARM, tk, 0, (int32_t)NKEYS - 1, &cl.hold[1]);
+        h = lit_in(L_HARM, tk, split ? CL_SPLIT : 0, (int32_t)NKEYS - 1, &cl.hold[1]);
     ui.lit_keys = mode == 1u ? h : b;
     if (mode == 0u)
         ui.mid_keys = h & ~b;
@@ -338,7 +340,7 @@ __attribute__((noinline)) static void cl_square(int32_t x, int32_t y, int32_t w,
         return;
     }
     cv_rect(x, y, w, h, !on ? C_LINE : ch == '-' ? c[2] : hot ? C_WHITE : ch == 'x' || (ch >= 'A' && ch <= 'Z') || ch == '7' ? c[0] : c[1]);
-    if (lh && ch != '-' && on) {
+    if (lh && ch != '-' && on && !(cl.bass && (ch & ~0x20) == 'R')) {   /* (M16: BASS LAB: the root unlabelled: the user's "stray R" beside BASS) */
         for (k = 0; k < 9u && DEGC[k] != (ch & ~0x20); k++)
             ;
         cv_text(x + (w - text_w(&FONT_T, CL_DEG[k])) / 2, y + (h - 12) / 2, &FONT_T, CL_DEG[k], C_BLACK);

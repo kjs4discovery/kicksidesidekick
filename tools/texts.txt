@@ -12,16 +12,19 @@ Theory nuggets are short, hands-on music lessons. Each one plays real music whil
 
 # ---------------------------------------------------------------------------------------------------- welcome screens
 @W_BASS fit=welcome
-A bass line is the floor the band stands on.|Hear a style first, then take your turn.|K1 progression, K2 style, K3 level,|K4 switches LISTEN and YOUR TURN.
+The bass player holds the band together: it plays the chord's root and walks between chords. Pick a progression (K1) and a bass style (K2), then LISTEN to the band's bass line and watch the lit key move with it.
+
+@W_BASS2 fit=welcome
+When you're ready, turn K4 to YOUR TURN: the band's bass goes quiet and the lit key shows the note to play, in time. K3 makes the line simpler or busier; GLO tells you about the style.
 
 @W_CALL fit=welcome
-Call and response is a conversation in music.|The band calls for 2 bars on a harmonica.|You answer for 2 bars with the lit keys.|A 12-bar blues, three times round.
+The band calls 2 bars on harmonica. You answer 2 bars on the lit keys. A 12-bar blues, 3 times.
 
 @W_SAD fit=welcome
 Pick a song, then switch it between major and minor and hear how the mood changes.
 
 @W_COMP fit=welcome
-Comping means playing the chords under a tune. The same chords can sound like a ballad, bossa or boogie, depending only on the rhythm. Pick a progression, then turn K2 for a style and K3 for more notes. EDIT mutes a part: on a piano the right hand is the harmony and the left hand is the bass.
+Comping: playing chords under a tune. Rhythm alone makes them ballad, bossa or boogie. Pick a progression; K2 style, K3 more notes. EDIT mutes a part: right hand harmony, left hand bass.
 
 # ---------------------------------------------------------------------------------------------------- BASS LAB: the 8 styles (GLO)
 @I_BS0 fit=info
@@ -63,34 +66,34 @@ Major and minor are two moods of the same scale. Lower the 3rd and the 6th by on
 
 # ---------------------------------------------------------------------------------------------------- COMPING LAB: the patterns (GLO)
 @I_CP0 fit=info
-Held chords leave space for a singer. Whole and half notes; the bass steps to the 5th. The simplest comp, and often the best.
+Held chords leave space for a singer. Whole and half notes; the bass steps to the 5th. The simplest comp, and often the best.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP1 fit=info
-A chord on every eighth note drives a pop or rock song. Keep the right hand close so the top note barely moves.
+A chord on every eighth note drives a pop or rock song. Keep the right hand close so the top note barely moves.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP2 fit=info
-3 + 3 + 2: three hits spread over the bar, almost a triplet but still straight. It's everywhere in pop, Latin and reggaeton.
+3 + 3 + 2: three hits spread over the bar, almost a triplet but still straight. It's everywhere in pop, Latin and reggaeton.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP3 fit=info
-Long on beat 1, short on the 'and' of 2: the classic jazz comping rhythm from the 1920s. Flip it to the 'and' of 1 and beat 3 for the reverse Charleston.
+Long on beat 1, short on the 'and' of 2: the classic jazz comping rhythm from the 1920s. Flip it to the 'and' of 1 and beat 3 for the reverse Charleston.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP4 fit=info
-Brazilian, calm and syncopated: the chords land just ahead of the beat over a steady root-and-5th bass. Usually a two-bar pattern.
+Brazilian, calm and syncopated: the chords land just ahead of the beat over a steady root-and-5th bass. Usually a two-bar pattern.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP5 fit=info
-Short chords on the off-beats; the beat itself belongs to the bass and drums. Reggae's drummer often leaves beat 1 empty (the one drop).
+Short chords on the off-beats; the beat itself belongs to the bass and drums. Reggae's drummer often leaves beat 1 empty (the one drop).|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP6 fit=info
-Short, tight stabs on the sixteenths with lots of space between. Funk is about where you DON'T play.
+Short, tight stabs on the sixteenths with lots of space between. Funk is about where you DON'T play.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP7 fit=info
-The left hand walks up the chord and back, eight notes to the bar, while the right hand shuffles. Swung. On BLUES it uses the flat 7th; on the other progressions the 6th and 7th are the key's own notes.
+The left hand walks up the chord and back, eight notes to the bar, while the right hand shuffles. Swung. On BLUES it uses the flat 7th; on the other progressions the 6th and 7th are the key's own notes.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP8 fit=info
-Oom-pah: the left hand jumps between a low bass note on beats 1 and 3 and a chord on beats 2 and 4. Early jazz pianists such as Fats Waller made it swing.
+Oom-pah: the left hand jumps between a low bass note on beats 1 and 3 and a chord on beats 2 and 4. Early jazz pianists such as Fats Waller made it swing.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 @I_CP9 fit=info
-A broken chord in the left hand: low, high, middle, high, over and over. Mozart and Haydn used it under a tune; it keeps the chord moving without a rhythm section.
+A broken chord in the left hand: low, high, middle, high, over and over. Mozart and Haydn used it under a tune; it keeps the chord moving without a rhythm section.|LIGHTS BOTH splits the keys: bass low, harmony high.
 
 # ---------------------------------------------------------------------------------------------------- the help screens (M16): rows "left=right", '|' between rows
 @H_PLAY fit=table

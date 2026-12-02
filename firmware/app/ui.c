@@ -266,6 +266,8 @@ static struct {
     uint8_t flip, snd, sad_cplx, sad_lights;   /* SAD: K2 asks the other mode; it is sounding (the bar line passed); K3 (0..2); K4 (0 HARMONY, 1 MELODY, 2 BASS, 3 OFF) */
     uint8_t sad_minor, sad_far, resp, cr_over;   /* SAD: the song is minor; its chords leave its key a lot; CALL: the response window is open; the ending is playing */
     uint16_t sad_k, cr_idx;              /* SAD: the position in the song order (ui.fl); CALL: the next riff note to send */
+    uint16_t cr_used;                    /* M16: CALL: the riffs this run has played (bits) */
+    uint8_t cr_a, cr_b, cr_round, hpage; /* ... this chorus's two and which chorus they are for (0xFF: none yet); the welcome screen's page */
     uint32_t shown, h_do, h_ctl, draw_ms;   /* the screen drawn (a hash); the bars as drawn; the picture's last time */
     struct lheld hold;                   /* M16: MAKE IT SAD's lights' bridges */
     uint32_t cele_t, cele_n, rng;        /* the celebration's start (0: none), how many, its PRNG seed */
@@ -879,7 +881,7 @@ static uint32_t sounding_in(uint32_t l, int32_t lo, int32_t hi)
 }
 
 /* the key of layer l's next attack (its lowest note), if it comes within a beat of tick tk: shown dim */
-static uint32_t next_key(uint32_t l, int32_t tk)
+static uint32_t next_key(uint32_t l, int32_t tk, int32_t lo, int32_t hi)
 {
     uint8_t v[SONG_VOICING_NOTES];
     uint32_t at, n;
@@ -888,7 +890,7 @@ static uint32_t next_key(uint32_t l, int32_t tk)
     n = attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &at);
     if (!n || (int32_t)at - tk > (int32_t)ui.s->ppq)
         return 0;
-    return key_bit(player_pitch_of(l, pick_note(L_BASS, v, n)));
+    return key_bit_in(player_pitch_of(l, pick_note(L_BASS, v, n)), lo, hi);
 }
 
 /* M16 Part 2.4: two different notes that fold onto one key, one straight after the other: the key stays lit through both (no double flash). A key lit in
