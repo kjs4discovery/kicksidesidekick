@@ -79,7 +79,7 @@ static void draw_mode(void)
 {
     /* M8 (D050): three choices under the mascot, a row each: SONG LEARN, BACKTRACK, SYNTH */
     static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "THEORY PLAYGROUND", "SIMPLE SYNTH"};   /* (M14: SYNTH is SIMPLE SYNTH) */
-    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "", "a simple synth & drums"};
+    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "", "synth & drums"};
     char nug[16] = "";                   /* M14: THEORY PLAYGROUND's sub line counts its nuggets (pg_count), never a fixed number */
     uint32_t i;
     num_cat(nug, pg_count());

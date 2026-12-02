@@ -213,6 +213,8 @@ struct player_stats {
     uint32_t mood_cur, gap_dropped, gap_cuts;   /* the mood the pitched layers are sent in (1 MINOR); note-ons withheld in a gap; gaps whose start cut the notes */
     uint32_t nlog_n;                      /* note-ons logged (nlog[(n - 1) % PL_NLOG] is the last) */
     uint32_t nlog[PL_NLOG];               /* each: the event's tick (20 bits) | the note as sent << 20 | the layer << 27 */
+    /* M15 (tools/m15_test.py): after nlog */
+    uint32_t splash_seq;                  /* the splash light show's sequence (0..4) */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

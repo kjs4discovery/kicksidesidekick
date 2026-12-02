@@ -940,7 +940,7 @@ static void bt_vp(uint32_t k)
         break;
     case VK_KEY:
         title = "Key";
-        bt_key_name(v, it, key, 1);
+        bt_key_name(v, it, key, !pg.on);   /* (M15: a THEORY page: the key's name only) */
         sub = bt_when(k);
         break;
     case VK_STRUCT:

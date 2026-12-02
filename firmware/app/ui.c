@@ -210,6 +210,8 @@ static struct {
                                               * between attacks, the next chord */
     char msg[2][24];
     uint32_t msg_until;
+    uint8_t splash_seq;                  /* M15: the splash light show's sequence (0..4) */
+    uint32_t splash_rng;                 /* ... and its seed */
     uint8_t flash_ok, splash, redraw, flashing, flash_keys, blink, tune_on, tune_off;
     uint32_t lib_seen;                   /* library.c lib_changes when the screen was last set up */
     /* what is on the screen */
@@ -1021,6 +1023,50 @@ static void open_play(const struct song *s)
     ui.redraw = 1;
 }
 
+/* M15: the splash light show. One of 5 sequences of about 1.5 s, picked at power-on from the timer (plat_ticks24 at app_ui_init, mixed with the
+ * boot's milliseconds: the same moment of the boot differs by microseconds between power-ons), played on the 27 key lights from SPLASH_SHOW_T0 */
+#define SPLASH_SHOW_T0 300u
+#define SPLASH_SHOW_MS 1500u
+static uint32_t splash_keys(uint32_t now)
+{
+    static const uint8_t ARP[8] = {7, 11, 14, 19, 23, 26, 14, 7};   /* C4 E4 G4 ... : the keys (F3 = 0) of C, E, G in octaves, the chord's keys only */
+    uint32_t t, u, k, m = 0, h;
+    if (now < SPLASH_SHOW_T0 || now >= SPLASH_SHOW_T0 + SPLASH_SHOW_MS)
+        return 0;
+    t = now - SPLASH_SHOW_T0;
+    switch (ui.splash_seq) {
+    case 0:                              /* a run up the keys and back down: a lit key at a time (tail of 2) */
+        u = t * 52u / SPLASH_SHOW_MS;
+        k = u < 27u ? u : 52u - u;
+        m = 7u << k >> 1;
+        break;
+    case 1:                              /* both ends inward to the middle, then back out */
+        u = t * 28u / SPLASH_SHOW_MS;
+        k = u < 14u ? u : 27u - u;
+        m = (1u << k) | (1u << (26u - k));
+        break;
+    case 2:                              /* a C major arpeggio climbing in octaves: only the chord's keys */
+        m = 1u << ARP[t * 8u / SPLASH_SHOW_MS];
+        break;
+    case 3:                              /* a random sparkle: about 20 keys, each lit for about 200 ms (fading out) */
+        for (u = 0; u < 20u; u++) {
+            h = (ui.splash_rng + u) * 2654435761u;
+            h ^= h >> 15;
+            k = u * 70u;                 /* the key's start */
+            if (t >= k && t < k + 220u)
+                m |= 1u << (h % 27u);
+        }
+        break;
+    default:                             /* a wave: a block of 3 lit keys travelling up and down twice */
+        u = t * 100u / SPLASH_SHOW_MS * 4u / 100u;   /* 0..3: the quarter */
+        k = (t * 4u % SPLASH_SHOW_MS) * 25u / SPLASH_SHOW_MS;   /* position 0..24 in the quarter */
+        k = (u & 1u) ? 24u - k : k;
+        m = 7u << k;
+        break;
+    }
+    return m & ((1u << NKEYS) - 1u);
+}
+
 static void lights(void)
 {
     uint32_t lit = 0, dim = 0, l, mid = 0;
@@ -1068,6 +1114,8 @@ static void lights(void)
         lit |= 1u << B_OCTUP;
     if (ui.view != V_PLAY || st == PL_STOPPED)
         ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
+    if (ui.splash)
+        ui.lit_keys = splash_keys(plat_ms());   /* M15: the splash's light show */
     player_stats.lit_keys = ui.lit_keys;
     player_stats.dim_keys = ui.dim_keys;
     player_stats.mid_keys = ui.mid_keys;
@@ -4451,6 +4499,10 @@ void app_ui_init(void)
     settings_load();
     settings_marker();                   /* M10.2: Pop-ups ON after an update */
     upreset_boot();                      /* M10: the user presets (a read; never a write at start-up) */
+    ui.splash_rng = plat_ticks24() * 2654435761u ^ plat_ms() * 40503u;   /* M15: the splash light show: one of 5, at random */
+    ui.splash_rng ^= ui.splash_rng >> 13;
+    ui.splash_seq = (uint8_t)(ui.splash_rng % 5u);
+    player_stats.splash_seq = ui.splash_seq;
     ui.splash = plat_ms() < SPLASH_MS;   /* (after a restore or a resource install: no splash, straight back) */
     ui.view = ui.splash ? V_MODE : V_LIST;   /* M5: after the splash, LEARN or SYNTH (no splash: learning, as before) */
     player_stats.mode = ui.splash ? 0 : 1u;

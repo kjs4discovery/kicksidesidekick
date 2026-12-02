@@ -406,16 +406,9 @@ __attribute__((noinline)) static void pg_sound(int32_t d)
 /* ALGO on a nugget that is not the comping engine: the key, a semitone a click, the nearest way (-5..+6) */
 __attribute__((noinline)) static void pg_key_turn(int32_t d)
 {
-    char t[24] = "";
     ui.key = ((ui.key + d) % 12 + 12 + 5) % 12 - 5;
     player_transpose(ui.key);
-    text_cat(t, spell(ui.s->key));
-    text_cat(t, ui.key ? " (" : " (song key)");
-    if (ui.key) {
-        snum_cat(t, ui.key);
-        text_cat(t, ")");
-    }
-    vpop_show("Key", t, "", 0);
+    vpop_show("Key", spell(ui.s->key), "", 0);   /* M15: the key's name only (never "-1" / "+2") */
     ui.redraw = 1;
 }
 
@@ -613,7 +606,9 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
     }
     if (pg.nug == NG_SAD) {
         sad_input(d);
-    } else {                             /* CALL & RESPONSE: PRESETS, ALGO, SELECT */
+    } else {                             /* CALL & RESPONSE: PRESETS, ALGO, SELECT; K1-K4 have no job (M15: the NOT IMPLEMENTED pop-up) */
+        if (d[EN_K1] || d[EN_K2] || d[EN_K3] || d[EN_K4])
+            popup_open(0x20u + EN_K1);
         if (d[EN_PRESET])
             pg_sound(d[EN_PRESET]);
         if (d[EN_ALGO])
@@ -658,8 +653,8 @@ __attribute__((noinline)) static void pg_list_input(uint32_t down)
     uint8_t r[PG_ROWS];
     uint32_t n = pg_rows(r);
     for (e = 0; e < (int32_t)NE; e++)
-        if (e != EN_SELECT)
-            (void)plat_enc((uint32_t)e);
+        if (e != EN_SELECT && plat_enc((uint32_t)e))
+            popup_open(0x20u + (uint32_t)e);   /* M15: a knob with no job on the list: the NOT IMPLEMENTED pop-up */
     if (d) {
         pg.sel = (uint8_t)clamp((int32_t)pg.sel + d, 0, (int32_t)n - 1);
         ui.redraw = 1;
@@ -796,26 +791,28 @@ __attribute__((noinline)) static void pg_ctlbar(void)
     draw_legend(Y_LEGEND, pg_ctl2());
 }
 
-/* the welcome screen: the title, the text, the controls that work, "PLAY to start" */
+/* the welcome screen: the title, the text in the biggest font that fits (M15), the controls that work, "Press PLAY to continue" */
 __attribute__((noinline)) static void pg_hook(void)
 {
-    const char *ln[8];
-    const felucca_font_t *f = &FONT_S;
-    uint32_t n, i;
+    static const felucca_font_t *const F[4] = {&FONT_L, &FONT_M, &FONT_S, &FONT_XS};
+    const char *ln[10];
+    const felucca_font_t *f = &FONT_XS;
+    uint32_t n = 0, i, k;
     cv_begin(240, 144, C_BLACK);
     text_in(0, 240, 4, &FONT_B, PG_NAME[pg.nug], C_HI);
-    n = tx_wrap((char *)tx_get(PG_WID[pg.nug]), f, 226, ln, 8);
-    if (n > 6u) {
-        f = &FONT_XS;
-        n = tx_wrap((char *)tx_get(PG_WID[pg.nug]), f, 226, ln, 8);
+    for (k = 0; k < 4u; k++) {           /* the first font whose wrapped text fits the 114 px under the title (the last: whatever it takes) */
+        f = F[k];
+        n = tx_wrap((char *)tx_get(PG_WID[pg.nug]), f, 226, ln, 10);
+        if (k == 3u || n * (uint32_t)(f->h + 2) <= 114u)
+            break;
     }
     for (i = 0; i < n; i++)
-        text_in(0, 240, 30 + (int32_t)i * (f == &FONT_S ? 18 : 16), f, ln[i], C_WHITE);
+        text_in(0, 240, 28 + (int32_t)(i * (uint32_t)(f->h + 2)), f, ln[i], C_WHITE);
     cv_blit(0, 0);
     draw_legend(158, pg_ctl1());
     draw_legend(184, pg_ctl2());
     cv_begin(240, 30, C_BLACK);
-    text_in(0, 240, 2, &FONT_M, "PLAY to start", C_HI);
+    text_in(0, 240, 2, &FONT_M, "Press PLAY to continue", C_HI);
     cv_blit(0, 210);
 }
 
@@ -889,7 +886,7 @@ __attribute__((noinline)) static void pg_vis_call(uint32_t now)
     cv_blit(0, 56);
 }
 
-/* the celebration: fireworks (bursts of pixel particles from a small PRNG, growing and then shrinking: nothing flashes), the mascot, "Good job!" */
+/* the celebration: fireworks (bursts of pixel particles from a small PRNG, growing and then shrinking: nothing flashes), "Great job!" (M15: no mascot) */
 __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
 {
     static const int8_t D[12][2] = {{64, 0}, {55, 32}, {32, 55}, {0, 64}, {-32, 55}, {-55, 32}, {-64, 0}, {-55, -32}, {-32, -55}, {0, -64}, {32, -55}, {55, -32}};
@@ -902,7 +899,7 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
             uint32_t h = pg_rnd(pg.rng + (uint32_t)k * 40503u);
             if (a < 0 || a > 1100)
                 continue;
-            bx = (h & 1u ? 24 : 176) + (int32_t)((h >> 1) % 40u);   /* (beside the mascot) */
+            bx = 20 + (int32_t)((h >> 1) % 200u);
             by = 40 + (int32_t)((h >> 9) % 150u);
             sz = a < 500 ? 4 : a < 800 ? 3 : 2;
             for (i = 0; i < 12; i++) {
@@ -911,11 +908,10 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
                     cv_rect(x, y, sz, sz, COLS[(h >> 17) % 6u]);
             }
         }
-        if (band == 3)
-            text_in(0, 240, 12, &FONT_B, "Good job!", C_WHITE);
+        if (band == 2)
+            text_in(0, 240, 12, &FONT_L, "Great job!", C_WHITE);
         cv_blit(0, (uint32_t)band * 48u);
     }
-    draw_logo_s(&ART_MASCOT, 6);
 }
 
 /* ---------------------------------------------------------------- the clock --- */
