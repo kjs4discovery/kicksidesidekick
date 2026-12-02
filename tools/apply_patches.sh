@@ -8,12 +8,15 @@
 #         programs take their time (default 8000 / 2000 us), data-area XIP reads cost cache misses; every run prints
 #         the watchdog's longest unfed stretch; a read of the XIP window while a flash command has it off stalls the
 #         core until the watchdog resets it, as on the chip).
+#         tools/patches/fm1-emu-usb-host-at.patch (M17: FM1_USB_HOST_AT=MS: that program starts at that emulated time).
 # Safe to run again: a patch already applied is skipped.
 set -eu
 cd "$(dirname "$0")/.."
 emu=third_party/fm1-emu
-for p in tools/patches/fm1-emu-jedec-id.patch tools/patches/fm1-emu-usb-host.patch tools/patches/fm1-emu-flash-timing.patch; do
-  if git -C "$emu" apply --reverse --check "../../$p" 2>/dev/null; then
+for p in tools/patches/fm1-emu-jedec-id.patch tools/patches/fm1-emu-usb-host.patch tools/patches/fm1-emu-flash-timing.patch tools/patches/fm1-emu-usb-host-at.patch; do
+  # (usb-host's context is changed by usb-host-at on top of it: with the latter in, the former is in)
+  if git -C "$emu" apply --reverse --check "../../$p" 2>/dev/null ||
+     { [ "$p" = tools/patches/fm1-emu-usb-host.patch ] && grep -q FM1_USB_HOST_AT "$emu/crates/fm1-live/src/main.rs"; }; then
     echo "fm1-emu: $p already applied"
   else
     git -C "$emu" apply "../../$p"

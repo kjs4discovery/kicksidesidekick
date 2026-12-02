@@ -321,8 +321,8 @@ def cmd_factory_reset(args):
     """M10.1: FACTORY RESET from the laptop (WRITES: erases every song and every saved preset, settings back to the defaults). --yes"""
     if not args.yes:
         print("fm1song factory-reset ERASES EVERY SONG (0x97000..0xDBFFF), EVERY SAVED PRESET (U01-U30, 0xDE000..0xDFFFF) and puts the "
-              "settings back to their defaults; the firmware and the panel calibration stay. Refused while the FM-1 is in SYNTH or "
-              "BACKTRACK. Run it again with --yes to do it; then switch the FM-1 off and on.", file=args.out)
+              "settings back to their defaults; the firmware and the panel calibration stay. (0.16.0 and older refuse it in SYNTH or "
+              "BACKTRACK.) Run it again with --yes to do it; then switch the FM-1 off and on.", file=args.out)
         return 2
     device, dev = _device(args)
     r = device.factory_reset(dev)

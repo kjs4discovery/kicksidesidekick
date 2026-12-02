@@ -25,6 +25,8 @@
  * player holding that layer meanwhile (player_hold). 1.x songs decode into dec as before, every level at once.
  *
  * A send or delete stops the song playing and goes back to the list (the file being played may be rewritten).
+ * M17: a SEND, DELETE, WIPE or FACTORY RESET is taken in every mode: the mode is left first (ui.c ui_rx_begin) and the
+ * mode screen follows (ui_rx_end). SR_SYNTH stays in the protocol; it can only be sent if vsynth were still on then.
  *
  * M5.1 (the 2026-11-06 incident: a watchdog reset inside SEND): nothing in a command runs long. When a song needs room
  * that only compacting gives, SEND answers SR_BUSY ("making room", detail: the steps, about) at once; the main loop
@@ -538,7 +540,7 @@ static void sc_send(const uint8_t *body, uint32_t n)
         app_say("SONG NOT STORED", store_error_name(r));
         return;
     }
-    ui_busy("RECEIVING SONG", "");
+    ui_busy("Receiving songs...", "");
     plat_host_patience(2000u, 120000u);
     for (off = 0; off < len; off += k) {  /* straight into the flash; it counts only once checked and committed */
         k = len - off < sizeof piece ? len - off : sizeof piece;
@@ -660,6 +662,8 @@ void app_usb_cmd(const uint8_t *d, uint32_t n)
     uint32_t len = (uint32_t)d[3] | (uint32_t)d[4] << 8 | (uint32_t)d[5] << 16;
     if (n < 7u || len + 7u != n)
         return;
+    if (d[2] == SC_SEND || d[2] == SC_DELETE || d[2] == SC_WIPE || d[2] == SC_FACTORY)
+        ui_rx_begin();                   /* M17: from any mode (LIST changes nothing) */
     switch (d[2]) {
     case SC_LIST:
         sc_list();
@@ -679,6 +683,8 @@ void app_usb_cmd(const uint8_t *d, uint32_t n)
     default:
         break;
     }
+    if (d[2] == SC_SEND || d[2] == SC_DELETE || d[2] == SC_WIPE || d[2] == SC_FACTORY)
+        ui_rx_end();
 }
 #endif
 

@@ -34,6 +34,8 @@ static void mode_leave(void);            /* M10.1: HOME on a mode's first screen
 static void keys_program(int song);      /* M10.3: the keys' sound on SYNTH_KEYS_CH: the song's melody program, or the default */
 static int settings_factory(void);       /* M10.1: FACTORY RESET puts the settings back */
 static void ui_reset_done(void);         /* M10.1: and shows FACTORY RESET DONE */
+static __attribute__((unused)) void ui_rx_begin(void);   /* M17: a song command arrived: whatever plays stops, "Receiving songs..." */
+static __attribute__((unused)) void ui_rx_end(void);     /* M17: the command ran: its result a moment, then the mode screen */
 #include "library.c"
 
 #define KEY_LOW 53                       /* key 0 is F3 (plat.h) */
@@ -82,6 +84,7 @@ enum { V_LIST, V_PLAY, V_HELP, V_SETTINGS, V_VIEWSET, V_HINT_UNUSED, V_MODE, V_S
        V_TLIST,                          /* M11: THEORY's list (M12: THEORY PLAYGROUND's, playground.c); a nugget is V_PLAY with pg.on */
        V_ABOUT };                        /* M14: the About page (Settings' last row) */
 #define WIPE_HOLD_MS 2000u               /* PLAY held this long on the WIPE screen: the songs are erased */
+#define RX_HOLD_MS 2500u                 /* M17: the receive screen stays this long after a command (a busy FM-1 is asked again each second) */
 static void wipe_open(int back);
 /* the play screen's views (EDIT); PV_CHORD: the part's main view (the chord, or your part's note or hit) */
 enum { PV_CHORD, PV_KEYS, PV_CHART, PV_GUITAR, PV_TAB, PV_ROLL, PV_NOTATION, PV_GRID, PV_DNOTE,
@@ -214,6 +217,8 @@ static struct {
     uint8_t splash_seq, splash_picked;   /* M15: the splash light show's sequence (M16: 0..8), chosen when the show starts */
     uint8_t flash_ok, splash, redraw, flashing, flash_keys, blink, tune_on, tune_off;
     uint32_t lib_seen;                   /* library.c lib_changes when the screen was last set up */
+    uint32_t rx_until;                   /* M17: songs arriving over USB: the receive screen until then (nothing is read or drawn) */
+    uint8_t rx;
     /* what is on the screen */
     int32_t sh_chord, sh_count, sh_next, sh_left, sh_bar, sh_beat, sh_strip, sh_layers, sh_section;
     int sh_state;
@@ -1964,6 +1969,13 @@ static void input(void)
     uint32_t keys = plat_keys(), btn = plat_buttons(), down = btn & ~ui.buttons, k, now = plat_ms(), keys_new;
     if (ui.view == V_RESET)              /* M10.1: after a FACTORY RESET: switch off and on (nothing is read) */
         return;
+    if (ui.rx) {                         /* M17: songs arriving: nothing is read (the mode screen's synth must not take the song buffer) */
+        for (k = 0; k < NE; k++)
+            (void)plat_enc(k);
+        ui.keys = keys;
+        ui.buttons = btn;
+        return;
+    }
     ui.seen_up |= ~btn & ALL_BUTTONS;    /* M7: a button held since power-on never opens the pop-up */
     /* M10.1: HOME acts when it is RELEASED, as a tap (under 2 s): a press that starts the 2 s hold never acts as a single press first */
     if (down >> B_HOME & 1u) {
@@ -4615,6 +4627,49 @@ static void ui_reset_done(void)
     ui.view = V_RESET;                   /* (input() and app_frame() then do nothing more) */
 }
 
+/* M17: SONG SENDS FROM ANY MODE. The synth's delay and reverb lines live in the song buffer, so before a SEND, DELETE,
+ * WIPE or FACTORY RESET every mode is left as HOME held 2 s leaves it (the player stopped, vsynth stopped and the render
+ * running then waited for, SONG LEARN's melody synth off), the output muted meanwhile */
+static void ui_rx_begin(void)
+{
+    uint32_t t;
+    if (ui.view == V_RESET)              /* (after a factory reset the screen stays) */
+        return;
+    synth_mute(1);
+    t = plat_ms();
+    while (!synth_muted() && plat_ms() - t < 60u)
+        ;
+    if (!ui.rx) {
+        player_stats.rx_from = (uint32_t)ui.view | player_stats.mode << 8 | (uint32_t)(player_state() == PL_PLAYING || player_state() == PL_COUNT_IN) << 16 |
+                               (uint32_t)(vsynth_active() != 0) << 17 | (uint32_t)(ui.view == V_SYNTH && synth_drums_on()) << 18 |
+                               (uint32_t)(ui.view == V_SYNTH && vsynth_get(VP_ARP_ON)) << 19 | ((player_stats.rx_from >> 20) + 1u) << 20;
+        if (ui.view == V_SETTINGS || ui.view == V_VIEWSET)
+            settings_save();
+        vsynth_all_off();
+        ui.popup = 0;
+        ui.splash = 0;
+        ui.home_armed = 0;
+        ui.home_tap = 0;
+        mode_leave();
+        ui.rx = 1;
+    }
+    ui_busy("Receiving songs...", "");
+    ui.msg[0][0] = ui.msg[1][0] = 0;
+}
+
+static void ui_rx_end(void)
+{
+    synth_mute(0);
+    if (!ui.rx || ui.view == V_RESET) {  /* (FACTORY RESET DONE: switch off and on) */
+        ui.rx = 0;
+        return;
+    }
+    if (ui.msg[0][0])
+        ui_busy(ui.msg[0], ui.msg[1]);   /* SONG STORED, SONG DELETED, ... */
+    ui.msg_until = 0;
+    ui.rx_until = plat_ms() + RX_HOLD_MS;
+}
+
 static void ui_busy(const char *a, const char *b)
 {
     lcd_fill(0, 0, 240, 240, C_BLACK);
@@ -4685,7 +4740,15 @@ void app_frame(void)
     }
     if (lib_poll()) {                    /* M5.1: room being made (a step at a time; the screen shows it) */
         ui.redraw = 1;
+        ui.rx_until = plat_ms() + RX_HOLD_MS;
         return;
+    }
+    if (ui.rx) {                         /* M17: no next song within the hold: a clean start, the mode screen */
+        if ((int32_t)(plat_ms() - ui.rx_until) < 0)
+            return;
+        ui.rx = 0;
+        ui.view = V_MODE;
+        ui.redraw = 1;
     }
     if (ui.view == V_RESET) {            /* M10.1: FACTORY RESET DONE stays on the screen */
         player_stats.ui_view = (uint32_t)V_RESET;

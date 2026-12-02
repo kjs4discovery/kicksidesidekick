@@ -1,0 +1,25 @@
+--- a/crates/fm1-live/src/main.rs
++++ b/crates/fm1-live/src/main.rs
+@@ -371,7 +371,10 @@
+         Err(e) => { eprintln!("cannot read {}: {e}", o.bin); std::process::exit(1); },
+     };
+     usb_audio_arm(&mut m);
+-    let mut usb_host = UsbHost::start();
++    // fm1-accompaniment patch: FM1_USB_HOST_AT=MS: the host program starts at that emulated time, not at the start
++    let host_at = std::env::var("FM1_USB_HOST_AT").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
++    let mut usb_host = if host_at == 0 { UsbHost::start() } else { None };
++    let mut host_due = host_at != 0;
+     if std::env::var("FM1_BENCH_NOKEYS").is_ok() {
+         m.soc.periph.script.clear();
+     } else if script_keys(&mut m) {
+@@ -416,6 +419,10 @@
+             std::process::exit(1);
+         }
+         insns += 100_000;
++        if host_due && m.soc.periph.ms() >= host_at {
++            host_due = false;
++            usb_host = UsbHost::start();
++        }
+         if let Some(h) = usb_host.as_mut() {
+             if h.service(&mut m) {
+                 println!("usb host: exited at {} ms", m.soc.periph.ms());
