@@ -18,7 +18,7 @@ Install over 0.16.0: songs, presets and settings stay (Pop-ups is ON again after
    .venv/bin/python -I firmware/vendor/fm1-base/bsp/tools/fm1_install.py --info
    ```
 
-The plan expected that the install can be made with any mode open. That rests on the update path, which M17 did not change (it is not the song-send path) and the emulator did not test.
+The new any-mode rule is for **song commands** and works from 0.17.0 on. This install is received by 0.16.0, through the firmware update path, which M17 did not change and the emulator did not test.
 
 ## Rollback
 
@@ -30,7 +30,7 @@ The plan expected that the install can be made with any mode open. That rests on
   ```bash
   .venv/bin/python -I firmware/vendor/fm1-base/bsp/tools/fm1_install.py backups/stock-firmware/FM-1_015.fwsc
   ```
-- Code restore point: tag `pre-m17` (on adcb5ec). If the push failed (no credentials), you run:
+- Code restore point: tag `pre-m17` (on adcb5ec). The push failed (no credentials); you run:
   ```bash
   git push origin main && git push origin pre-m17
   ```
