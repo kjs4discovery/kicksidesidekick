@@ -1411,3 +1411,17 @@ Learned / measured:
 Hardware touched: none
 Questions for the planning chat: E-GUITAR's loudness after the new fuzz; which "R" was meant on BASS LAB's LISTEN screen (we removed the root label); BASS LAB's bass register now moves with the key (OK by ear?).
 Next: the user pushes, installs per docs/step-M16-install.md and tries it.
+
+2026-12-02 18:30 — Step M17 (songs install from any mode; the user's M16 notes; Part 4b splash; try-it build 0.17.0) —
+Status: done (not installed; push: see below)
+Did:
+- Part 0: plan and HANDOFF committed (ca01d05), tag pre-m17 on adcb5ec. Part 1: SEND / DELETE / WIPE / FACTORY leave the running mode first ("Receiving songs..."), then the mode screen; store.c and the USB bytes untouched. Part 2: struck / held lights, re-press gap, BOTH full bright, drums out of the visualizer, DRUM STRIP setting. Part 3: the game's six levels, Incorrect screen, no repeats, 5 in a row. Part 4: THE CIRCLE OF FIFTHS in four chapters with its own small band. Part 4b (added mid-run by the planning chat): five splash shows, new SPARKLE. Part 5: docs, host tests, tools/m17_test.py, release build twice, docs/step-M17-install.md. Judgment calls: docs/decisions-M17.md (M17-01..18).
+- Removed dead code to fit: M12's stop-time gaps and M16's player_halt_at (player.c). New emulator patch tools/patches/fm1-emu-usb-host-at.patch (FM1_USB_HOST_AT).
+Learned / measured:
+- Release image 577,496 B = 8,232 B app space free (MUST 8,192: only 40 B over), RAM 93,568 B = 4,736 B free (new 148 B), CPU worst 37 % (SYNTH). Package build/step-M17/fm1acc-0.17.0.fwsc sha256 a1542971be7e834fcfacef4770722ac49f388dc886d8001620b0a5c7f391e8dc (two builds), FM-1_84001700.
+- m17_test via the test-runner, three runs: 56/13 (test faults), 69/0, then 69/0 on the final package after two display fixes found in the screenshots. Host tests pass.
+- THEORY's key lights were never run 100 ms ahead (the plan says they were); the re-press gap ends at the heard attack. SONG LEARN has no one-frame blink.
+- Nothing dropped from the drop order.
+Hardware touched: none
+Questions for the planning chat: room for the next build (40 B margin): raise the floor question or a savings milestone first? The circle's own band (no backtracks) and its drums being on by default: OK?
+Next: the user pushes if needed, installs per docs/step-M17-install.md and tries it.
