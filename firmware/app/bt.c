@@ -322,7 +322,8 @@ static void bt_leave(void)
 /* a version of the band in half `half` of the song room: backtrack number `prog` in the style, each layer's level
  * `cplx` built (the choruses' tier above it comes from the file's energy) -> SONG_OK or SONG_E_*. The song playing is in
  * the other half and is not touched */
-static int bt_prepare(uint32_t half, uint32_t prog, uint32_t style, uint32_t cplx)
+static int32_t bt_nearest(uint32_t key);
+static int bt_prepare(uint32_t half, uint32_t prog, uint32_t style, uint32_t cplx, uint32_t key)
 {
     const uint8_t *f;
     uint32_t flen, fcrc;
@@ -338,6 +339,8 @@ static int bt_prepare(uint32_t half, uint32_t prog, uint32_t style, uint32_t cpl
     if (r == SONG_OK && s->kind != SONG_KIND_BACKTRACK)
         r = SONG_E_LAYR;
     song_comp_use(pg.on && (pg.nug == 3u || pg.nug == 0u) ? (int32_t)style : -1);   /* M13: COMPING LAB: `style` is a pattern (comp_patterns.h), the metre 4/4 */
+    if (pg.on && pg.nug == 0u)           /* M16: BASS LAB: the bass register that keeps the line on the keys in this key */
+        song_bass_window(bt_nearest(key));
     if (r == SONG_OK)
         r = song_restyle(s, PG_COMP ? 4u : BT_STYLE_OF[style], style == BT_WALTZ && !(PG_COMP) ? 3u : 4u);
     store_yield();
@@ -428,7 +431,7 @@ static int bt_load(uint32_t half)
     uint32_t l, a, b;
     int r;
     lib_release();
-    r = bt_prepare(half, bt.prog, bt.style, bt.cplx);
+    r = bt_prepare(half, bt.prog, bt.style, bt.cplx, bt.key);
     if (r) {
         app_say("BACKTRACK ERROR", song_error_name(r));
         ui.redraw = 1;
@@ -747,11 +750,11 @@ static void bt_plan(void)
     structure = use_phrase ? bt.w_structure : bt.structure;
     cplx = barc ? bt.w_cplx : bt.cplx;
     key = barc ? bt.w_key : bt.key;
-    rebuild = prog != bt.prog || style != bt.style || cplx != bt.cplx;
+    rebuild = prog != bt.prog || style != bt.style || cplx != bt.cplx || (pg.on && pg.nug == 0u && key != bt.key);
     ns = o;
     if (rebuild) {
         uint32_t h = 1u - bt.cur;
-        int r = bt_prepare(h, prog, style, cplx);
+        int r = bt_prepare(h, prog, style, cplx, key);
         if (r) {                          /* (not expected) the changes are dropped */
             app_say("BACKTRACK ERROR", song_error_name(r));
             bt.w_prog = bt.prog;

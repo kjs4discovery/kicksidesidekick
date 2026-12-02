@@ -10,6 +10,7 @@
  *      no crash, no fill; the layer is silent where the pattern has no such line
  * gen.c is included whole to reach its statics; song.c is linked. */
 #include <stdio.h>
+#include "playground.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -144,9 +145,61 @@ static uint32_t pitch_for(char ch, const struct song *s, uint32_t bar)
     return bass_pick(ch, root, fifth, third_above(root, rp, mask), nxt, bass_home(s), bass_mode(s));
 }
 
+static const char *const NUM[5] = {"bt01", "bt15", "bt20", "bt24", "bt03"};
+
+/* M16: BASS LAB's octave fit: every bass style x level x progression x key (-5..+6), with and without the small speaker's +1 octave: built with the key's
+ * window (song_bass_window, as bt_prepare), transposed, every note of the whole backtrack lies on the 27 keys of the octave pg_bass_fit chooses */
+static void fits(const char *dir)
+{
+    uint32_t f, p, lv, i, nfit = 0;
+    int32_t span = 0, key, up;
+    for (f = 0; f < 5u; f++) {
+        char path[300];
+        uint32_t n = 0;
+        uint8_t *data;
+        snprintf(path, sizeof path, "%s/%s.fm1s", dir, NUM[f]);
+        data = load(path, &n);
+        if (!data)
+            continue;
+        for (p = COMP_NCOMP; p < COMP_N; p++)
+            for (lv = 1; lv <= 3u; lv++)
+                for (key = -5; key <= 6; key++) {
+                    struct song s;
+                    int32_t lo = 127, hi = 0;
+                    int r;
+                    song_comp_use((int32_t)p);
+                    song_bass_window(key);
+                    r = song_open(&s, data, n, dec, sizeof dec);
+                    if (r == SONG_OK)
+                        r = song_restyle(&s, 4, 4);
+                    if (r == SONG_OK)
+                        r = song_build(&s, 1, lv, dec, s.layer[1].need * 8u);
+                    CHECK(r == SONG_OK, "%s %s L%u key %d: build %d", NUM[f], COMP_PATS[p].name, lv, key, r);
+                    if (r != SONG_OK)
+                        continue;
+                    for (i = 0; i < s.layer[1].var[0].count; i++) {
+                        struct song_event e;
+                        song_event_get(&s.layer[1].var[0], i, &e);
+                        if (e.status == 0x90 && e.tick < (s.bar_count - 1u) * s.bar_ticks) {
+                            lo = e.d1 < lo ? e.d1 : lo;
+                            hi = e.d1 > hi ? e.d1 : hi;
+                        }
+                    }
+                    span = hi - lo > span ? hi - lo : span;
+                    for (up = 0; up <= 12; up += 12) {
+                        int32_t o = pg_bass_fit(lo + key + up, hi + key + up, 53, -1, 3), base = 53 + 12 * o;
+                        CHECK(lo + key + up >= base && hi + key + up <= base + 26, "%s %s L%u key %d +%d: bass %d..%d does not fit (octave %d)", NUM[f], COMP_PATS[p].name, lv, key, up, lo + key + up, hi + key + up, o);
+                        nfit++;
+                    }
+                }
+        free(data);
+    }
+    song_comp_use(-1);
+    printf("BASS LAB octave fit: %u cases, widest bass line %d semitones\n", nfit, span);
+}
+
 static void built(const char *dir)
 {
-    static const char *const NUM[5] = {"bt01", "bt15", "bt20", "bt24", "bt03"};
     static const char ROW[8] = {36, 38, 37, 42, 51};            /* K S R H Y */
     uint32_t f, p, lv, i, nsong = 0;
     for (f = 0; f < 5u; f++) {
@@ -281,7 +334,7 @@ int main(int argc, char **argv)
     letters();
     letters_pd();
     if (argc > 1)
-        built(argv[1]);
+        built(argv[1]), fits(argv[1]);
     printf("comp_test: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

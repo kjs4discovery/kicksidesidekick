@@ -219,6 +219,9 @@ struct player_stats {
     uint32_t splash_seq;                  /* the splash light show's sequence (0..4) */
     uint32_t drum_fills, drum_fill_last;  /* fills and endings started; the last one's kind (1, 2, 3) */
     uint32_t arp_grid_off, lfo_sync;      /* SYNC arp: steps fired (count) and the distance (control ticks, signed) of the last from the drums' grid; the LFO's sync rate now (0 none) */
+    /* M16 (tools/m16_test.py) */
+    uint32_t rnd_seed;                    /* the random source's value at the splash's pick */
+    uint32_t key_bridges, bass_fit;       /* frames a folded key stayed lit through; BASS LAB: the keys' octave chosen (+8) | the loop's lowest << 8 | highest << 16 | notes outside << 24 */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

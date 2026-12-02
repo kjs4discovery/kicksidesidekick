@@ -8,6 +8,7 @@
  * and the celebration are this file's. One control map on every nugget: PRESETS the sound of the keys, ALGO the key, SELECT the tempo, PLAY start / stop,
  * GLO info, HOME back (held 2 s: the mode screen); K1-K4, SEQ and EDIT are the nugget's own (docs/controls.md). */
 #define PG_CELE_MS 3000u
+#define PG_BAR_H 53                      /* M16: the DO THIS bar (was 56) */
 #define PG_SWEEP_MS 1000u
 #define PG_N 4u                          /* the nuggets (M14: BASS LAB, MAKE IT SAD, CALL & RESPONSE, COMPING LAB) */
 #define COL_BLUE RGB(90, 160, 255)
@@ -361,7 +362,7 @@ __attribute__((noinline)) static void pg_celebrate(uint32_t now)
     pg.phase = PH_AHA;
     pg.goal = 1;
     pg.cele_t = now | 1u;
-    pg.rng = pg_rnd(now * 2654435761u + 77u);
+    pg.rng = rnd_next();
     pg.cele_n++;
     ui.redraw = 1;
 }
@@ -444,7 +445,7 @@ __attribute__((noinline)) static void sad_input(int32_t *d)
 __attribute__((noinline)) static void sad_lights_set(void)
 {
     if (pg.sad_lights != 3u)
-        ui.lit_keys = sounding_keys(pg.sad_lights == 0u ? L_HARM : pg.sad_lights == 1u ? L_MELODY : L_BASS);
+        ui.lit_keys = lit_in(pg.sad_lights == 0u ? L_HARM : pg.sad_lights == 1u ? L_MELODY : L_BASS, player_tick(0), 0, (int32_t)NKEYS - 1, &pg.hold);
 }
 
 /* ------------------------------------------------------------------ CALL & RESPONSE --- */
@@ -633,7 +634,7 @@ __attribute__((noinline)) static void pg_list_input(uint32_t down)
 __attribute__((noinline)) static void pg_key(uint32_t note)
 {
     if (pg.nug == NG_CALL && pg.phase != PH_HOOK && player_state() == PL_PLAYING && pg.resp) {
-        uint32_t r = pg_rnd(plat_ms() + note);
+        uint32_t r = rnd_next();
         pg.spark_x[pg.spark_n & 7u] = (uint8_t)(10u + r % 86u);
         pg.spark_y[pg.spark_n & 7u] = (uint8_t)(28u + (r >> 8) % 36u);
         pg.spark_c[pg.spark_n & 7u] = (uint8_t)(0x448u >> (note % 12u) & 1u);
@@ -689,13 +690,13 @@ static const char *pg_do_text(void)
     int st = player_state();
     if (pg.nug == NG_SAD) {
         if (st == PL_STOPPED || st == PL_PAUSED)
-            return "Press PLAY to go on";
+            return "Press PLAY to continue";
         return pg.flip ? "Turn K2 again: hear the original" : "Turn K2: hear the other mood";
     }
     if (pg.goal && st == PL_STOPPED)
         return "PLAY again, or HOME";
     if (st == PL_STOPPED || st == PL_PAUSED)
-        return "Press PLAY to go on";
+        return "Press PLAY to continue";
     if (pg.cr_over)
         return "The band plays the ending";
     if (pg.resp)
@@ -734,10 +735,11 @@ __attribute__((noinline)) static void pg_dobar(const char *t, uint16_t bg, uint1
 {
     char L[2][48];
     uint32_t n = pg_split(t, &FONT_M, 230, L), i;
-    cv_begin(240, 56, bg);
+    cv_begin(240, PG_BAR_H, bg);
     for (i = 0; i < n; i++)
-        text_in(0, 240, (56 - (int32_t)n * 25) / 2 + (int32_t)i * 25, &FONT_M, L[i], fg);
+        text_in(0, 240, (PG_BAR_H - (int32_t)n * 25) / 2 + (int32_t)i * 25, &FONT_M, L[i], fg);
     cv_blit(0, 0);
+    lcd_fill(0, PG_BAR_H, 240, 56 - PG_BAR_H, C_BLACK);   /* (M16: the 3 px gained separate the bar from what is under it) */
 }
 
 __attribute__((noinline)) static void pg_ctlbar(void)

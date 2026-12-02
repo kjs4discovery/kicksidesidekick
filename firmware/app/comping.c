@@ -22,6 +22,9 @@ static struct {
     uint8_t hp, dp, turns, lights;       /* the hands and drums in the mute mask now (they follow at the next bar); the key lights (K4, COMPING LAB) */
     uint8_t bass, turn, tp, pad_;        /* BASS LAB: it is open; K4 asks YOUR TURN; YOUR TURN is in the mute mask now */
     uint16_t cp[CL_NPROG];               /* the four backtracks' list indices (0xFFFF: not in the store) */
+    int8_t fit, pad2_[3];                /* M16: BASS LAB: the octave the fit chose (the user's OCT+- are on top of it) */
+    uint32_t fit_sig;                    /* ... for which progression, pattern, level, key and bar */
+    struct lheld hold[2];                /* M16: the lights' bridges: the bass, the harmony */
     uint32_t bar, h_g, h_t, what_until;    /* the bar the mute mask was last set in; what is on the screen (hashes); the level's "what changed" line is shown until */
 } cl;
 
@@ -39,6 +42,50 @@ static void cl_mutes(void)               /* at the bar line: the parts, the drum
     cl.dp = cl.drums;
     cl.tp = cl.turn;
     cl_apply();
+}
+
+/* M16 Part 2.4: BASS LAB: one octave for the user's keys and the lights together, so every note of the loop's bass line (this level) lies on the 27 keys.
+ * Checked at each bar and when the progression, pattern, level or key playing changes; the user's OCT- / OCT+ stay on top of it */
+static void cl_fit(uint32_t bar)
+{
+    uint32_t sig = (bt.prog | bt.style << 6 | bt.cplx << 12 | (uint32_t)bt.key << 16) ^ (bar + 1u) << 20, v, i, lo = 127u, hi = 0, out = 0, from, to;
+    const struct song_stream *st;
+    struct song_event e;
+    int32_t o;
+    if (!cl.bass || !ui.s || sig == cl.fit_sig)
+        return;
+    cl.fit_sig = sig;
+    v = player_variant_of(L_BASS);
+    if (!v || v > ui.s->layer[L_BASS].variants)
+        return;
+    st = &ui.s->layer[L_BASS].var[v - 1u];
+    from = ui.a_bar * ui.s->bar_ticks;
+    to = (ui.b_bar + 1u) * ui.s->bar_ticks;
+    for (i = 0; i < st->count; i++) {
+        uint32_t p;
+        song_event_get(st, i, &e);
+        if (e.status != 0x90u || e.tick < from || e.tick >= to)
+            continue;
+        p = player_pitch_of(L_BASS, e.d1);
+        lo = p < lo ? p : lo;
+        hi = p > hi ? p : hi;
+    }
+    if (lo > hi)
+        return;
+    o = pg_bass_fit((int32_t)lo, (int32_t)hi, KEY_LOW, -1, OCT_MAX);
+    for (i = 0; i < st->count; i++) {
+        song_event_get(st, i, &e);
+        if (e.status == 0x90u && e.tick >= from && e.tick < to) {
+            int32_t k = (int32_t)player_pitch_of(L_BASS, e.d1) - KEY_LOW - 12 * o;
+            out += k < 0 || k >= (int32_t)NKEYS;
+        }
+    }
+    if (o != cl.fit) {
+        ui.oct = clamp(ui.oct + o - cl.fit, -OCT_MAX, OCT_MAX);
+        cl.fit = (int8_t)o;
+        player_stats.keys_octave = ui.oct;
+    }
+    player_stats.bass_fit = (uint32_t)(o + 8) | lo << 8 | hi << 16 | (out > 255u ? 255u : out) << 24;
 }
 
 static void cl_set_tempo(void)
@@ -82,7 +129,8 @@ static int comp_open(void)
             pg.oct0 = (int8_t)ui.oct;
             pg.oct_set = 1;
         }
-        ui.oct = -1;
+        ui.oct = cl.fit = -1;
+        cl.fit_sig = 0;
         player_stats.keys_octave = ui.oct;
         bt_sound(PG_BASSES[0]);
     } else {
@@ -238,11 +286,11 @@ __attribute__((noinline)) static void cl_lights(void)
     if (!ui.s || tk < 0 || player_state() != PL_PLAYING || pg.phase == PH_HOOK || mode == 3u)
         return;
     if (mode != 1u && (cl.bass || !(ui.muted >> L_BASS & 1u))) {
-        b = sounding_keys(L_BASS);
+        b = lit_in(L_BASS, tk, 0, (int32_t)NKEYS - 1, &cl.hold[0]);
         ui.dim_keys = next_key(L_BASS, tk) & ~b;
     }
     if (mode < 2u && !(ui.muted >> L_HARM & 1u))
-        h = sounding_keys(L_HARM);
+        h = lit_in(L_HARM, tk, 0, (int32_t)NKEYS - 1, &cl.hold[1]);
     ui.lit_keys = mode == 1u ? h : b;
     if (mode == 0u)
         ui.mid_keys = h & ~b;
@@ -260,6 +308,7 @@ static void comp_tick(uint32_t now)
         if (cl.hp != cl.hands || cl.dp != cl.drums || cl.tp != cl.turn)
             cl_mutes();                  /* hands, drums and the turn: at the next bar line */
     }
+    cl_fit(st == PL_PLAYING ? bar : BT_NONE);
     cl_look(&v, st == PL_PLAYING);
     cl_lights();
     pg_stats();

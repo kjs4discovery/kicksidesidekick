@@ -4,6 +4,20 @@
 #pragma once
 #include <stdint.h>
 
+/* M16 Part 2.4: BASS LAB: the keys' octave o (-octmax..octmax) whose 27 keys (MIDI low + 12 o .. low + 26 + 12 o) hold the loop's bass notes lo..hi: the one
+ * nearest `want` that holds them all; if none does, the one with the fewest semitones outside */
+static inline int32_t pg_bass_fit(int32_t lo, int32_t hi, int32_t low, int32_t want, int32_t octmax)
+{
+    int32_t o, best = want, bs = 0x7FFFFFFF;
+    for (o = -octmax; o <= octmax; o++) {
+        int32_t b = low + 12 * o, under = b - lo, over = hi - (b + 26), d = o > want ? o - want : want - o;
+        int32_t s = ((under > 0 ? under : 0) + (over > 0 ? over : 0)) * 64 + d;
+        if (s < bs)
+            bs = s, best = o;
+    }
+    return best;
+}
+
 #define PG_HIT_MS 150                    /* BE THE BASS PLAYER: the root within this many ms of beat 1 counts */
 #define PG_BASS_HITS 4u                  /* good hits to bring in the next layer (chords, then melody) */
 #define PG_MOOD_BARS 4u                  /* MAKE IT SAD: bars to listen in MINOR before switching back */

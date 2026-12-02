@@ -328,9 +328,13 @@ static void harmony(const struct song *s, struct out *o)
 }
 
 /* ---------------------------------------------------------------------------- bass --- */
+/* the 12 semitones the bass's roots are placed in: E1..D#2, the bass's real octave. M16 (BASS LAB, song_bass_window): moved so that after the key's
+ * transposition the lowest root is an F, the keyboard's lowest key: then the whole line (a root's octave included) lies on the 27 keys */
+static uint8_t bass_lo = 28, bass_win;
+
 static uint32_t bass_root_pc(uint32_t pc)
 {
-    return pc >= 4u ? 24u + pc : 36u + pc;    /* E1..D#2: the bass's real octave */
+    return bass_lo + (pc + 36u - bass_lo) % 12u;
 }
 
 static uint32_t bass_root(const struct song *s, uint32_t ev)
@@ -360,7 +364,7 @@ static uint32_t bass_step(uint32_t root, uint32_t nxt, uint32_t home, uint32_t m
 
 /* a bass step's note: its letter (either case; '7' the flat 7th, M13) for the chord's root, fifth, third, the next chord's root; M14: P the key's home note, D a scale
  * step from the next root */
-static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt, uint32_t home, uint32_t mode)
+static uint32_t bass_pick0(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt, uint32_t home, uint32_t mode)
 {
     uint32_t sc = mode & 1u ? 0x5ADu : 0xAB5u, rel = (root + 12u - home % 12u) % 12u;   /* mode: bit 0 a minor file, bit 1 the blues (bass_mode) */
     switch (ch & ~0x20) {
@@ -379,6 +383,12 @@ static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third
     }
 }
 
+static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt, uint32_t home, uint32_t mode)
+{
+    uint32_t n = bass_pick0(ch, root, fifth, third, nxt, home, mode);
+    return bass_win && n < bass_lo ? n + 12u : n;   /* (M16: BASS LAB: an approach from under the window comes from above) */
+}
+
 /* the key's home note in the bass's octave: C (a major file) or A (a minor one) */
 static uint32_t bass_home(const struct song *s) { return bass_root_pc(s->key_mode == 1u ? 9u : 0u); }
 
@@ -391,7 +401,7 @@ static uint32_t bass_near(uint32_t prev, uint32_t root, uint32_t third, uint32_t
     uint32_t best = root, bd = 99u, n;
     if (!prev)
         return root;
-    for (n = 28u; n <= 45u; n++)
+    for (n = bass_lo; n <= bass_lo + 17u; n++)
         if (n % 12u == root % 12u || n % 12u == third % 12u || n % 12u == fifth % 12u) {
             uint32_t d = n > prev ? n - prev : prev - n;
             if (d < bd)
@@ -414,7 +424,7 @@ static void bass(const struct song *s, struct out *o)
         start = c.bar * bpb * PPQ + c.beat * PPQ;
         dur = c.len * PPQ;
         root = bass_root(s, c.ev);
-        fifth = root + 7u <= 40u ? root + 7u : root - 5u;
+        fifth = root + 7u <= bass_lo + 12u ? root + 7u : root - 5u;
         rootpc = song_cevt_root(s, c.ev);
         mask = song_cevt_mask(s, c.ev);
         third = root + ((mask >> ((rootpc + 3u) % 12u) & 1u) ? 3u : 4u);
@@ -599,6 +609,12 @@ static struct band_style comp_tbl;
 static uint8_t bs_held;                   /* M16: the packed style comp_tbl holds (its STYL index + 1; 0: none) */
 static uint8_t comp_on;
 
+void song_bass_window(int32_t key)       /* M16: after song_comp_use: BASS LAB's bass register for a transposition of `key` semitones (-5..+6) */
+{
+    bass_lo = (uint8_t)(29 - key);       /* F1 once transposed */
+    bass_win = 1;
+}
+
 void song_comp_use(int32_t pat)
 {
     const struct comp_pat *c;
@@ -606,6 +622,8 @@ void song_comp_use(int32_t pat)
     const char *p;
     comp_on = 0;
     bs_held = 0;
+    bass_lo = 28;
+    bass_win = 0;
     if (pat < 0 || (uint32_t)pat >= COMP_N)
         return;
     c = &COMP_PATS[pat];
@@ -634,7 +652,7 @@ void song_comp_use(int32_t pat)
 /* M14: the pitch class (0..11, in the file's key) the bass letter `ch` sounds over chord event `ev` with `nev` the next chord's (the lights of BASS LAB show it) */
 uint32_t song_bass_pc(const struct song *s, uint32_t ev, uint32_t nev, char ch)
 {
-    uint32_t root = bass_root(s, ev), fifth = root + 7u <= 40u ? root + 7u : root - 5u, rootpc = song_cevt_root(s, ev);
+    uint32_t root = bass_root(s, ev), fifth = root + 7u <= bass_lo + 12u ? root + 7u : root - 5u, rootpc = song_cevt_root(s, ev);
     uint32_t third = third_above(root, rootpc, song_cevt_mask(s, ev)), nxt = bass_root(s, nev);
     return bass_pick(ch, root, fifth, third, nxt, bass_home(s), s->key_mode == 1u) % 12u;
 }
@@ -755,7 +773,7 @@ static void bt_bass(const struct song *s, struct out *o)
         dur = c.len * PPQ;
         cend = start + dur;
         root = bass_root(s, c.ev);
-        fifth = root + 7u <= 40u ? root + 7u : root - 5u;
+        fifth = root + 7u <= bass_lo + 12u ? root + 7u : root - 5u;
         rootpc = song_cevt_root(s, c.ev);
         mask = song_cevt_mask(s, c.ev);
         third = third_above(root, rootpc, mask);

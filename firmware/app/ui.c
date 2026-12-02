@@ -20,6 +20,7 @@
 #include "mascot_gen.h"
 #include "texts_gen.h"                 /* M14: the long texts, packed (tools/texts.py): tx_get decodes one with builtin.c's bi_unpack */
 #include "builtin.h"
+#include "rnd.h"
 #include "guitar.h"
 #include "ukulele.h"
 #include "upreset.h"
@@ -210,8 +211,7 @@ static struct {
                                               * between attacks, the next chord */
     char msg[2][24];
     uint32_t msg_until;
-    uint8_t splash_seq;                  /* M15: the splash light show's sequence (0..4) */
-    uint32_t splash_rng;                 /* ... and its seed */
+    uint8_t splash_seq, splash_picked;   /* M15: the splash light show's sequence (M16: 0..8), chosen when the show starts */
     uint8_t flash_ok, splash, redraw, flashing, flash_keys, blink, tune_on, tune_off;
     uint32_t lib_seen;                   /* library.c lib_changes when the screen was last set up */
     /* what is on the screen */
@@ -249,6 +249,11 @@ static struct {
     uint8_t ind_blink, ind_on, ind_loop;   /* ind_loop (M10.1): the structure is LOOP: the indicator says LOOP, never blinks */
 } bt;
 
+/* M16 Part 2.4: two different notes that fold onto one key, one straight after the other: the key stays lit through both (lit_in, below) */
+struct lheld {
+    uint32_t keys, pitch[4];             /* the keys lit, and the pitches that lit them */
+};
+
 /* M12: THEORY PLAYGROUND's state (playground.c): the nuggets on BACKTRACK's engine (bt.on stays 1 while it runs); V_TLIST is its list, V_PLAY a nugget.
  * M14: BASS LAB (0), MAKE IT SAD (1), CALL & RESPONSE (2), COMPING LAB (3); BASS LAB and COMPING LAB are comping.c's one engine (PG_COMP) */
 enum { PH_HOOK, PH_DO_UNUSED, PH_AHA, PH_PLAY };   /* a nugget's phase: the welcome screen; (unused); the celebration; the screen */
@@ -262,6 +267,7 @@ static struct {
     uint8_t sad_minor, sad_far, resp, cr_over;   /* SAD: the song is minor; its chords leave its key a lot; CALL: the response window is open; the ending is playing */
     uint16_t sad_k, cr_idx;              /* SAD: the position in the song order (ui.fl); CALL: the next riff note to send */
     uint32_t shown, h_do, h_ctl, draw_ms;   /* the screen drawn (a hash); the bars as drawn; the picture's last time */
+    struct lheld hold;                   /* M16: MAKE IT SAD's lights' bridges */
     uint32_t cele_t, cele_n, rng;        /* the celebration's start (0: none), how many, its PRNG seed */
     uint32_t last_bar, spark_t[8], cr_note;   /* CALL: the riff note sounding (0: none) */
     uint8_t spark_x[8], spark_y[8], spark_c[8], draw_st;
@@ -844,26 +850,28 @@ static uint32_t moved(uint32_t n)
     return (uint32_t)t;
 }
 
-/* a note's key on the FM-1 (with the keys' octave), folded into its 27 keys */
-static uint32_t key_bit(uint32_t n)
+/* a note's key on the FM-1 (with the keys' octave), folded into the keys lo..hi (at least 12 of them; M16: COMPING LAB's split keyboard) */
+static uint32_t key_bit_in(uint32_t n, int32_t lo, int32_t hi)
 {
     int32_t k = (int32_t)n - KEY_LOW - 12 * ui.oct;
-    while (k < 0)
+    while (k < lo)
         k += 12;
-    while (k >= (int32_t)NKEYS)
+    while (k > hi)
         k -= 12;
     return 1u << k;
 }
 
+static uint32_t key_bit(uint32_t n) { return key_bit_in(n, 0, (int32_t)NKEYS - 1); }
+
 /* M15: the keys of the notes sounding in layer l (a muted layer: due), each its real key (key_bit, folded into the 27 once): THEORY's lights follow the
  * notes, in rhythm; the player's note-on lights it, its note-off darkens it */
-static uint32_t sounding_keys(uint32_t l)
+static uint32_t sounding_in(uint32_t l, int32_t lo, int32_t hi)
 {
     uint32_t w, m = 0;
     for (w = 0; w < 4u; w++) {
         uint32_t b = player_sounding(l, w);
         while (b) {
-            m |= key_bit(w * 32u + (uint32_t)__builtin_ctz(b));
+            m |= key_bit_in(w * 32u + (uint32_t)__builtin_ctz(b), lo, hi);
             b &= b - 1u;
         }
     }
@@ -881,6 +889,34 @@ static uint32_t next_key(uint32_t l, int32_t tk)
     if (!n || (int32_t)at - tk > (int32_t)ui.s->ppq)
         return 0;
     return key_bit(player_pitch_of(l, pick_note(L_BASS, v, n)));
+}
+
+/* M16 Part 2.4: two different notes that fold onto one key, one straight after the other: the key stays lit through both (no double flash). A key lit in
+ * the last frame, dark now, stays lit when the layer's next attack, at most a quarter of a beat away, lights it again from a pitch that was not sounding.
+ * (The same pitch again flashes again: the lights follow the rhythm.) */
+static uint32_t lit_in(uint32_t l, int32_t tk, int32_t lo, int32_t hi, struct lheld *h)
+{
+    uint32_t m = sounding_in(l, lo, hi), gone = h->keys & ~m, w, i, n, at;
+    uint8_t v[SONG_VOICING_NOTES];
+    if (gone && ui.s && tk >= 0) {
+        n = attack_notes(l, tk, 1, v, SONG_VOICING_NOTES, &at);
+        if (n && (int32_t)at - tk <= (int32_t)ui.s->ppq / 4)
+            for (i = 0; i < n; i++) {
+                uint32_t p = player_pitch_of(l, v[i]) & 127u;
+                if (!(h->pitch[p >> 5] >> (p & 31u) & 1u) && (gone & key_bit_in(p, lo, hi))) {
+                    m |= gone & key_bit_in(p, lo, hi);
+                    player_stats.key_bridges++;
+                }
+            }
+    }
+    for (w = 0; w < 4u; w++)
+        if (player_sounding(l, w))
+            break;
+    if (w < 4u)
+        for (w = 0; w < 4u; w++)
+            h->pitch[w] = player_sounding(l, w);
+    h->keys = m;
+    return m;
 }
 
 /* the voicing of chord event k for the harmony's level (L1: level 1, L2 and L3: level 2), moved to the key now */
@@ -1051,45 +1087,91 @@ static void open_play(const struct song *s)
     ui.redraw = 1;
 }
 
-/* M15: the splash light show. One of 5 sequences of about 1.5 s, picked at power-on from the timer (plat_ticks24 at app_ui_init, mixed with the
- * boot's milliseconds: the same moment of the boot differs by microseconds between power-ons), played on the 27 key lights from SPLASH_SHOW_T0 */
+/* M16 Part 2.1: the random source's seed (rnd.h): words of .noinit RAM (nothing writes them at start-up: their power-up content, or what the last run
+ * left there), the timer, and the MASTER pot's reading (its last bits move) at boot and in every frame up to the show */
+#ifdef PLAT_HOST
+static uint32_t rnd_ram[8];
+#else
+static uint32_t rnd_ram[8] __attribute__((section(".noinit")));
+#endif
+static void rnd_stir(void) { rnd_mix(plat_ticks24() ^ plat_master() << 20 ^ plat_ms() << 8); }
+
+static void rnd_boot(void)
+{
+    uint32_t i;
+    for (i = 0; i < 8u; i++)
+        rnd_mix(rnd_ram[i]);
+    for (i = 0; i < 4u; i++)
+        rnd_stir();
+}
+
+static void rnd_keep(void)               /* the next start finds other words there (a restart that keeps the RAM) */
+{
+    uint32_t i;
+    for (i = 0; i < 8u; i++)
+        rnd_ram[i] = rnd_next();
+}
+
+/* M15 / M16: the splash light show. One of 9 sequences of about 1.5 s, picked at random when it starts (SPLASH_SHOW_T0 into the splash: the boot is not
+ * delayed), on the 27 key lights */
 #define SPLASH_SHOW_T0 300u
 #define SPLASH_SHOW_MS 1500u
+#define SPLASH_SEQS 9u
 static uint32_t splash_keys(uint32_t now)
 {
     static const uint8_t ARP[8] = {7, 11, 14, 19, 23, 26, 14, 7};   /* C4 E4 G4 ... : the keys (F3 = 0) of C, E, G in octaves, the chord's keys only */
     uint32_t t, u, k, m = 0, h;
     if (now < SPLASH_SHOW_T0 || now >= SPLASH_SHOW_T0 + SPLASH_SHOW_MS)
         return 0;
+    if (!ui.splash_picked) {
+        ui.splash_picked = 1;
+        ui.splash_seq = (uint8_t)rnd_below(SPLASH_SEQS);
+        player_stats.splash_seq = ui.splash_seq;
+        player_stats.rnd_seed = rnd_next();
+        rnd_keep();
+    }
     t = now - SPLASH_SHOW_T0;
+    u = t * 52u / SPLASH_SHOW_MS;        /* 0..51: up (0..26), then down */
+    k = u < 27u ? u : 52u - u;
     switch (ui.splash_seq) {
-    case 0:                              /* a run up the keys and back down: a lit key at a time (tail of 2) */
-        u = t * 52u / SPLASH_SHOW_MS;
-        k = u < 27u ? u : 52u - u;
-        m = 7u << k >> 1;
+    case 0:                              /* up then down */
+        m = 3u << k;
         break;
-    case 1:                              /* both ends inward to the middle, then back out */
-        u = t * 28u / SPLASH_SHOW_MS;
-        k = u < 14u ? u : 27u - u;
-        m = (1u << k) | (1u << (26u - k));
+    case 1:                              /* down then up */
+        m = 3u << (25u - (k < 25u ? k : 25u));
         break;
-    case 2:                              /* a C major arpeggio climbing in octaves: only the chord's keys */
-        m = 1u << ARP[t * 8u / SPLASH_SHOW_MS];
-        break;
-    case 3:                              /* a random sparkle: about 20 keys, each lit for about 200 ms (fading out) */
+    case 2:                              /* a random sparkle across the key-bed: about 20 keys, each lit about 200 ms */
         for (u = 0; u < 20u; u++) {
-            h = (ui.splash_rng + u) * 2654435761u;
-            h ^= h >> 15;
-            k = u * 70u;                 /* the key's start */
-            if (t >= k && t < k + 220u)
+            h = rnd_hash(player_stats.rnd_seed + u);
+            if (t >= u * 70u && t < u * 70u + 220u)
                 m |= 1u << (h % 27u);
         }
         break;
-    default:                             /* a wave: a block of 3 lit keys travelling up and down twice */
-        u = t * 100u / SPLASH_SHOW_MS * 4u / 100u;   /* 0..3: the quarter */
-        k = (t * 4u % SPLASH_SHOW_MS) * 25u / SPLASH_SHOW_MS;   /* position 0..24 in the quarter */
-        k = (u & 1u) ? 24u - k : k;
-        m = 7u << k;
+    case 3:                              /* two lights from the middle out to the ends, then back to meet */
+    case 4:                              /* both ends inward, then out */
+        u = t * 28u / SPLASH_SHOW_MS;
+        k = u < 14u ? u : 27u - u;
+        if (ui.splash_seq == 3u)
+            k = 13u - k;
+        m = 1u << k | 1u << (26u - k);
+        break;
+    case 5:                              /* a chase: three lit keys, two dark between, up then down */
+        m = 0x49u << k >> 6;
+        break;
+    case 6:                              /* rain: short runs falling from the top, from random keys */
+        for (u = 0; u < 9u; u++) {
+            uint32_t from = 14u + rnd_hash(player_stats.rnd_seed + u) % 13u;
+            if (t >= u * 130u && t < u * 130u + 360u) {
+                k = (t - u * 130u) / 40u;
+                m |= 3u << (from - (k < from ? k : from));
+            }
+        }
+        break;
+    case 7:                              /* the C chord climbing in octaves */
+        m = 1u << ARP[t * 8u / SPLASH_SHOW_MS];
+        break;
+    default:                             /* the wave: a block of 3 travelling up and back */
+        m = 7u << (k * 24u / 26u);
         break;
     }
     return m & ((1u << NKEYS) - 1u);
@@ -4152,7 +4234,7 @@ static const char *legend_play(int st)
         if (st == PL_STOPPED)
             return (plat_ms() / HINT_PAGE_MS) & 1u ? "FX-LFO: pick part|again: volume" : "PLAY start|HOME setup|GLO help";
         if (st == PL_PAUSED)
-            return "PLAY go on|HOME stop|SEQ band kit|GLO help";
+            return "PLAY resume|HOME stop|SEQ band kit|GLO help";
         return "PLAY pause|HOME stop|SEQ band kit|GLO help";   /* M10.3: SEQ steps the band kit (EDIT's view is in the help) */
     }
     if (ui.tempomode_until)              /* M6 */
@@ -4177,7 +4259,7 @@ static const char *legend_play(int st)
         return "PLAY|ALGO start|K4 key|PRESETS sound";
     }
     if (st == PL_PAUSED)
-        return "PLAY go on|HOME stop|GLO help";
+        return "PLAY resume|HOME stop|GLO help";
     return "PLAY pause|HOME stop|SEQ loop|GLO help";
 }
 
@@ -4528,10 +4610,7 @@ void app_ui_init(void)
     settings_load();
     settings_marker();                   /* M10.2: Pop-ups ON after an update */
     upreset_boot();                      /* M10: the user presets (a read; never a write at start-up) */
-    ui.splash_rng = plat_ticks24() * 2654435761u ^ plat_ms() * 40503u;   /* M15: the splash light show: one of 5, at random */
-    ui.splash_rng ^= ui.splash_rng >> 13;
-    ui.splash_seq = (uint8_t)(ui.splash_rng % 5u);
-    player_stats.splash_seq = ui.splash_seq;
+    rnd_boot();                          /* M16: the random source's seed; the splash's pick when its show starts */
     ui.splash = plat_ms() < SPLASH_MS;   /* (after a restore or a resource install: no splash, straight back) */
     ui.view = ui.splash ? V_MODE : V_LIST;   /* M5: after the splash, LEARN or SYNTH (no splash: learning, as before) */
     player_stats.mode = ui.splash ? 0 : 1u;
@@ -4573,6 +4652,8 @@ static void splash_tune(uint32_t now)
 void app_frame(void)
 {
     uint32_t now = plat_ms();
+    if (ui.splash && !ui.splash_picked)
+        rnd_stir();
     if (ui.splash || ui.tune_off < ui.tune_on)
         splash_tune(now);
     if (ui.splash && now >= SPLASH_MS) { /* the splash has had its time: the list */
