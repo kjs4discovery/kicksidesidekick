@@ -18,6 +18,17 @@ static const char *const CL_LIGHTS[4] = {"BOTH", "HARMONY", "BASS", "OFF"};
 #define CL_DRUMS_PCT 60u                 /* COMPING LAB's drums play at this % of their loudness (M13: 50) */
 #define CL_SPLIT 12                      /* M16: LIGHTS BOTH: the first key of the harmony's zone */
 #define CL_BASS_PCT 50u                  /* BASS LAB: the drums and the chord comp */
+/* M18: BASS LAB's hit lights. HIT_OFFSET_MS: how long before the player's rendered position the music is heard (the audio buffer, about 9 ms) plus how long
+ * a key press takes to be seen (the key scan and the main loop, a few ms). TUNE IT ON THE UNIT: if well-timed presses flash red when late, raise it; when
+ * early, lower it */
+#define HIT_OFFSET_MS 15u
+#define HIT_FLASH_MS 150u
+static struct {
+    struct pg_hits s;
+    int32_t last, lap;                   /* the player's tick last seen; the loop's laps since the start */
+    uint32_t fl_ms;                      /* the flash: since (0: none), for how long, the step, green or red */
+    uint8_t fl_len, fl_step, fl_green, on;
+} ht;
 static struct {
     uint8_t k, hands, drums, stage;      /* the progression (0..3), BOTH / RIGHT ONLY / LEFT ONLY, drums on, the DO THIS bar's stage */
     uint8_t hp, dp, turns, lights;       /* the hands and drums in the mute mask now (they follow at the next bar); the key lights (K4, COMPING LAB) */
@@ -226,6 +237,80 @@ static void comp_input(uint32_t down, uint32_t now)
         pg_to_list();
 }
 
+/* ------------------------------------------------------------------------------ the hit lights --- */
+static void cl_flash(int32_t tick, int green, uint32_t now)
+{
+    const struct comp_pat *c = &COMP_PATS[bt.style];
+    uint32_t len = c->steps * 4u, ms = 60000u / (bt.bpm * c->steps);
+    ht.fl_step = (uint8_t)((uint32_t)(tick > 0 ? tick : 0) % ui.s->bar_ticks * len / ui.s->bar_ticks);
+    ht.fl_green = (uint8_t)green;
+    ht.fl_len = (uint8_t)(ms < HIT_FLASH_MS ? ms : HIT_FLASH_MS);
+    ht.fl_ms = now | 1u;
+    if (green)
+        player_stats.hit_green++;
+    else
+        player_stats.hit_red++;
+}
+
+/* the judge, every frame (press 0) and on a key (press 1): against the tick heard now */
+static void cl_judge(int press)
+{
+    int st = player_state();
+    uint32_t now = plat_ms(), lf = 0, lt = 0, at = 0;
+    uint8_t v[SONG_VOICING_NOTES];
+    int32_t t, h, w, a0 = -PG_NONE, a1 = -PG_NONE, len = 0, base = 0, miss, n = 0, from, q;
+    int looping, r;
+    if (!cl.bass || !cl.tp || !ui.s || (st != PL_PLAYING && st != PL_COUNT_IN)) {
+        ht.on = 0;
+        return;
+    }
+    t = player_tick(0);
+    looping = player_loop_of(&lf, &lt) && lt > lf;
+    if (looping)
+        len = (int32_t)(lt - lf);
+    if (!ht.on)
+        ht.lap = 0;
+    else if (looping && t < ht.last - len / 2)
+        ht.lap++;
+    ht.last = t;
+    h = t + ht.lap * len - ms_ticks(HIT_OFFSET_MS);
+    if (looping && h >= (int32_t)lf)
+        base = (h - (int32_t)lf) / len * len;     /* the lap heard */
+    if (h - base >= 0 && attack_notes(L_BASS, h - base, 0, v, SONG_VOICING_NOTES, &at) && (!looping || !base || at >= lf))
+        a0 = (int32_t)at + base;
+    else if (looping && base && attack_notes(L_BASS, (int32_t)lt - 1, 0, v, SONG_VOICING_NOTES, &at))
+        a0 = (int32_t)at + base - len;
+    from = player_play_from();           /* (nothing before the music's start is owed: the count-in) */
+    if (a0 < from)
+        a0 = -PG_NONE;
+    q = !base && h < from - 1 ? from - 1 : h - base;
+    if (attack_notes(L_BASS, q < 0 ? 0 : q, 1, v, SONG_VOICING_NOTES, &at) && (!looping || at < lt))
+        a1 = (int32_t)at + base;
+    else if (looping && attack_notes(L_BASS, (int32_t)lf - 1, 1, v, SONG_VOICING_NOTES, &at))
+        a1 = (int32_t)at + base + len;
+    w = ms_ticks(PG_WIN_MS);
+    if (!ht.on) {                        /* YOUR TURN begins: nothing before it is owed */
+        ht.on = 1;
+        ht.s.hit = -PG_NONE;
+        ht.s.closed = a0;
+    }
+    miss = pg_hit_frame(&ht.s, h, a0, a1, w);
+    if (miss != -PG_NONE)
+        cl_flash(miss, 0, now);
+    if (a0 != -PG_NONE && (uint32_t)a0 != player_stats.hit_due) {   /* (for the tests: the due note, and when it was heard) */
+        player_stats.hit_due = (uint32_t)a0;
+        player_stats.hit_due_ms = now - (uint32_t)((h - a0) * 60000 / (int32_t)(ui.s->ppq * player_tempo_of()));
+    }
+    if (!press)
+        return;
+    player_stats.hit_seen_ms = now;
+    r = pg_hit_press(&ht.s, h, a0, a1, w, &n);
+    if (r > 0)
+        cl_flash(n, 1, now);
+    else if (r < 0 && st == PL_PLAYING)  /* outside every window: the box under the playhead */
+        cl_flash(player_tick(PL_LEAD_BEAT_MS), 0, now);
+}
+
 /* ----------------------------------------------------------------------------- the view --- */
 /* where the music is: the bar of the loop, the step, the strings of this bar; the pattern and level playing (bt.style, bt.cplx) */
 struct cl_view {
@@ -267,7 +352,7 @@ static const char *cl_do_text(void)
         return "Play the lit keys";
     b[0] = 0;
     text_cat(b, COMP_PATS[bt.w_style].about);
-    text_cat(b, "\nTurn K4 when ready");
+    text_cat(b, "\n\1Turn K4 to try it yourself!");   /* (\1: pg_dobar draws that line smaller) */
     return b;
 }
 
@@ -307,6 +392,9 @@ static void comp_tick(uint32_t now)
             cl_mutes();                  /* hands, drums and the turn: at the next bar line */
     }
     cl_fit(st == PL_PLAYING ? bar : BT_NONE);
+    cl_judge(0);
+    if (ht.fl_ms && now - ht.fl_ms >= ht.fl_len)
+        ht.fl_ms = 0;
     cl_look(&v, st == PL_PLAYING);
     cl_lights();
     pg_stats();
@@ -315,7 +403,6 @@ static void comp_tick(uint32_t now)
         player_quiet(1u << 0 | 1u << 2, CL_BASS_PCT);
     else
         player_quiet(1u, CL_DRUMS_PCT);
-    (void)now;
 }
 
 /* ----------------------------------------------------------------------------- drawing --- */
@@ -407,6 +494,8 @@ static void cl_grid(const struct cl_view *v)
     }
     if (v->step < v->len)                /* the playhead: the column outlined */
         frame_rect(25 + (int32_t)v->step * pitch, 12, sw + 2, cl.bass ? 40 : 41, C_WHITE);
+    if (cl.bass && ht.fl_ms && ht.fl_step < v->len)   /* M18: the hit light: the box green or red, over the playhead */
+        cv_rect(25 + (int32_t)ht.fl_step * pitch, 12, sw + 2, 40, ht.fl_green ? RGB(40, 235, 70) : RGB(255, 40, 40));
     if (v->two) {                        /* a two-bar pattern: the bar playing */
         t[0] = (char)('1' + (v->bar & 1u));
         t[1] = '/';
@@ -462,7 +551,7 @@ __attribute__((noinline)) static void comp_frame(uint32_t now)
     bt_next_text(b, 236);
     a = b[0] ? b : now < cl.what_until ? v.c->what[bt.w_cplx - 1u] : cl.bass ? "" : v.c->about;   /* (what waits, else the level's what changed, else the pattern's ABOUT) */
     h = (bt.prog | bt.style << 6 | bt.cplx << 10 | bt.key << 12 | bt.bpm << 16 | (uint32_t)cl.hp << 24 | (uint32_t)cl.dp << 26 | (uint32_t)cl.k << 27 |
-         (uint32_t)playing << 29 | (uint32_t)cl.tp << 30 | (uint32_t)cl.lights << 31) ^ (v.bar + 1u) * 0x9E3779B1u ^ (v.step + 1u) * 0x85EBCA6Bu ^ (uint32_t)b[0] ^ (uint32_t)bt.sound << 20 ^ (now < cl.what_until ? 0x77u : 0u);
+         (uint32_t)playing << 29 | (uint32_t)cl.tp << 30 | (uint32_t)cl.lights << 31) ^ (v.bar + 1u) * 0x9E3779B1u ^ (v.step + 1u) * 0x85EBCA6Bu ^ (uint32_t)b[0] ^ (uint32_t)bt.sound << 20 ^ (now < cl.what_until ? 0x77u : 0u) ^ (ht.fl_ms ? (ht.fl_ms ^ (uint32_t)ht.fl_step << 24) | 1u : 0u) * 0xC2B2AE35u;
     if (ui.redraw || hd != cl.h_t) {
         pg_dobar(d, C_HI, C_BLACK);
         cl.h_t = hd;

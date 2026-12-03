@@ -55,3 +55,16 @@ No extra savings were needed.
   white). The staff: x 178-239, lines 8 px apart (E4 at y 78 of the 117 px wheel canvas), clef bitmap 8 x 44 px, sharps and
   flats 5 x 10 px, 7 px apart (seven end at x 237).
 - **M18-15** SHARPS & FLATS' scale is now played in the same octave the keys light (for F and F# an octave lower than M17).
+
+## Part 5: BASS LAB
+
+- **M18-16 COMPING LAB also opens stopped** after its welcome screen ("Press PLAY to start"), for the same reason: choose
+  first (the planning chat's call).
+- **M18-17 Boogie.** Only BOOGIE-WOOGIE uses the letters S and 7, so they are the major 6th and the flat 7th again on every
+  chord (M15's "the key's own" is gone) and T stays the chord's own 3rd. A diminished or half-diminished chord plays the line
+  with root and flat 5th only (3rd -> root, 6th -> 5th, b7 -> octave). Level 3's last note stays the lead-in a semitone under
+  the next root (that level's own feature). None of BASS LAB's five progressions has a diminished chord; the host test checks
+  one with backtrack 35. COMPING LAB's BOOGIE-WOOGIE bass follows the same rule.
+- **M18-18 Hit lights.** `HIT_OFFSET_MS` is in `firmware/app/comping.c`. Nothing before the music's start is owed (the
+  count-in); a press during the count-in can only count, never flash red. Presses are judged in the main loop, against the
+  player's rendered position minus the offset.

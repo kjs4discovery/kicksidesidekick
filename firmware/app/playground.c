@@ -729,6 +729,8 @@ __attribute__((noinline)) static void pg_list_input(uint32_t down)
 /* a key pressed (ui.c's key loop; the sound is already on): CALL & RESPONSE's response sparks */
 __attribute__((noinline)) static void pg_key(uint32_t note)
 {
+    if (pg.nug == NG_BASS && pg.phase != PH_HOOK)
+        cl_judge(1);
     if (pg.nug == NG_CALL && pg.phase != PH_HOOK && player_state() == PL_PLAYING && pg.resp) {
         uint32_t r = rnd_next();
         pg.spark_x[pg.spark_n & 7u] = (uint8_t)(10u + r % 86u);
@@ -840,8 +842,10 @@ __attribute__((noinline)) static void pg_dobar(const char *t, uint16_t bg, uint1
     char L[2][48];
     uint32_t n = pg_split(t, &FONT_M, 230, L), i;
     cv_begin(240, PG_BAR_H, bg);
-    for (i = 0; i < n; i++)
-        text_in(0, 240, (PG_BAR_H - (int32_t)n * 25) / 2 + (int32_t)i * 25, &FONT_M, L[i], fg);
+    for (i = 0; i < n; i++) {
+        int small = L[i][0] == '\1';     /* M18: a line marked so: a smaller font */
+        text_in(0, 240, (PG_BAR_H - (int32_t)n * 25) / 2 + (int32_t)i * 25 + small * 4, small ? &FONT_S : &FONT_M, L[i] + small, fg);
+    }
     cv_blit(0, 0);
     lcd_fill(0, PG_BAR_H, 240, 56 - PG_BAR_H, C_BLACK);   /* (M16: the 3 px gained separate the bar from what is under it) */
 }

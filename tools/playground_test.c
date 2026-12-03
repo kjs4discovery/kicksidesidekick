@@ -399,6 +399,70 @@ static void test_circle18(void)
     }
 }
 
+/* M18: BASS LAB's hit lights, at 100 BPM (ticks: 800 a second at 480 a beat): quarter notes, and sixteenths where the window shrinks */
+#define TMS(ms) ((int32_t)(ms) * 8 / 10)
+static void take(const int32_t *notes, uint32_t nn, const int32_t *press, uint32_t np, uint32_t *green, uint32_t *red, uint32_t *ignored)
+{
+    struct pg_hits s = {-PG_NONE, -PG_NONE};
+    int32_t ms;
+    uint32_t p = 0, i;
+    *green = *red = *ignored = 0;
+    for (ms = 0; ms < 8000; ms++) {
+        int32_t h = TMS(ms), a0 = -PG_NONE, a1 = -PG_NONE, at;
+        for (i = 0; i < nn; i++) {
+            if (TMS(notes[i]) <= h)
+                a0 = TMS(notes[i]);
+            else if (a1 == -PG_NONE)
+                a1 = TMS(notes[i]);
+        }
+        *red += pg_hit_frame(&s, h, a0, a1, TMS(100)) != -PG_NONE;
+        while (p < np && press[p] == ms) {
+            int r = pg_hit_press(&s, h, a0, a1, TMS(100), &at);
+            *green += r > 0, *red += r < 0, *ignored += !r;
+            p++;
+        }
+    }
+}
+
+static void test_hits(void)
+{
+    static const int32_t Q[6] = {1000, 1600, 2200, 2800, 3400, 4000}, E[4] = {1000, 1150, 1300, 1450};
+    int32_t pr[8];
+    uint32_t g, r, ig, k;
+    static const int32_t OFF[3] = {0, 90, -90};
+    for (k = 0; k < 3u; k++) {
+        uint32_t i;
+        for (i = 0; i < 6u; i++)
+            pr[i] = Q[i] + OFF[k];
+        take(Q, 6, pr, 6, &g, &r, &ig);
+        CHECK(g == 6u && !r && !ig, "%+d ms: %u green %u red", OFF[k], g, r);
+    }
+    for (k = 0; k < 2u; k++) {
+        int32_t off = k ? -130 : 130;
+        pr[0] = 1600 + off;
+        take(Q + 1, 1, pr, 1, &g, &r, &ig);
+        CHECK(!g && r == 2u, "%+d ms: red for the press, red for the note: %u green %u red", off, g, r);
+    }
+    pr[0] = 1000, pr[1] = 2200;                     /* a skipped note */
+    take(Q, 3, pr, 2, &g, &r, &ig);
+    CHECK(g == 2u && r == 1u, "a skipped note: %u green %u red", g, r);
+    pr[0] = 1000, pr[1] = 1300, pr[2] = 1600;        /* a press between notes */
+    take(Q, 2, pr, 3, &g, &r, &ig);
+    CHECK(g == 2u && r == 1u, "a press between: %u green %u red", g, r);
+    pr[0] = 980, pr[1] = 1040, pr[2] = 1600;         /* a second press in the window: ignored */
+    take(Q, 2, pr, 3, &g, &r, &ig);
+    CHECK(g == 2u && !r && ig == 1u, "a double press: %u green %u red %u ignored", g, r, ig);
+    CHECK(pg_hit_win(0, TMS(150), TMS(100)) == TMS(150) * 45 / 100, "the window is 45 %% of a short gap");
+    pr[0] = 1000 + 60, pr[1] = 1150 - 60, pr[2] = 1300, pr[3] = 1450 + 60;   /* sixteenths: 67 ms each side */
+    take(E, 4, pr, 4, &g, &r, &ig);
+    CHECK(g == 4u && !r, "sixteenths at +-60 ms: %u green %u red", g, r);
+    pr[0] = 1075;
+    take(E, 2, pr, 1, &g, &r, &ig);
+    CHECK(!g && r == 3u, "between two sixteenths: %u green %u red", g, r);
+    for (g = 100; g < 2000u; g++)
+        CHECK(2 * pg_hit_win(0, (int32_t)g, TMS(100)) < (int32_t)g, "two windows never meet (%u)", g);
+}
+
 static void test_circle24(void)
 {
     static const char *const ORDER = "C Am G Em D Bm A F#m E C#m B G#m F# Ebm Db Bbm Ab Fm Eb Cm Bb Gm F Dm ";
@@ -475,6 +539,7 @@ int main(void)
     test_game();
     test_circle24();
     test_circle18();
+    test_hits();
     if (fails) {
         printf("playground_test: %d FAILED\n", fails);
         return 1;

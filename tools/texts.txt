@@ -12,7 +12,7 @@ Theory nuggets are short, hands-on music lessons. Each one plays real music whil
 
 # ---------------------------------------------------------------------------------------------------- welcome screens
 @W_BASS fit=welcome
-The bass player holds the band together: it plays the chord's root and walks between chords. Pick a progression (K1) and a bass style (K2), then LISTEN to the band's bass line and watch the lit key move with it.
+The bass player holds the band together. Pick a progression (K1) and a bass style (K2), then LISTEN to the band's bass line and watch the lit key move with it.
 
 @W_BASS2 fit=welcome
 When you're ready, turn K4 to YOUR TURN: the band's bass goes quiet and the lit key shows the note to play, in time. K3 makes the line simpler or busier; GLO tells you about the style.

@@ -349,6 +349,48 @@ static inline uint32_t pg_cf_octave(uint32_t k)
     return o;
 }
 
+/* M18 Part 5: BASS LAB's hit lights (YOUR TURN): timing only. A press is on time within +-100 ms of a due bass note's attack, and never more than 45 % of
+ * the way to the neighbouring due note, so two windows never meet. Ticks; -PG_NONE: no such note. a0: the last due note at or before the heard tick h, a1
+ * the next (both counted on through the loop's laps, so each is one note) */
+#define PG_NONE 0x7FFFFFFF
+#define PG_WIN_MS 100u
+struct pg_hits {
+    int32_t hit, closed;                  /* the note a press has counted for; the last note whose window has closed (-PG_NONE: none) */
+};
+static inline int32_t pg_hit_win(int32_t a0, int32_t a1, int32_t w)
+{
+    int32_t cap = a0 == -PG_NONE || a1 == -PG_NONE ? w : (a1 - a0) * 45 / 100;
+    return cap < w ? cap : w;
+}
+/* every frame, and before a press is judged -> the note missed (its window has closed with no press), or -PG_NONE */
+static inline int32_t pg_hit_frame(struct pg_hits *s, int32_t h, int32_t a0, int32_t a1, int32_t w)
+{
+    int missed;
+    if (a0 == -PG_NONE || a0 == s->closed || h <= a0 + pg_hit_win(a0, a1, w))
+        return -PG_NONE;
+    s->closed = a0;
+    missed = s->hit != a0;
+    if (!missed)
+        s->hit = -PG_NONE;
+    return missed ? a0 : -PG_NONE;
+}
+/* a press at heard tick h -> 1 on time (*at: the note: green), 0 a second press in a window that has counted (ignored), -1 outside every window (red) */
+static inline int pg_hit_press(struct pg_hits *s, int32_t h, int32_t a0, int32_t a1, int32_t w, int32_t *at)
+{
+    int32_t win = pg_hit_win(a0, a1, w), n;
+    if (a0 != -PG_NONE && a0 != s->closed && h - a0 <= win)
+        n = a0;
+    else if (a1 != -PG_NONE && a1 - h <= win)
+        n = a1;
+    else
+        return -1;
+    *at = n;
+    if (s->hit == n)
+        return 0;
+    s->hit = n;
+    return 1;
+}
+
 #define PG_HIT_MS 150                    /* BE THE BASS PLAYER: the root within this many ms of beat 1 counts */
 #define PG_BASS_HITS 4u                  /* good hits to bring in the next layer (chords, then melody) */
 #define PG_MOOD_BARS 4u                  /* MAKE IT SAD: bars to listen in MINOR before switching back */

@@ -287,6 +287,7 @@ static void draw_pg_list(void);
 static void pg_info_draw(void);          /* M14: GLO in THEORY PLAYGROUND: the info window */
 static int comp_open(void);              /* (comping.c: M13 COMPING LAB) */
 static void comp_input(uint32_t down, uint32_t now);
+static void cl_judge(int press);          /* M18: BASS LAB's hit lights */
 static void comp_tick(uint32_t now);
 static void comp_frame(uint32_t now);
 static int circle_open(void), game_open(void);   /* (fifths.c: M16 THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME) */

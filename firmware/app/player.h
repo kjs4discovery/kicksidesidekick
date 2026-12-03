@@ -228,6 +228,9 @@ struct player_stats {
     uint32_t press_gaps, press_gap_last;  /* frames a key was dark before being struck again; the last: ticks to the attack | ticks between the two attacks << 16 */
     uint32_t game_ex;                     /* THE GAME's example: its id (root | minor << 4 | type << 5 | trick << 8) | notes << 16 | right in a row << 24 */
     uint32_t spark;                       /* the splash's SPARKLE: the most keys lit at once | lit now << 8 */
+    /* M18 (tools/m18_test.py) */
+    uint32_t hit_green, hit_red;          /* BASS LAB's hit lights: flashes of each */
+    uint32_t hit_due, hit_due_ms, hit_seen_ms;   /* the due bass note (its tick, counted through the loops) and when it was heard; when the last key was judged (ms) */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */
 extern volatile struct player_stats player_stats;

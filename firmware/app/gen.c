@@ -363,20 +363,18 @@ static uint32_t bass_step(uint32_t root, uint32_t nxt, uint32_t home, uint32_t m
 }
 
 /* a bass step's note: its letter (either case; '7' the flat 7th, M13) for the chord's root, fifth, third, the next chord's root; M14: P the key's home note, D a scale
- * step from the next root */
+ * step from the next root. M18: S and 7 are the 6th and the flat 7th again on every chord: only BOOGIE-WOOGIE uses them, and boogie follows the chord (bt_bass:
+ * a diminished or half-diminished chord keeps to its root and 5th) */
 static uint32_t bass_pick0(char ch, uint32_t root, uint32_t fifth, uint32_t third, uint32_t nxt, uint32_t home, uint32_t mode)
 {
-    uint32_t sc = mode & 1u ? 0x5ADu : 0xAB5u, rel = (root + 12u - home % 12u) % 12u;   /* mode: bit 0 a minor file, bit 1 the blues (bass_mode) */
     switch (ch & ~0x20) {
     case 'R': return root;
     case 'F': return fifth;
     case 'O': return root + 12u;
     case 'T': return third;
     case 'N': return nxt;
-    case 'S':                                 /* M13 (comp_patterns.txt only): the 6th; M15: the key's own (the scale note a 6th above the root: major, or minor where the key has it), except in the blues: the major 6th */
-        return root + (mode & 2u || sc >> ((rel + 9u) % 12u) & 1u || !(sc >> ((rel + 8u) % 12u) & 1u) ? 9u : 8u);
-    case 0x17:                                /* '7': M15: the key's own 7th (the scale note a 7th above the root), except in the blues: the dominant flat 7th */
-        return root + (mode & 2u || sc >> ((rel + 10u) % 12u) & 1u || !(sc >> ((rel + 11u) % 12u) & 1u) ? 10u : 11u);
+    case 'S': return root + 9u;               /* M13 (comp_patterns.txt only): the 6th */
+    case 0x17: return root + 10u;             /* '7' */
     case 'P': return home;
     case 'D': return bass_step(root, nxt, home, mode);
     default: return nxt - 1u;                 /* A: a semitone below the next chord's root */
@@ -392,8 +390,8 @@ static uint32_t bass_pick(char ch, uint32_t root, uint32_t fifth, uint32_t third
 /* the key's home note in the bass's octave: C (a major file) or A (a minor one) */
 static uint32_t bass_home(const struct song *s) { return bass_root_pc(s->key_mode == 1u ? 9u : 0u); }
 
-/* bass_pick's mode: bit 0 a minor file, bit 1 the blues (S and 7 keep the dominant 6th and flat 7th there; M15) */
-static uint32_t bass_mode(const struct song *s) { return (s->key_mode == 1u ? 1u : 0u) | (s->scale == SONG_SCALE_BLUES ? 2u : 0u); }
+/* bass_pick's mode: bit 0 a minor file */
+static uint32_t bass_mode(const struct song *s) { return s->key_mode == 1u; }
 
 /* M15 (BASS LAB's SMOOTH LINE, the letter V): the chord's note (root, 3rd or 5th, in any octave of the bass's range E1..A2) nearest the last chord's V note `prev`; none yet: the root */
 static uint32_t bass_near(uint32_t prev, uint32_t root, uint32_t third, uint32_t fifth)
@@ -607,7 +605,7 @@ static void drums(const struct song *s, struct out *o)
  * layer, the drum groove; levels 1..3, tier 4 = 3) instead of the style's tier table; -1: the style's again. No crashes or fills: one groove at every level. */
 static struct band_style comp_tbl;
 static uint8_t bs_held;                   /* M16: the packed style comp_tbl holds (its STYL index + 1; 0: none) */
-static uint8_t comp_on;
+static uint8_t comp_on, comp_boogie;     /* M18: the pattern's bass line is BOOGIE-WOOGIE's (it uses S) */
 
 void song_bass_window(int32_t key)       /* M16: after song_comp_use: BASS LAB's bass register for a transposition of `key` semitones (-5..+6) */
 {
@@ -620,7 +618,7 @@ void song_comp_use(int32_t pat)
     const struct comp_pat *c;
     uint32_t len, t, r, a;
     const char *p;
-    comp_on = 0;
+    comp_on = comp_boogie = 0;
     bs_held = 0;
     bass_lo = 28;
     bass_win = 0;
@@ -628,6 +626,8 @@ void song_comp_use(int32_t pat)
         return;
     c = &COMP_PATS[pat];
     len = c->steps * 4u;
+    for (p = c->lh[0]; *p; p++)
+        comp_boogie |= *p == 'S';
     comp_tbl.steps = c->steps;
     comp_tbl.beats = 4;
     for (t = 0; t < 4u; t++) {
@@ -802,6 +802,12 @@ static void bt_bass(const struct song *s, struct out *o)
                 if (ch == '-' || ch == '.')
                     continue;
                 vel = ch >= 'a' ? 68u : 88u;
+                if (comp_boogie && !(mask >> ((rootpc + 7u) % 12u) & 1u) && (mask >> ((rootpc + 6u) % 12u) & 1u)) {
+                    /* M18: boogie on a diminished or half-diminished chord: its root and 5th only (no 3rd, 6th or b7) */
+                    uint32_t c7 = (uint32_t)ch & ~0x20u;
+                    fifth = root + 6u;
+                    ch = c7 == 'T' ? 'R' : c7 == 'S' ? 'F' : c7 == 0x17u ? 'O' : ch;
+                }
                 p = (ch & ~0x20) == 'V' ? vnote : bass_pick(ch, root, fifth, third, nxt, bass_home(s), bass_mode(s));
                 t = bar0 + st * stk;
                 d = bs_hold(pat, plen, st, nsteps) * stk;

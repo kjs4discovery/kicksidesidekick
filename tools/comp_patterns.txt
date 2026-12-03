@@ -12,8 +12,8 @@
 # SIMPLE / MEDIUM / BUSY levels), and the drums are the named comping pattern's groove (the same steps and swing; no DRUMS line). Two more LH letters,
 # for this table: P the key's home note (the pedal: the tonic of the progression's key: C, or A for a minor one) and D a scale note a step (one or two
 # semitones) from the next chord's root, below it if the next root is above this one, else above it (the key's scale: major, or natural minor).
-# M15: V (SMOOTH LINE) the chord's note (root, 3rd or 5th) nearest the previous bass note, the loop's first note the root; S and 7 are the key's own 6th and 7th
-# (the scale note a 6th / 7th above the chord's root) on every progression but BLUES, where they stay the major 6th and the dominant flat 7th.
+# M15: V (SMOOTH LINE) the chord's note (root, 3rd or 5th) nearest the previous bass note, the loop's first note the root. M18: S and 7 (BOOGIE-WOOGIE) are the
+# major 6th and the flat 7th on every chord, T the chord's own 3rd; on a diminished or half-diminished chord the line keeps to the root and the 5th.
 #
 # Right hand: x chord, o softer, g ghost, - held, . rest.
 # Left hand: R root, T 3rd (a minor chord's is its minor 3rd), F 5th, O octave, A a semitone below the next chord's root,

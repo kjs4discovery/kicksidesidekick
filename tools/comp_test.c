@@ -81,8 +81,8 @@ static void tables(void)
     }
 }
 
-/* S, 7, T over all 12 roots: major (0 4 7), minor (0 3 7), dominant 7th (0 4 7 10). M15: in the blues (mode 2) S is the major 6th and 7 the dominant flat 7th; elsewhere they
- * are the key's own notes: the scale note a 6th / 7th above the root (a major file, C: C -> A B, D -> B C, E -> C D, F -> D E, G -> E F, A -> F G, B -> G A) */
+/* S, 7, T over all 12 roots: major (0 4 7), minor (0 3 7), dominant 7th (0 4 7 10). M18: S is the major 6th and 7 the flat 7th on every chord (boogie follows
+ * the chord's quality: boogie() below); T the chord's own 3rd */
 static void letters(void)
 {
     static const uint32_t MASK[3] = {0x091u, 0x089u, 0x491u};
@@ -93,20 +93,11 @@ static void letters(void)
             uint32_t root = bass_root_pc(rp), fifth = root + 7u <= 40u ? root + 7u : root - 5u, third = third_above(root, rp, mask);
             uint32_t t = bass_pick('T', root, fifth, third, root, 36u, 0);
             CHECK(t % 12u == (rp + (c == 1u ? 3u : 4u)) % 12u, "chord %u root %u: the 3rd is %u (minor chord: the minor 3rd)", c, rp, t);
-            for (mode = 0; mode < 4u; mode++) {
-                uint32_t home = bass_root_pc(mode & 1u ? 9u : 0u), sc = mode & 1u ? 0x5ADu : 0xAB5u, rel = (rp + 12u - home % 12u) % 12u;
-                uint32_t s6 = bass_pick('S', root, fifth, third, root, home, mode), s7 = bass_pick('7', root, fifth, third, root, home, mode);
-                CHECK(bass_pick('s', root, fifth, third, root, home, mode) == s6, "chord %u root %u: lower case s", c, rp);
-                if (mode & 2u) {
-                    CHECK(s6 - root == 9u && s7 - root == 10u, "blues: root %u: the 6th is +%u, the 7th +%u", rp, s6 - root, s7 - root);
-                } else if (sc >> rel & 1u) {   /* a diatonic root: both are in the key */
-                    CHECK(sc >> ((rel + s6 - root) % 12u) & 1u && (s6 - root == 8u || s6 - root == 9u), "mode %u root %u: the 6th %u is not the key's", mode, rp, s6 - root);
-                    CHECK(sc >> ((rel + s7 - root) % 12u) & 1u && (s7 - root == 10u || s7 - root == 11u), "mode %u root %u: the 7th %u is not the key's", mode, rp, s7 - root);
-                } else {                       /* (a root outside the key: the major 6th, the flat 7th) */
-                    CHECK((s6 - root == 8u || s6 - root == 9u) && (s7 - root == 10u || s7 - root == 11u), "mode %u root %u (outside the key): +%u +%u", mode, rp, s6 - root, s7 - root);
-                }
+            for (mode = 0; mode < 2u; mode++) {
+                uint32_t s6 = bass_pick('S', root, fifth, third, root, 36u, mode), s7 = bass_pick('7', root, fifth, third, root, 36u, mode);
+                CHECK(bass_pick('s', root, fifth, third, root, 36u, mode) == s6, "chord %u root %u: lower case s", c, rp);
+                CHECK(s6 - root == 9u && s7 - root == 10u, "root %u: the 6th is +%u, the 7th +%u", rp, s6 - root, s7 - root);
             }
-            CHECK(mask >> (bass_pick('7', root, fifth, third, root, 36u, 2) % 12u) & 1u || c != 2u, "dominant 7th's own 7th");
         }
 }
 
@@ -137,7 +128,7 @@ static void letters_pd(void)
 }
 
 static uint8_t dec[131072];
-static uint32_t nv, nclash;   /* V notes and S / 7 notes checked */
+static uint32_t nv;   /* V notes and S / 7 notes checked */
 static uint32_t pitch_for(char ch, const struct song *s, uint32_t bar)
 {
     uint32_t ev = song_bar_chord(s, bar), rp = song_cevt_root(s, ev), mask = song_cevt_mask(s, ev), root = bass_root_pc(rp);
@@ -196,6 +187,74 @@ static void fits(const char *dir)
     }
     song_comp_use(-1);
     printf("BASS LAB octave fit: %u cases, widest bass line %d semitones\n", nfit, span);
+}
+
+/* M18: BOOGIE-WOOGIE (BASS LAB's and COMPING LAB's) on every progression, every level, all 12 keys: each bass note is one of the chord's own boogie notes:
+ * major 1 3 5 6 b7, minor 1 b3 5 6 b7, diminished or half-diminished 1 b5. Level 3's last step in BASS LAB is its lead-in ('A'), the last bar the root */
+static void boogie(const char *dir)
+{
+    uint32_t f, p, lv, i, nn = 0, nd = 0, npat = 0;
+    int32_t key;
+    for (f = 0; f < 6u; f++) {           /* (the five progressions, and backtrack 35, MINOR 2-5-1, for its half-diminished chord) */
+        char path[300];
+        uint32_t n = 0;
+        uint8_t *data;
+        snprintf(path, sizeof path, "%s/%s.fm1s", dir, f < 5u ? NUM[f] : "bt35");
+        data = load(path, &n);
+        CHECK(data != 0, "no %s", path);
+        if (!data)
+            continue;
+        for (p = 0; p < COMP_N; p++) {
+            if (strcmp(COMP_PATS[p].name, "BOOGIE-WOOGIE"))
+                continue;
+            npat++;
+            for (lv = 1; lv <= 3u; lv++)
+                for (key = -5; key <= 6; key++) {
+                    struct song s;
+                    int r;
+                    song_comp_use((int32_t)p);
+                    if (p >= COMP_NCOMP)
+                        song_bass_window(key);
+                    r = song_open(&s, data, n, dec, sizeof dec);
+                    if (r == SONG_OK)
+                        r = song_restyle(&s, 4, 4);
+                    if (r == SONG_OK)
+                        r = song_build(&s, 1, lv, dec, s.layer[1].need * 8u);
+                    CHECK(r == SONG_OK, "%s boogie L%u key %d: build %d", path, lv, key, r);
+                    if (r != SONG_OK)
+                        continue;
+                    for (i = 0; i < s.layer[1].var[0].count; i++) {
+                        struct song_event e;
+                        uint32_t bar, ev, rpc, mk, rel, allowed;
+                        const char *lh;
+                        song_event_get(&s.layer[1].var[0], i, &e);
+                        bar = e.tick / s.bar_ticks;
+                        if (e.status != 0x90 || bar + 1u >= s.bar_count)
+                            continue;
+                        ev = song_bar_chord(&s, bar), rpc = song_cevt_root(&s, ev), mk = song_cevt_mask(&s, ev);
+                        rel = (e.d1 + 120u - rpc) % 12u;
+                        if (!(mk >> ((rpc + 7u) % 12u) & 1u) && (mk >> ((rpc + 6u) % 12u) & 1u))
+                            allowed = 1u << 0 | 1u << 6, nd++;
+                        else
+                            allowed = 1u << 0 | 1u << ((mk >> ((rpc + 3u) % 12u) & 1u) ? 3 : 4) | 1u << 7 | 1u << 9 | 1u << 10;
+                        {
+                            uint32_t len = COMP_PATS[p].steps * 4u, st = e.tick % s.bar_ticks / (480u / COMP_PATS[p].steps), sec = song_bar_section(&s, bar);
+                            uint32_t el = lv + s.energy[sec];
+                            el = el > 3u ? 3u : el;
+                            lh = comp_bar(COMP_PATS[p].lh[el - 1u], len, (bar - song_section_first(&s, sec)) % 2u);
+                            if ((lh[st] & ~0x20) == 'A')
+                                continue;
+                        }
+                        CHECK(allowed >> rel & 1u, "%s boogie %s L%u key %d bar %u: +%u over the chord", path, p >= COMP_NCOMP ? "bass" : "comp", lv, key, bar, rel);
+                        nn++;
+                    }
+                }
+        }
+        free(data);
+    }
+    song_comp_use(-1);
+    CHECK(npat == 12u && nn > 1000u && nd > 0u, "boogie: %u patterns x progressions, %u notes, %u on diminished chords", npat, nn, nd);
+    printf("boogie by chord quality: %u notes checked (%u over diminished chords)\n", nn, nd);
 }
 
 static void built(const char *dir)
@@ -271,13 +330,6 @@ static void built(const char *dir)
                                     } else if (l == 1u && pit != pitch_for(lh[st], &s, bar)) {
                                         ok = 0;
                                     }
-                                    if (l == 1u && ((lh[st] & ~0x20) == 'S' || lh[st] == '7')) {   /* M15: S and 7 never clash with the key and the chord (BLUES: the chord, the blues scale, the major 6th) */
-                                        uint32_t ev = song_bar_chord(&s, bar), rpc = song_cevt_root(&s, ev), mk = song_cevt_mask(&s, ev), hpc = s.key_mode == 1u ? 9u : 0u, pc = pit % 12u;
-                                        uint32_t rel = (pc + 12u - hpc) % 12u, inkey = (s.key_mode == 1u ? 0x5ADu : 0xAB5u) >> rel & 1u, inchord = mk >> pc & 1u;
-                                        if (s.scale == SONG_SCALE_BLUES ? !(inchord || (0x4E9u >> rel & 1u) || pc == (rpc + 9u) % 12u) : !(inkey || inchord))
-                                            ok = 0;
-                                        nclash++;
-                                    }
                                     if (l == 0u) {
                                         const char *q;
                                         uint32_t rowi = 99;
@@ -325,7 +377,7 @@ static void built(const char *dir)
         free(data);
     }
     song_comp_use(-1);
-    printf("%u builds checked; %u V notes (chord tone, a 4th at most from the last V) and %u S / 7 notes (no clash) among them\n", nsong, nv, nclash);
+    printf("%u builds checked; %u V notes (chord tone, a 4th at most from the last V) among them\n", nsong, nv);
 }
 
 int main(int argc, char **argv)
@@ -334,7 +386,7 @@ int main(int argc, char **argv)
     letters();
     letters_pd();
     if (argc > 1)
-        built(argv[1]), fits(argv[1]);
+        boogie(argv[1]), built(argv[1]), fits(argv[1]);
     printf("comp_test: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
