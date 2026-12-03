@@ -2,7 +2,7 @@
 <!-- Copyright: The KickSide author -->
 # KickSide - Your Musical SideKick: controls reference
 
-**For firmware 0.17.0 (a try-it build). controls.md is the history.** M17: songs install from any mode, THE CIRCLE OF FIFTHS in four chapters, THE MAJOR/MINOR GAME's six levels, new THEORY key lights, SIMPLE SYNTH's DRUM STRIP setting, five splash light shows. M16: THE CIRCLE OF FIFTHS and THE MAJOR/MINOR GAME, SIMPLE SYNTH's drum strip and SYNTHWAVE extras, a new fuzz, BASS LAB / COMPING LAB / CALL & RESPONSE / MAKE IT SAD changes. M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
+**For firmware 0.18.0 (a try-it build). controls.md is the history.** M18: the built-in backtracks are made on the FM-1, welcome screens go on with PLAY only, THE MAJOR/MINOR GAME answers on OCT- / OCT+ with eight levels, THE CIRCLE OF FIFTHS at twice the speed with voice leading and a staff, BASS LAB's hit lights, a Good job chime. M17: songs install from any mode, THE CIRCLE OF FIFTHS in four chapters, THE MAJOR/MINOR GAME's six levels, new THEORY key lights, SIMPLE SYNTH's DRUM STRIP setting, five splash light shows. M16: THE CIRCLE OF FIFTHS and THE MAJOR/MINOR GAME, SIMPLE SYNTH's drum strip and SYNTHWAVE extras, a new fuzz, BASS LAB / COMPING LAB / CALL & RESPONSE / MAKE IT SAD changes. M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
 `learn_jobs`, the legends, the settings rows, the pop-up texts), not from controls.md. Every control is named as printed on the
 panel. No screenshots.
 
@@ -15,11 +15,13 @@ The keys are the 13 keys below the screen.
 | Control | Does |
 |---|---|
 | MASTER | the volume |
-| OCT- / OCT+ | the keys' octave, 3 down to 3 up (the message line says "OCTAVE 1") |
+| OCT- / OCT+ | the keys' octave, 3 down to 3 up (the message line says "OCTAVE 1"); lit when the octave is below / above 0, in every mode (SIMPLE SYNTH too, M18); THE MAJOR/MINOR GAME uses them as answers |
 | keys | play (the sound depends on the mode: below; on the mode screen: PARKER) |
 | GLO | the help for this screen (SONG LEARN and BACKTRACK; SYNTH has its own); GLO again on the help: the settings; any other button on the help: back |
 | HOME, a tap (released within 2 s) | up one level (below); from a mode's first screen, to the mode screen |
 | HOME, held 2 s | straight to the mode screen from any screen except the mode screen and the WIPE question; the song stops |
+
+A knob turned where it has no job is thrown away: it never waits for the next screen (M18).
 
 A button with no job on a screen opens a small box "NOT IMPLEMENTED" (any button closes it, or 2.5 s) - unless **Pop-ups** is OFF
 (then it does nothing). The encoders never open it. HOME never opens it.
@@ -31,7 +33,7 @@ The first screen after the splash (the logo for 4 s, with the firmware version a
 
 | Control | Does |
 |---|---|
-| SELECT | move the cursor: SONG LEARN ("Play with a song"), BACKTRACK ("jam over a band"), THEORY PLAYGROUND ("4 nuggets": the count follows the nuggets there are), SIMPLE SYNTH ("a simple synth & drums") |
+| SELECT | move the cursor: SONG LEARN ("Play with a song"), BACKTRACK ("Jam with a band"), THEORY PLAYGROUND ("6 nuggets": the count follows the nuggets there are), SIMPLE SYNTH ("Synth & drums") |
 | keys | play the stock preset PARKER (four voices) |
 | PLAY or EDIT | start the mode |
 | other encoders | nothing (their turns are dropped) |
@@ -180,7 +182,7 @@ The settings are the same rows as in SONG LEARN.
 
 A song **send**, **delete**, store wipe or factory reset is taken **in every mode** and on the mode screen. Whatever plays stops, the screen says "Receiving songs..." and then the result ("SONG STORED", "SONG DELETED"); 2.5 s after the last command the **mode screen** comes (a factory reset keeps its "SWITCH OFF AND ON"). No button or knob is read meanwhile. `fm1song list` changes nothing on the screen. (0.16.0 and older refuse a send in SYNTH, BACKTRACK, THEORY and on the mode screen.)
 
-## THEORY PLAYGROUND (for firmware 0.17.0, a try-it build)
+## THEORY PLAYGROUND (for firmware 0.18.0, a try-it build)
 
 Short, hands-on music lessons ("nuggets"): the band plays real music while you turn a knob or play the lit keys, nothing is scored, a miss costs nothing. It runs on BACKTRACK's engine; BACKTRACK's choices are kept and given back when you leave. The wording of every info window and welcome screen is `tools/texts.txt` (edit it, rebuild).
 
@@ -199,7 +201,9 @@ It opens in **ALL NUGGETS**. The first row is "What are theory nuggets?" (PLAY: 
 
 ### The welcome screen and the info window
 
-Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "Press PLAY to continue"; the text is in the biggest font that fits (M15). BASS LAB's has two pages (PLAY turns the first). PLAY starts the band; any other control (but HOME and GLO) leaves the welcome screen for the nugget's screen and does its job. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
+Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "Press PLAY to continue"; the text is in the biggest font that fits (M15). BASS LAB's has two pages (PLAY turns the first). **M18: only PLAY goes on**, HOME leaves and GLO opens the info; knobs, keys and other buttons do nothing. PLAY starts the band, except in BASS LAB and COMPING LAB, which open **stopped** ("Press PLAY to start"), so you can choose first. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
+
+**The Good job chime (M18):** with THE MAJOR/MINOR GAME's "Good job!" and CALL & RESPONSE's "Great job!" a celesta plays the home note's major chord 1-3-5-8, an octave above middle C, after the music has stopped.
 
 ### BASS LAB (PLAY ALONG)
 
@@ -218,11 +222,15 @@ Hear a bass line, then play it. Five progressions (POP, 50S, MINOR, JAZZ, BLUES)
 | PLAY | start / stop |
 | GLO | the style's info window |
 
-The screen: the DO THIS bar (LISTEN: the style's line, e.g. "Play the chord's root.", and "Turn K4 when ready"; YOUR TURN: "Play the lit keys"), the settings, the chord strip (with the Roman numerals; a line label "1/3" for the 12-bar blues), **one row of squares for the bass line** (the root unlabelled since M16; 3, 5, 8 octave, A approach, 6, b7, P the key's home note; the playhead outlined) and the controls bar. **Lights, always:** the bass note due now bright, the next one dim (100 ms ahead).
+The screen: the DO THIS bar (stopped: "Press PLAY to start"; LISTEN: the style's line, e.g. "Play the chord's root.", and below it, smaller, "Turn K4 to try it yourself!"; YOUR TURN: "Play the lit keys"), the settings, the chord strip (with the Roman numerals; a line label "1/3" for the 12-bar blues), **one row of squares for the bass line** (the root unlabelled since M16; 3, 5, 8 octave, A approach, 6, b7, P the key's home note; the playhead outlined) and the controls bar. **Lights, always:** the bass note due now bright, the next one dim (100 ms ahead). The squares count **1 e & a 2 e & a 3 e & a 4 e & a** (a swung style: 1 . a ...; a two-bar one 1-4 in each bar).
+
+**Hit lights (M18, YOUR TURN), a guide only, nothing scored or saved.** A press within **+-100 ms** of a due bass note's attack (never more than 45 % of the way to its neighbour) flashes that note's square **green**; a note whose window closes with no press flashes **red**, and so does the square under the playhead for a press outside every window. Any key counts. A second press in a window that counted is ignored. The timing constant `HIT_OFFSET_MS` is in `firmware/app/comping.c`.
+
+**BOOGIE-WOOGIE (M18)** follows each chord: major 1 3 5 6 b7 6 5 3, minor 1 b3 5 6 b7 6 5 b3, a diminished chord its root and flat 5th only (level 3 still ends on a lead-in).
 
 ### CALL & RESPONSE (PLAY ALONG)
 
-A 12-bar blues (backtrack 20, SHUFFLE, 92 BPM), three choruses (36 bars) and the ending bar, then the celebration. In every 4-bar line bars 1-2 are the **call**: a 2-bar riff on a GM **harmonica** (M16: 12 riffs; each chorus draws two at random, not yet used in this run while there are such: calls 1 and 2 play the first, call 3 the second; a new run, a new draw); bars 3-4 are your **response** on your own sound (default E-SITAR). The riffs are `RIFF` in `firmware/app/playground.c`. **Lights:** during the call the riff's notes as they play (M17: before the same note comes again its light goes dark about 80 ms); during the response the blues scale with the blue notes (b3, b5, b7) brighter. DO THIS: "LISTEN to the call" / "Get ready..." (one beat) / "YOUR TURN: answer with the lit keys". The picture: two speech bubbles (BAND, YOU; your notes spark) and CHORUS n/3.
+A 12-bar blues (backtrack 20, SHUFFLE, 92 BPM), three choruses (36 bars) and the ending bar, then the celebration. In every 4-bar line bars 1-2 are the **call**: a 2-bar riff on a GM **harmonica** (M16: 12 riffs; each chorus draws two at random, not yet used in this run while there are such: calls 1 and 2 play the first, call 3 the second; a new run, a new draw); bars 3-4 are your **response** on your own sound (default **SYNC SCREAM**, M18; no arpeggio or hold; your keys 10 % louder against the band). The riffs are `RIFF` in `firmware/app/playground.c`. **Lights:** during the call the riff's notes as they play (M17: before the same note comes again its light goes dark about 80 ms); during the response the blues scale with the blue notes (b3, b5, b7) brighter. DO THIS: "LISTEN to the call" / "Get ready..." (one beat) / "YOUR TURN: answer with the lit keys". The picture: two speech bubbles (BAND, YOU; your notes spark) and CHORUS n/3.
 
 | Control | Does |
 |---|---|
@@ -244,7 +252,9 @@ Pick a song, then switch it between major and minor. **Eight songs (M15), in thi
 | K3 | the band's complexity, harmony, bass and drums together: SIMPLE (harmony 1, bass 1, drums 1), MEDIUM (3, 2, 2), BUSY (5, 4, 3), limited to what the song has |
 | K4 | the key lights: HARMONY (default: the keys of the voicing sounding), MELODY, BASS, OFF: the exact keys of the layer's notes, in rhythm; struck and held as below (M17) |
 | PRESETS, ALGORITHM, SELECT | the sound of your keys, the key, the tempo |
-| PLAY | start / stop |
+| PLAY | start / stop (M18: the song plays **once** and stops; "Press PLAY to hear it again" starts it from the top; K2 works while stopped too) |
+
+Under the title a thin line, then **LEVEL** and **LIGHTS** with their values.
 
 ### COMPING LAB (RHYTHM)
 
@@ -266,39 +276,40 @@ How a pianist plays behind a band, to hear and to see: no goal. The band is one 
 
 **Struck and held (M17, also BASS LAB and MAKE IT SAD):** a note **held** in the pattern is full bright for its whole length; one **struck and not held** is full for its attack (120 ms, or the step if shorter) and then **half bright** until the next attack, a chord change or a bar. A lit key that is struck again goes **dark about 80 ms before** (less when the notes come faster: never more than half the time between them). The screen: the DO THIS bar ("SEQ adds drums" only while they are off), the settings (progression, key, tempo, drums; pattern, level, hands, lights), the chord strip (chord names with their Roman numerals; "1/3" for the blues), the rhythm grid (**RH** and **LH** rows of 16 squares, 12 for a swung pattern: a bright square where a note starts, lighter where it is held, an outline for a rest, a dot for a ghost; the left hand's squares carry the degree; the column playing outlined; "BAR 1/2" for a two-bar pattern), the pattern's about line (a change that waits shows "NEXT: ..." there, bigger) and the controls bar. The patterns are in `tools/comp_patterns.txt` (edit them by ear; `tools/comp_patterns.py` makes the firmware's table).
 
-### THE CIRCLE OF FIFTHS (HARMONY, M17: four chapters)
+### THE CIRCLE OF FIFTHS (HARMONY, M17: four chapters; M18)
 
-The wheel: major keys on the outer ring, clockwise from the top C G D A E B F# Db Ab Eb Bb F, their relative minors on the inner ring, an outline circle round each ring. The current key glows (outer ring: major; inner ring: minor). The nugget has its own small band (piano, bass, drums); it needs no backtracks.
+The wheel: major keys on the outer ring, clockwise from the top C G D A E B F# Db Ab Eb Bb F, their relative minors on the inner ring, an outline circle round each ring. The current key glows (outer ring: major; inner ring: minor). The nugget has its own small band (piano, bass, drums); it needs no backtracks. **M18: a chord lasts 2 beats; the scale plays in eighths.**
 
 | Control | Does |
 |---|---|
 | K1 | the **chapter** (1-4; starts on 1) |
 | ALGORITHM | the key, through all 24 in wheel order, each major then its relative minor: C, Am, G, Em, D, Bm, A, F#m, E, C#m, B, G#m, F#, Ebm, Db, Bbm, Ab, Fm, Eb, Cm, Bb, Gm, F, Dm; whatever plays starts over in it |
-| K2, K3 | chapter 2 only |
+| K2, K3 | chapters 2 and 4 |
 | PRESETS, SELECT | your sound, the tempo (60-160, starts at 100) |
 | SEQ | the drums on / off (on at the start) |
 | PLAY | start / stop; GLO the chapter's info window; HOME the list |
-| K4 (and K2, K3 outside chapter 2) | no job |
+| K4 (and K2, K3 in chapters 1 and 3) | no job |
 
-1. **CHORDS OF THE KEY.** PLAY plays the key's 7 chords **once**, a bar each (I ii iii IV V vi vii; minor i ii III iv v VI VII). Each chord lights its keys, its spot on the wheel turns white and a tag beside the wheel shows its Roman numeral; the diminished chord, which is not on the wheel, shows in a small box ("vii  B dim").
-2. **KEY CHANGES.** A 4-bar I-IV-V-I (minor: i-iv-V-i), then a **jump**, and the progression again in the new key. **K2 JUMP** -6 ... +6 notches (minus: counter-clockwise; 0: none). **K3 LAND ON** MAJOR (the major key K2 notches away) / RELATIVE MINOR (that key's inner-ring minor) / PARALLEL MINOR (the minor key on that major's home note). An arrow shows each jump and the banner names it for 4 s ("C -> G / 1 notch, smooth", "C -> Am / relative minor", "C -> Cm / parallel minor").
-3. **RELATIVE MINOR** (listen). A line links the major key and its relative minor. The 7 shared notes are lit at the middle level in every octave, the section's home note full. PLAY alternates 4 bars in the major (I-V-vi-IV) with 4 in the minor (i-VI-III-VII); the home note flashes on each section's first beat and the glow moves between the rings.
-4. **SHARPS & FLATS.** Turning ALGORITHM shows the key's count (big) and lists the sharps or flats in order; a minor key adds "same as ... major"; between relatives: "no change: same notes". The scale is lit; the note just added or removed blinks 3 times (a removed one: the natural that replaces it). PLAY plays the scale up once.
+1. **CHORDS OF THE KEY.** PLAY plays the key's 7 chords **once** (I ii iii IV V vi vii; minor i ii III iv v VI VII). The first in root position, each next one in the **inversion that moves least** from the one before; all inside the keys, which light exactly what plays. The chord's spot on the wheel turns white with a tag showing its Roman numeral; the diminished chord shows in a small box ("vii  B dim").
+2. **KEY CHANGES.** I-IV-V-I (minor: i-iv-V-i) in 2 bars, then a **jump**, and the progression again in the new key, voice-led across the jump. **K2 JUMP** -6 ... +6 notches; **K3 LAND ON** MAJOR / RELATIVE MINOR / PARALLEL MINOR. With MAJOR, K2 has no 0; with a minor landing 0 is allowed (C -> Am, C -> Cm); turning K3 to MAJOR at 0 sets +1. The chapter opens at +1, MAJOR. The banner: "K2: Change jump size / K3: Change jump tonality"; after a jump it names the change for 4 s.
+3. **RELATIVE MINOR.** PLAY plays I-IV-V-I in the major (the left margin: "MAJOR", the four chords with their numerals, the sounding one on white), **a bar of silence**, then i-iv-v-i in the relative minor (the right margin: "MINOR"; the left stays), and **stops**. PLAY again; ALGORITHM changes the key and clears both columns (during playback: starts over). On a minor key the relative major comes first. The 7 shared notes are lit, the side's home note full.
+4. **SHARPS & FLATS.** ALGORITHM (all 24 keys), **K2** round the major keys, **K3** round the minor keys (one notch a click, from where the wheel is). Left: the count; right: a **staff** with a treble clef and the key's sharps or flats in their places. **The keys light one octave of the scale**, home note to home note; the new note blinks 3 times (between relatives: nothing). PLAY plays that octave up once.
 
-### THE MAJOR/MINOR GAME (HARMONY, M17: six levels)
+### THE MAJOR/MINOR GAME (HARMONY, M18: eight levels)
 
-A short example in a random key, major or minor (never the same answer 4 times running, never the same example twice in a row). **A key on the left half (F3-E4) answers MAJOR, on the right half (F4-G5) MINOR**; both halves are lit; the keys make no sound. Right: fireworks and "Good job!"; every 5th right answer in a row adds "5 in a row! Try a harder level (K3)" (at MIX: "5 in a row! You've got it."). Wrong: the "Incorrect, please try again" screen (2 s), then the same example; the count starts over. No score.
+A short example in a random key, major or minor (never the same answer 4 times running, never the same root twice in a row). **OCT- answers MAJOR, OCT+ MINOR** (both lit while an answer is awaited; the keys' octave does not change); the piano keys neither answer nor sound and stay dark. The screen names the root each round ("Root: C", never major or minor). Right: fireworks, **"Good job!"** with what was played ("F major 7", "A minor"), a second line when not plain block root position ("2nd inversion, broken"), the chime; every 5th right answer in a row adds "5 in a row! Try a harder level (K1)" (at EVERYTHING: "You've got it."). Wrong: the "Incorrect, please try again" screen (2 s), then the same example; the count starts over. No score.
 
 | Control | Does |
 |---|---|
-| K3 | the level: **1 CHORDS** (a block triad, root position, 2 s), **2 BROKEN CHORDS** (the triad a note at a time, up or down, about 1 1/2 octaves), **3 SEVENTHS** (maj7 or 7 / m7, block or broken, any inversion), **4 COLOUR CHORDS** (6, add9, maj9 / m6, m(add9), m9, spread over about 2 octaves), **5 SCALES** (major or natural minor, up, or up and back), **6 MIX** (any of these, any register and inversion) |
+| K1 | the level (stops at the first and the last): **1 CHORDS (ROOT)**, **2 CHORDS (INVERSIONS)**, **3 BROKEN CHORDS** (arpeggio up or down, 2+1, 1+2 or Alberti), **4 7THS (ROOT)** (maj7 or 7 / m7), **5 7THS (INVERSIONS)** (block or broken), **6 COLOR CHORDS** (6, add9, maj9 / m6, m(add9), m9; spread wide), **7 SCALES** (major or natural minor, up, or up and back), **8 EVERYTHING** (any of 1-7, any register) |
+| OCT- / OCT+ | MAJOR / MINOR |
 | PLAY | the example again (on the welcome screen: the first one) |
 | GLO | the info window; HOME the list |
 | other knobs | no job |
 
 ## SIMPLE SYNTH (M14: it was SYNTH)
 
-The keys play a synthesizer with 35 stock presets and 30 places for your own (U01-U30). The mode screen says "a simple synth & drums".
+The keys play a synthesizer with 35 stock presets and 30 places for your own (U01-U30). The mode screen says "Synth & drums".
 
 ### The main screen
 
@@ -354,7 +365,7 @@ confirmations and errors ("SAVED U05", "NOT SAVED"), questions, warnings, FACTOR
 
 ## Built-in songs
 
-From 0.10.5 the firmware itself holds the starter library, `songs/library.txt`: **15 songs and 42 backtracks**, packed small inside the firmware (about 26 KB). They are
+From 0.10.5 the firmware itself holds the starter library, `songs/library.txt`: **15 songs and 42 backtracks**. M18: the songs are packed in the firmware (about 9 KB); the backtracks are **generated** on the FM-1 from their table (docs/backtrack-generator.md), byte for byte the same files. They are
 a second source beside the song store, so a **new FM-1, or one after a factory reset, already has them**: SONG LEARN lists the 15 songs and BACKTRACK the 42 backtracks,
 folders and categories as for any song, and they open and play exactly like a sent song. Private songs are never built in.
 

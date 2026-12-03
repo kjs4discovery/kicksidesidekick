@@ -1326,3 +1326,15 @@ The current controls are in docs/reference.md; this is what M17 changed, for the
 - **THE CIRCLE OF FIFTHS:** four chapters on K1 (CHORDS OF THE KEY, KEY CHANGES, RELATIVE MINOR, SHARPS & FLATS), ALGORITHM through 24 keys; RIDE IT HOME is gone.
 - **SIMPLE SYNTH:** the drums move no view (SYNTHWAVE's kick flash is gone); a setting DRUM STRIP ON / OFF.
 - **Splash:** five light shows; a new sparkle.
+
+## M18 (0.18.0: room made, the user's M17 notes; docs/plan-M18.md; decisions docs/decisions-M18.md)
+
+The current controls are in docs/reference.md; this is what M18 changed, for the history. A try-it build: not for the Hub or the website.
+
+- **The built-in backtracks are generated on the FM-1** (the same 57 items, the same files); 16 KB of app space freed.
+- **Everywhere:** unused knob turns are thrown away on every screen; welcome screens go on with PLAY only (HOME, GLO also work); SIMPLE SYNTH's OCT lights; the labs' grid counts 1 e & a; "Jam with a band", "Synth & drums".
+- **THE MAJOR/MINOR GAME:** OCT- = MAJOR, OCT+ = MINOR, keys dark and silent; K1 = level, no wrap; eight levels; "Root: C"; "Good job!" names the chord.
+- **THE CIRCLE OF FIFTHS:** 2 beats a chord; voice leading; K2 skips 0 with MAJOR; RELATIVE MINOR: I-IV-V-I, a silent bar, i-iv-v-i, once, both columns; SHARPS & FLATS: K2 / K3 rings, a staff, one lit octave.
+- **BASS LAB (and COMPING LAB):** open stopped; "Turn K4 to try it yourself!"; boogie by chord quality; green / red hit lights in YOUR TURN.
+- **CALL & RESPONSE:** a new welcome text, SYNC SCREAM, the keys 10 % louder. **MAKE IT SAD:** plays once; LEVEL and LIGHTS under the title.
+- **A Good job chime.**
