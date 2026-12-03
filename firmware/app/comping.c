@@ -143,15 +143,12 @@ static int comp_open(void)
     return 0;
 }
 
-static uint32_t comp_input(uint32_t down, uint32_t now)
+static void comp_input(uint32_t down, uint32_t now)
 {
     int32_t d[NE], e, st = player_state();
-    uint32_t used = 0, lo = cl.bass ? COMP_NCOMP : 0u, cnt = cl.bass ? COMP_N - COMP_NCOMP : COMP_NCOMP;
-    for (e = 0; e < (int32_t)NE; e++) {
+    uint32_t lo = cl.bass ? COMP_NCOMP : 0u, cnt = cl.bass ? COMP_N - COMP_NCOMP : COMP_NCOMP;
+    for (e = 0; e < (int32_t)NE; e++)
         d[e] = plat_enc((uint32_t)e);
-        used |= d[e] != 0;
-    }
-    used |= (down & (1u << B_PLAY | 1u << B_SEQ | 1u << B_EDIT)) != 0;
     if (d[EN_K1]) {                      /* K1: the progression (the next one the store has) */
         uint32_t k = cl.k;
         int32_t n = d[EN_K1];
@@ -227,7 +224,6 @@ static uint32_t comp_input(uint32_t down, uint32_t now)
     }
     if (down >> B_HOME & 1u)
         pg_to_list();
-    return used;
 }
 
 /* ----------------------------------------------------------------------------- the view --- */
@@ -394,7 +390,7 @@ static void cl_grid(const struct cl_view *v)
     cv_begin(240, 55, C_BLACK);
     for (i = 0; i < v->len; i++) {
         int32_t x = 26 + (int32_t)i * pitch;
-        t[0] = BEAT[tri * 4u + i % v->c->steps];
+        t[0] = i % v->c->steps ? BEAT[tri * 4u + i % v->c->steps] : (char)('1' + i / v->c->steps % 4u);   /* M18: the beat counted, 1..4 in each bar */
         cv_text(x + (sw - text_w(&FONT_T, t)) / 2, 0, &FONT_T, t, i % v->c->steps ? C_DIM : C_WHITE);
         if (cl.bass) {                   /* BASS LAB: one row, the bass line, bigger */
             cl_square(x, 13, sw, 38, 1, v->lh[i], i == v->step, !cl.tp);

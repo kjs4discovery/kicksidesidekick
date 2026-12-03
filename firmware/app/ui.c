@@ -286,7 +286,7 @@ static void pg_tick(uint32_t now);
 static void draw_pg_list(void);
 static void pg_info_draw(void);          /* M14: GLO in THEORY PLAYGROUND: the info window */
 static int comp_open(void);              /* (comping.c: M13 COMPING LAB) */
-static uint32_t comp_input(uint32_t down, uint32_t now);   /* (returns: a control other than HOME / GLO was used) */
+static void comp_input(uint32_t down, uint32_t now);
 static void comp_tick(uint32_t now);
 static void comp_frame(uint32_t now);
 static int circle_open(void), game_open(void);   /* (fifths.c: M16 THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME) */
@@ -1871,10 +1871,8 @@ static void popup_open(uint32_t b)
 /* free: the buttons with no job now. 1: the pop-up has this input (open now, or just closed) */
 static int popup_input(uint32_t down, uint32_t free, uint32_t now)
 {
-    uint32_t b, e;
+    uint32_t b;
     if (ui.popup) {
-        for (e = 0; e < NE; e++)
-            (void)plat_enc(e);           /* (dropped) */
         if (down || (int32_t)(now - ui.popup_until) >= 0) {
             ui.popup = 0;
             player_stats.popup_open = 0;
@@ -2031,14 +2029,13 @@ static uint32_t held_ms(uint32_t t, uint32_t now)
     return (int32_t)(now - t) > 0 ? now - t : 0u;
 }
 
-static void input(void)
+static void input_frame(void)
 {
     uint32_t keys = plat_keys(), btn = plat_buttons(), down = btn & ~ui.buttons, k, now = plat_ms(), keys_new;
+    int welcome;
     if (ui.view == V_RESET)              /* M10.1: after a FACTORY RESET: switch off and on (nothing is read) */
         return;
     if (ui.rx) {                         /* M17: songs arriving: nothing is read (the mode screen's synth must not take the song buffer) */
-        for (k = 0; k < NE; k++)
-            (void)plat_enc(k);
         ui.keys = keys;
         ui.buttons = btn;
         return;
@@ -2085,12 +2082,17 @@ static void input(void)
         ui.buttons = btn;
         return;
     }
+    welcome = pg.on && ui.view == V_PLAY && pg.phase == PH_HOOK;
     keys_new = keys & ~ui.keys;          /* M14: the keys pressed this frame (the About page and the info windows close on one) */
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
             uint8_t note = (uint8_t)(KEY_LOW + (int32_t)k + 12 * ui.oct);
             ui.key_note[k] = note;
+            if (welcome) {               /* M18: a nugget's welcome screen: the keys do nothing */
+                ui.key_route[k] = 2;
+                continue;
+            }
             ui.key_route[k] = (uint8_t)(bt.on || lm_active());   /* M10.3: SONG LEARN's melody preset plays on the keys too */
             if (pg.on && pg.nug == 5u && ui.view == V_PLAY && pg.phase != PH_HOOK) {   /* M16: THE MAJOR/MINOR GAME: a key is an answer and makes no sound */
                 ui.key_route[k] = 2;
@@ -2121,6 +2123,8 @@ static void input(void)
         lights();
         return;
     }
+    if (welcome)                         /* M18: ... only PLAY (on), HOME (leave) and GLO (the info) do anything; the knobs' turns are dropped */
+        down &= 1u << B_PLAY | 1u << B_HOME | 1u << B_GLO;
     if (vpop.open && (down || (int32_t)(now - vpop.until) >= 0))   /* M10: closed by a press (which then does its job) or by time */
         vpop_close(down != 0);
     if (ui.view != V_WIPE && popup_input(down, ALL_BUTTONS & ~learn_jobs(), now)) {   /* M7 */
@@ -2144,9 +2148,6 @@ static void input(void)
     }
     if (ui.view == V_HELP) {             /* GLO again: the settings; any other button closes the help */
         if (pg.on) {                     /* M14: THEORY PLAYGROUND's info window: any key or button (GLO and HOME too) closes it, back to where it was */
-            uint32_t e;
-            for (e = 0; e < NE; e++)
-                (void)plat_enc(e);       /* (the knobs turned meanwhile are dropped) */
             if (down || keys_new) {
                 ui.view = ui.back;
                 ui.redraw = 1;
@@ -2289,6 +2290,16 @@ static void input(void)
         input_play(down, now);
     }
     lights();
+}
+
+/* M18: a frame's input, then every turn nothing read is thrown away: no screen leaves a knob's turn waiting for the next one
+ * (SIMPLE SYNTH's settings kept K1..K4, and the main screen then moved the reverb) */
+static void input(void)
+{
+    uint32_t e;
+    input_frame();
+    for (e = 0; e < NE; e++)
+        (void)plat_enc(e);
 }
 
 void app_input_only(void) { input(); }

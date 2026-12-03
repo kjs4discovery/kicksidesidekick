@@ -84,7 +84,7 @@ static void draw_mode(void)
 {
     /* M8 (D050): three choices under the mascot, a row each: SONG LEARN, BACKTRACK, SYNTH */
     static const char *const NAME[MODES] = {"SONG LEARN", "BACKTRACK", "THEORY PLAYGROUND", "SIMPLE SYNTH"};   /* (M14: SYNTH is SIMPLE SYNTH) */
-    static const char *const SUB[MODES] = {"Play with a song", "jam over a band", "", "synth & drums"};
+    static const char *const SUB[MODES] = {"Play with a song", "Jam with a band", "", "Synth & drums"};
     char nug[16] = "";                   /* M14: THEORY PLAYGROUND's sub line counts its nuggets (pg_count), never a fixed number */
     uint32_t i;
     num_cat(nug, pg_count());
@@ -167,10 +167,7 @@ static void mode_keys_off(void)
 
 static void mode_choose(uint32_t m)
 {
-    uint32_t e;
     mode_keys_off();
-    for (e = 0; e < NE; e++)             /* M10.2: the turns the mode screen did not use go before the mode starts (K3 changed SYNTH's reverb) */
-        (void)plat_enc(e);
     ui.redraw = 1;
     if (m == M_LEARN) {                  /* SONG LEARN: the song list, as before */
         player_stats.mode = 1;
@@ -238,11 +235,7 @@ static void mode_leave(void)
 static void mode_input(uint32_t keys, uint32_t btn, uint32_t down)
 {
     int32_t d = plat_enc(EN_SELECT);
-    uint32_t e;
     (void)keys, (void)btn;
-    for (e = 0; e < NE; e++)             /* M10.2: only SELECT is used here: the other encoders' turns are dropped each frame */
-        if (e != EN_SELECT)
-            (void)plat_enc(e);
     if (d) {                             /* (M8: three choices, a step a click) */
         sy.mode_sel = (uint32_t)clamp((int32_t)sy.mode_sel + d, 0, (int32_t)MODES - 1);
         ui.redraw = 1;
@@ -472,7 +465,6 @@ static void save_input(uint32_t down)
         i = ((i + d) % (int32_t)SV_NCH + (int32_t)SV_NCH) % (int32_t)SV_NCH;
         sy.sv_name[sy.sv_cursor] = SV_CHARS[i];
     }
-    (void)plat_enc(EN_K3), (void)plat_enc(EN_K4), (void)plat_enc(EN_PRESET), (void)plat_enc(EN_ALGO);
     if (down & 1u << B_HOME) {           /* cancel: nothing written */
         sy.scr = sy.sv_back;
         sy.sv_confirm = 0;
@@ -730,6 +722,7 @@ stats:
         lit |= 1u << B_LFO;
     if (sy.scope)                        /* M14: the SCL light follows the waveform box */
         lit |= 1u << B_SEL;
+    lit |= (uint32_t)(ui.oct < 0) << B_OCTDN | (uint32_t)(ui.oct > 0) << B_OCTUP;   /* M18: as in every other mode */
     player_stats.lit_keys = 0;
     player_stats.mid_keys = 0;
     player_stats.btn_lit = lit;          /* (for the tests: the buttons' lights) */

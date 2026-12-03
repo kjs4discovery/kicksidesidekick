@@ -21,3 +21,13 @@ No extra savings were needed.
   `builtin_pack.py` packs only the songs, and `bt_pack.py` refuses a list that is not `backtracks.tsv`'s rows in order.
 - **M18-03** The byte-for-byte check runs inside the build (`bt_pack.py`, skipped only when nothing it reads has changed), so a
   difference fails the build step. It needs a laptop C compiler.
+
+## Part 2: fixes everywhere
+
+- **M18-04 The knob leak.** Screens that did not read every encoder, so turns waited for the next screen: SIMPLE SYNTH's SET
+  (K1-K4, PRESETS: the reverb case), HELP (all) and drum MENU (all but SELECT); outside SYNTH: the GLO help outside the
+  nuggets, the SETTINGS and Views screens, the About page, the WIPE question, the splash. SYNTH's SAVE screen, the pop-ups, the
+  nuggets' info windows and the mode screen already drained their own. Fix: **one drain after every frame's input**
+  (`ui.c input`), and the separate drain loops removed. No screen that reads a turn later than its frame exists.
+- **M18-05 Welcome screens:** only PLAY, HOME and GLO act. The keys are silent there too, and OCT- / OCT+ do nothing ("knobs,
+  keys and other buttons do nothing").

@@ -618,28 +618,35 @@ __attribute__((noinline)) static void pg_go(void)                  /* PLAY: the 
 
 __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
 {
-    int32_t d[NE], any = 0, e;
+    int32_t d[NE], e;
     int st = player_state();
-    if (pg.phase == PH_HOOK && pg.nug == NG_BASS && !pg.hpage && (down >> B_PLAY & 1u)) {   /* M16: BASS LAB's welcome: PLAY turns to its second page */
-        pg.hpage = 1;
-        pg.shown = 0;
-        ui.redraw = 1;
+    if (pg.phase == PH_HOOK) {           /* M18: a welcome screen: PLAY goes on (BASS LAB's first: to its second), HOME leaves; ui.c keeps the rest out */
+        if (down >> B_HOME & 1u) {
+            pg_to_list();
+        } else if (down >> B_PLAY & 1u) {
+            if (pg.nug == NG_BASS && !pg.hpage) {
+                pg.hpage = 1;
+                pg.shown = 0;
+            } else if (pg.nug == NG_BASS || pg.nug == NG_COMP) {
+                pg.phase = PH_PLAY;      /* the lab, stopped: choose first, then PLAY */
+            } else if (pg.nug == NG_CIRCLE || pg.nug == NG_GAME) {
+                for (e = 0; e < (int32_t)NE; e++)
+                    d[e] = 0;
+                pg.nug == NG_CIRCLE ? circle_input(d, down, now) : game_input(d, down, now);
+            } else {
+                pg_go();
+            }
+            ui.redraw = 1;
+        }
+        pg_stats();
         return;
     }
     if (pg.nug == NG_COMP || pg.nug == NG_BASS) {   /* BASS LAB, COMPING LAB (comping.c) */
-        uint32_t used = comp_input(down, now);
-        if (pg.phase == PH_HOOK && used)   /* the welcome screen: any control but HOME / GLO goes on to the screen, doing its job */
-            pg.phase = PH_PLAY, ui.redraw = 1;
+        comp_input(down, now);
         return;
     }
-    for (e = 0; e < (int32_t)NE; e++) {
+    for (e = 0; e < (int32_t)NE; e++)
         d[e] = plat_enc((uint32_t)e);
-        any |= d[e];
-    }
-    if (pg.phase == PH_HOOK && (any || (down & ~(1u << B_HOME | 1u << B_GLO | 1u << B_PLAY)))) {   /* a control other than PLAY: the screen, the control does its job */
-        pg.phase = PH_PLAY;
-        ui.redraw = 1;
-    }
     if (pg.nug == NG_CIRCLE || pg.nug == NG_GAME) {   /* (fifths.c) */
         pg.nug == NG_CIRCLE ? circle_input(d, down, now) : game_input(d, down, now);
         if (down >> B_HOME & 1u) {
