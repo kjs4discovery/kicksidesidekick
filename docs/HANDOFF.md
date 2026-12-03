@@ -303,3 +303,26 @@ The user wants only five splash sequences (up-down, down-up, a new SPARKLE, midd
 new sparkle that fades keys in and out at random, ramps up to about half the keys lit, then fades all out. Details in
 docs/plan-M17.md, PART 4b (appended). Do it before Part 5's build; if Part 5 is done, add it in a small commit and
 rebuild.
+
+---
+
+## 2026-12-03 — from the planning chat — Milestone M18 (v0.18.0) planned: docs/plan-M18.md (a try-it build)
+
+**Part 1 makes room:** the 42 built-in backtracks are no longer stored in the pack. A small generator (firmware/app/btgen.c)
+builds each one from its row of tools/backtracks.tsv, **byte-identical** to the compiled file (a host test checks all 42). The
+pack keeps the 15 songs with a new dictionary. **The floor is now 12 KB (12,288 B) for this build and for publishing** (D080
+amended again, D085): the user wants a release candidate within two builds. Then the user's M17 notes:
+- **Fixes:** unused knob turns drained on every screen (SYNTH settings -> reverb on return); welcome screens go on with PLAY only;
+  SYNTH's octave lights; the grid's "1 e & a 2 e & a ..."; "Jam with a band", "Synth & drums".
+- **THE MAJOR/MINOR GAME:** OCT- = MAJOR, OCT+ = MINOR, keys dark; K1 = level (no wrap, no replay at the ends); eight levels;
+  "Root: C" each round (never major/minor); Good job names the chord.
+- **THE CIRCLE OF FIFTHS:** 2 beats a chord; voice-led inversions; K2 skips 0 unless K3 is a minor landing (default +1); a new
+  RELATIVE MINOR chapter (I-IV-V-I, a silent bar, i-iv-v-i, no loop, both columns); SHARPS & FLATS with K2 / K3 rings, a mini
+  staff and one lit octave.
+- **BASS LAB:** opens stopped; the banner's "Turn K4 to try it yourself!"; boogie by chord quality; green / red hit lights
+  (+-100 ms).
+- **CALL & RESPONSE:** a new welcome text, SYNC SCREAM, response 10 % louder.
+- **MAKE IT SAD:** no loop, a clearer level / lights line.
+- **A Good job chime.**
+
+Version 0.18.0. Short smoke test. Judgment calls in docs/decisions-M18.md. Never run a device command.
