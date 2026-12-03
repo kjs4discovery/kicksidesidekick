@@ -224,58 +224,102 @@ static uint32_t t_stuck(void) { return 0x00005550u; }
 
 static void test_game(void)
 {
-    static const struct { uint32_t trick, minor, type, mask; const char *name; } T[] = {
-        {GT_CHORD, 0, 0, 0x091, "major"}, {GT_CHORD, 1, 0, 0x089, "minor"}, {GT_BROKEN, 0, 0, 0x091, "broken major"}, {GT_BROKEN, 1, 0, 0x089, "broken minor"},
-        {GT_SEVENTH, 0, 0, 0x891, "maj7"}, {GT_SEVENTH, 0, 1, 0x491, "7"}, {GT_SEVENTH, 1, 0, 0x489, "m7"},
-        {GT_COLOUR, 0, 0, 0x291, "6"}, {GT_COLOUR, 0, 1, 0x095, "add9"}, {GT_COLOUR, 0, 2, 0x895, "maj9"},
-        {GT_COLOUR, 1, 0, 0x289, "m6"}, {GT_COLOUR, 1, 1, 0x08D, "m(add9)"}, {GT_COLOUR, 1, 2, 0x48D, "m9"},
-        {GT_SCALE, 0, 0, 0xAB5, "major scale"}, {GT_SCALE, 1, 0, 0x5AD, "natural minor scale"}};
+    static const struct { uint32_t level, minor, type, mask; const char *name, *said; } T[] = {
+        {GL_CHORDS, 0, 0, 0x091, "major", " major"}, {GL_CHORDS, 1, 0, 0x089, "minor", " minor"},
+        {GL_INVERSIONS, 0, 0, 0x091, "major inv", " major"}, {GL_INVERSIONS, 1, 0, 0x089, "minor inv", " minor"},
+        {GL_BROKEN, 0, 0, 0x091, "broken major", " major"}, {GL_BROKEN, 1, 0, 0x089, "broken minor", " minor"},
+        {GL_SEVENTHS, 0, 0, 0x891, "maj7", " major 7"}, {GL_SEVENTHS, 0, 1, 0x491, "7", "7"}, {GL_SEVENTHS, 1, 0, 0x489, "m7", " minor 7"},
+        {GL_SEVENTHS_INV, 0, 0, 0x891, "maj7 inv", " major 7"}, {GL_SEVENTHS_INV, 0, 1, 0x491, "7 inv", "7"}, {GL_SEVENTHS_INV, 1, 0, 0x489, "m7 inv", " minor 7"},
+        {GL_COLOUR, 0, 0, 0x291, "6", " 6"}, {GL_COLOUR, 0, 1, 0x095, "add9", " add9"}, {GL_COLOUR, 0, 2, 0x895, "maj9", " major 9"},
+        {GL_COLOUR, 1, 0, 0x289, "m6", " minor 6"}, {GL_COLOUR, 1, 1, 0x08D, "m(add9)", " minor add9"}, {GL_COLOUR, 1, 2, 0x48D, "m9", " minor 9"},
+        {GL_SCALES, 0, 0, 0xAB5, "major scale", " major scale"}, {GL_SCALES, 1, 0, 0x5AD, "natural minor scale", " minor scale"}};
     uint32_t i, root, k, v, lowest = 127, highest = 0;
-    for (i = 0; i < sizeof T / sizeof T[0]; i++)
+    for (i = 0; i < sizeof T / sizeof T[0]; i++) {
+        uint32_t pats = 0, invs = 0;
         for (root = 0; root < 12u; root++)
-            for (v = 0; v < 400u; v++) {
+            for (v = 0; v < 600u; v++) {
                 struct pg_ex x = {0};
-                uint32_t got = 0, lo = 127, hi = 0;
-                x.trick = (uint8_t)T[i].trick, x.minor = (uint8_t)T[i].minor, x.type = (uint8_t)T[i].type, x.root = (uint8_t)root;
+                uint32_t got = 0, lo = 127, hi = 0, starts = 0;
+                char name[24], how[28], want[24];
+                x.level = (uint8_t)T[i].level, x.minor = (uint8_t)T[i].minor, x.type = (uint8_t)T[i].type, x.root = (uint8_t)root;
                 pg_ex_notes(&x, t_rnd(), v & 1u);
-                CHECK(x.n >= 3u && x.n <= PG_EX_NOTES, "%s: %u notes", T[i].name, x.n);
+                CHECK(x.n >= 3u && x.n <= PG_EX_NOTES && !(x.join & 1u) && x.join < 1u << x.n, "%s: %u notes, join %x", T[i].name, x.n, x.join);
                 for (k = 0; k < x.n; k++) {
                     got |= 1u << ((x.note[k] + 120u - root) % 12u);
                     lo = x.note[k] < lo ? x.note[k] : lo;
                     hi = x.note[k] > hi ? x.note[k] : hi;
+                    starts += !(x.join >> k & 1u);
                 }
                 CHECK(got == T[i].mask, "%s in key %u: notes %03x, wanted %03x", T[i].name, root, got, T[i].mask);
                 lowest = lo < lowest ? lo : lowest;
                 highest = hi > highest ? hi : highest;
-                if (!(v & 1u)) {          /* levels 1..5 */
-                    if (T[i].trick == GT_CHORD)
-                        CHECK(x.block && x.n == 3u && x.note[0] % 12u == root && x.note[0] >= 55 && x.note[0] <= 66, "level 1: block, root position, middle");
-                    if (T[i].trick == GT_BROKEN)
-                        CHECK(!x.block && x.n == 5u && hi - lo >= 15u && hi - lo <= 20u, "broken: 5 notes over about 1 1/2 octaves (%u)", hi - lo);
-                    if (T[i].trick == GT_COLOUR)
-                        CHECK(x.block && hi - lo >= 19u && hi - lo <= 27u, "colour: spread about 2 octaves (%u, %s)", hi - lo, T[i].name);
-                    if (T[i].trick == GT_SCALE)
-                        CHECK(!x.block && (x.n == 8u || x.n == 15u) && x.note[0] % 12u == root && hi - x.note[0] == 12u, "scale: one octave up (and back)");
+                pats |= 1u << x.pat;
+                invs |= 1u << x.inv;
+                pg_ex_name(&x, name, how);
+                snprintf(want, sizeof want, "%s%s", pg_root_name(root), T[i].said);
+                CHECK(!strcmp(name, want), "the name '%s', wanted '%s'", name, want);
+                CHECK(!how[0] == (x.level == GL_SCALES || (!x.inv && x.pat == GP_BLOCK)) && strlen(how) < 28u, "%s: how '%s'", name, how);
+                if (x.level != GL_SCALES) {   /* the lowest note is the chord tone the inversion says */
+                    uint8_t iv[8];
+                    pg_chord_type(x.level, x.minor, x.type, iv);
+                    CHECK(lo % 12u == (root + iv[x.inv]) % 12u, "%s inversion %u: the bass is %u", name, x.inv, lo % 12u);
+                }
+                if (x.pat == GP_BLOCK)
+                    CHECK(starts == 1u, "%s: block", name);
+                else if (x.pat == GP_UP || x.pat == GP_DOWN) {
+                    CHECK(starts == x.n, "%s: one at a time", name);
+                    for (k = 1; x.level != GL_SCALES && k < x.n; k++)
+                        CHECK(x.pat == GP_UP ? x.note[k] > x.note[k - 1u] : x.note[k] < x.note[k - 1u], "%s: arpeggio order", name);
+                } else if (x.pat == GP_21)
+                    CHECK(starts == 2u && !(x.join >> (x.n - 1u) & 1u) && x.note[x.n - 1u] == hi, "%s: 2 + 1", name);
+                else if (x.pat == GP_12)
+                    CHECK(starts == 2u && !(x.join >> 1 & 1u) && x.note[0] == lo, "%s: 1 + 2", name);
+                else {
+                    CHECK(starts == x.n && !(x.n & 1u) && x.note[0] == lo, "%s: Alberti", name);
+                    for (k = 1; k < x.n; k += 2u)
+                        CHECK(x.note[k] == hi && (k + 1u >= x.n || (x.note[k + 1u] > x.note[k - 1u] && x.note[k + 1u] < hi)), "%s: Alberti: low, top, middle, top", name);
+                }
+                if (!(v & 1u)) {              /* levels 1..7 */
+                    if (x.level == GL_CHORDS)
+                        CHECK(x.pat == GP_BLOCK && !x.inv && x.n == 3u && x.note[0] % 12u == root && x.note[0] >= 55 && x.note[0] <= 66, "level 1: block, root position, middle");
+                    if (x.level == GL_INVERSIONS || x.level == GL_SEVENTHS)
+                        CHECK(x.pat == GP_BLOCK, "levels 2 and 4: block");
+                    if (x.level == GL_SEVENTHS)
+                        CHECK(!x.inv, "level 4: root position");
+                    if (x.level == GL_BROKEN)
+                        CHECK(x.pat != GP_BLOCK, "level 3: broken");
+                    if (x.level == GL_COLOUR)
+                        CHECK(hi - lo >= 12u && hi - lo <= 29u, "colour: the wider voicing (%u, %s)", hi - lo, name);
+                    if (x.level == GL_SCALES)
+                        CHECK((x.n == 8u || x.n == 15u) && x.note[0] % 12u == root && hi - x.note[0] == 12u, "scale: one octave up (and back)");
                 }
             }
-    printf("  game examples: %u chord types and scales x 12 keys, notes %u..%u\n", i, lowest, highest);
-    for (v = 0; v < 6u; v++) {
-        uint32_t prev = 0xFFFFFFFFu, h = 0, n = 0, run = 0, last = 9, tricks = 0;
+        if (T[i].level == GL_INVERSIONS)
+            CHECK(invs == 7u, "level 2: root, 1st, 2nd (%x)", invs);
+        if (T[i].level == GL_BROKEN)
+            CHECK(pats == (1u << GP_UP | 1u << GP_DOWN | 1u << GP_21 | 1u << GP_12 | 1u << GP_ALBERTI) && invs == 7u, "level 3: every pattern (%x)", pats);
+        if (T[i].level == GL_SEVENTHS_INV || T[i].level == GL_COLOUR)
+            CHECK(pats == 0x3Fu && invs >= 7u, "levels 5 and 6: block and every pattern (%x, %x)", pats, invs);
+    }
+    printf("  game examples: %u chord types and scales x 12 roots, notes %u..%u\n", i, lowest, highest);
+    CHECK(lowest >= 31u && highest <= 97u, "inside M17's voice range 31..97 (%u..%u)", lowest, highest);
+    for (v = 0; v < GL_N; v++) {
+        uint32_t prev = 0xFFFFFFFFu, h = 0, n = 0, run = 0, last = 9, levels = 0;
         for (i = 0; i < 20000u; i++) {
             struct pg_ex x;
             uint32_t m = pg_game_pick(t_rnd(), h, n), id = pg_ex_new(&x, v, m, prev, t_rnd);
-            CHECK(id != prev, "level %u: the same example twice in a row (%x)", v + 1u, id);
-            CHECK(v == 5u || x.trick == v, "level %u plays its own trick", v + 1u);
-            tricks |= 1u << x.trick;
+            CHECK((id & 15u) != (prev & 15u), "level %u: the same root twice in a row (%x)", v + 1u, id);
+            CHECK(v == GL_EVERY || x.level == v, "level %u plays its own", v + 1u);
+            levels |= 1u << x.level;
             run = m == last ? run + 1u : 1u;
             CHECK(run <= 3u, "the same answer at most 3 times");
             last = m, h = h << 1 | m, n += n < 8u, prev = id;
         }
-        CHECK(v < 5u || tricks == 31u, "MIX uses every trick (%x)", tricks);
+        CHECK(v < GL_EVERY || levels == 127u, "EVERYTHING uses levels 1..7 (%x)", levels);
         for (i = 0, prev = 0xFFFFFFFFu; i < 50u; i++) {   /* a source stuck on one value */
             struct pg_ex x;
             uint32_t id = pg_ex_new(&x, v, 0, prev, t_stuck);
-            CHECK(id != prev, "stuck source, level %u: no repeat", v + 1u);
+            CHECK((id & 15u) != (prev & 15u), "stuck source, level %u: no repeat", v + 1u);
             prev = id;
         }
     }

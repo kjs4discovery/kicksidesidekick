@@ -771,7 +771,7 @@ static const char *pg_ctl1(void)
 {
     static const char *const T[PG_N] = {"K1 prog|K2 style|K3 level|K4 turn", "K1 song|K2 major/minor|K3 level|K4 lights",
                                         "PRESETS sound|ALGO key|SELECT tempo", "K1 prog|K2 style|K3 level|K4 lights|SEQ drums", "K1 chapter|ALGO key|PLAY",
-                                        "K3 level|PLAY replay"};
+                                        "K1 level|PLAY replay"};
     if (pg.nug == NG_CIRCLE && cf.ch == 1u)
         return "K1 chapter|K2 jump|K3 land|ALGO key";
     return T[pg.nug];
@@ -973,8 +973,14 @@ __attribute__((noinline)) static void pg_cele_draw(uint32_t now)
         }
         if (band == 2)
             text_in(0, 240, 12, &FONT_L, pg.nug == NG_GAME ? "Good job!" : "Great job!", C_WHITE);
-        if (band == 3 && pg.nug == NG_GAME && gm_streak() && !(gm_streak() % 5u))   /* M17: 5 in a row */
-            text_in(0, 240, 4, &FONT_XS, gm_mix() ? "5 in a row! You've got it." : "5 in a row! Try a harder level (K3)", C_HI);
+        if (band == 3 && pg.nug == NG_GAME) {   /* M18: what was played, and how when that is not plain */
+            char name[24], how[28];
+            gm_name(name, how);
+            text_in(0, 240, 0, &FONT_M, name, C_WHITE);
+            text_in(0, 240, 27, &FONT_S, how, C_GRAY);
+        }
+        if (band == 4 && pg.nug == NG_GAME && gm_streak() && !(gm_streak() % 5u))   /* M17: 5 in a row */
+            text_in(0, 240, 4, &FONT_XS, gm_mix() ? "5 in a row! You've got it." : "5 in a row! Try a harder level (K1)", C_HI);
         cv_blit(0, (uint32_t)band * 48u);
     }
 }

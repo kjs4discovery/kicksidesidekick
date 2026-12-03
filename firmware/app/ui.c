@@ -292,7 +292,9 @@ static void comp_frame(uint32_t now);
 static int circle_open(void), game_open(void);   /* (fifths.c: M16 THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME) */
 static void circle_input(const int32_t *d, uint32_t down, uint32_t now), game_input(const int32_t *d, uint32_t down, uint32_t now);
 static void circle_tick(uint32_t now), game_tick(uint32_t now), circle_frame(uint32_t now), game_frame(uint32_t now);
-static void game_key(uint32_t k), game_hush(void), circle_hush(void);
+static void game_answer(uint32_t minor), game_hush(void), circle_hush(void);
+static void gm_name(char *name, char *how);
+static uint32_t gm_root(void), gm_waits(void);
 static uint32_t gm_streak(void), gm_mix(void);
 static const char *circle_do_text(void), *game_do_text(void);
 static const char *const CF_NAME[4] = {"CHORDS OF THE KEY", "KEY CHANGES", "RELATIVE MINOR", "SHARPS & FLATS"};
@@ -1309,6 +1311,12 @@ static void lights(void)
         lit |= 1u << B_OCTDN;
     if (ui.oct > 0)
         lit |= 1u << B_OCTUP;
+    if (pg.on && pg.nug == 5u && ui.view == V_PLAY && pg.phase != PH_HOOK) {   /* M18 (the game): lit while an answer is awaited */
+        lit &= ~(1u << B_OCTDN | 1u << B_OCTUP);
+        dim &= ~(1u << B_OCTDN | 1u << B_OCTUP);
+        if (gm_waits())
+            lit |= 1u << B_OCTDN | 1u << B_OCTUP;
+    }
     if (ui.view != V_PLAY || (st == PL_STOPPED && !(pg.on && pg.nug >= 4u)))   /* (M16: THE CIRCLE OF FIFTHS' flash and the game's keys light with the band stopped) */
         ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
     if (ui.splash)
@@ -2032,7 +2040,7 @@ static uint32_t held_ms(uint32_t t, uint32_t now)
 static void input_frame(void)
 {
     uint32_t keys = plat_keys(), btn = plat_buttons(), down = btn & ~ui.buttons, k, now = plat_ms(), keys_new;
-    int welcome;
+    int welcome, game;
     if (ui.view == V_RESET)              /* M10.1: after a FACTORY RESET: switch off and on (nothing is read) */
         return;
     if (ui.rx) {                         /* M17: songs arriving: nothing is read (the mode screen's synth must not take the song buffer) */
@@ -2083,6 +2091,7 @@ static void input_frame(void)
         return;
     }
     welcome = pg.on && ui.view == V_PLAY && pg.phase == PH_HOOK;
+    game = pg.on && pg.nug == 5u && ui.view == V_PLAY && !welcome;
     keys_new = keys & ~ui.keys;          /* M14: the keys pressed this frame (the About page and the info windows close on one) */
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
@@ -2094,9 +2103,8 @@ static void input_frame(void)
                 continue;
             }
             ui.key_route[k] = (uint8_t)(bt.on || lm_active());   /* M10.3: SONG LEARN's melody preset plays on the keys too */
-            if (pg.on && pg.nug == 5u && ui.view == V_PLAY && pg.phase != PH_HOOK) {   /* M16: THE MAJOR/MINOR GAME: a key is an answer and makes no sound */
+            if (game) {                  /* M18: THE MAJOR/MINOR GAME: the keys neither answer nor sound */
                 ui.key_route[k] = 2;
-                game_key(k);
                 continue;
             }
             player_stats.key_route = ui.key_route[k];
@@ -2130,6 +2138,10 @@ static void input_frame(void)
     if (ui.view != V_WIPE && popup_input(down, ALL_BUTTONS & ~learn_jobs(), now)) {   /* M7 */
         lights();
         return;
+    }
+    if (game && (down & (1u << B_OCTDN | 1u << B_OCTUP))) {   /* M18: the game's answers; the keys' octave stays */
+        game_answer(down >> B_OCTUP & 1u);
+        down &= ~(1u << B_OCTDN | 1u << B_OCTUP);
     }
     if (down & (1u << B_OCTDN | 1u << B_OCTUP)) {   /* the keys' octave (D021; held at power-on: fm1-base's) */
         char t[16] = "OCTAVE ";

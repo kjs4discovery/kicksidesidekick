@@ -31,3 +31,14 @@ No extra savings were needed.
   (`ui.c input`), and the separate drain loops removed. No screen that reads a turn later than its frame exists.
 - **M18-05 Welcome screens:** only PLAY, HOME and GLO act. The keys are silent there too, and OCT- / OCT+ do nothing ("knobs,
   keys and other buttons do nothing").
+
+## Part 3: THE MAJOR/MINOR GAME
+
+- **M18-06 Patterns on chords of more than three notes:** "2 + 1" is all but the top note together, then the top; "1 + 2" the
+  bottom, then the rest together; Alberti keeps "low, top, middle, top" and goes on with each further middle note and the top.
+- **M18-07 Inversions of the color chords** are taken first (the 3rd, 5th or 6th / 7th in the bass; the 9th never), then M17's
+  wider voicing is spread above that bass. So "1st inversion" always means the 3rd is lowest.
+- **M18-08 "Never the same root twice in a row"** replaces M17's "same example" rule (it includes it).
+- **M18-09** EVERYTHING plays the seven other levels, each with its own rules, in a random register (an octave down, middle
+  or up). All examples stay within M17's voice range (host test: notes 43-97 of 31-97).
+- **M18-10** A major add9 is named "C add9", the dominant 7th "G7" (as the plan's examples).

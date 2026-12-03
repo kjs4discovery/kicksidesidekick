@@ -119,7 +119,7 @@ PRESETS=the sound|SELECT=tempo|ALGO=pages|K1-K4=quick / page|OCT- OCT+=keys' oct
 The 12 keys on one wheel, in four chapters (K1): chords of a key, key changes, relative minors, sharps and flats.
 
 @W_GAME fit=welcome
-Can you hear major from minor? Press a key on the left half for MAJOR, the right half for MINOR. K3: six levels, harder from 1 to 6.
+Can you hear major from minor? Answer with OCT- for MAJOR, OCT+ for MINOR. K1: eight levels, harder from 1 to 8.
 
 @I_F1 fit=info
 Every key has 7 chords built from its own notes. On the circle, its main chords sit side by side: the key, its two neighbours, and the minor chords inside them. Only the diminished chord sits off the wheel.
@@ -134,5 +134,5 @@ Every major key has a relative minor three notes down (C major and A minor). The
 Each step clockwise adds one sharp, and each step counter-clockwise adds one flat. That's why the circle is the map of key signatures.
 
 @I_GAME fit=info
-Major usually sounds bright or happy, minor darker or sad. The difference is mostly one note: the chord's middle note (the 3rd) is one key lower in minor.
+Major usually sounds bright or happy, minor darker or sad. The difference is mostly one note: the chord's middle note (the 3rd) is one key lower in minor. OCT- answers MAJOR, OCT+ answers MINOR; PLAY plays it again.
 

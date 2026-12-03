@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* M16, reworked in M17: two nuggets of THEORY PLAYGROUND's HARMONY group. Included by ui.c after comping.c (their state, cf, and CF_NAME are declared there).
  * THE CIRCLE OF FIFTHS (docs/plan-M17.md Part 4): the wheel in four chapters (K1), its own little band on the GM synth (piano, bass, drums: the song player
- * stays stopped; the logic is playground.h's). THE MAJOR/MINOR GAME (Part 3): an example, major or minor, in six levels; the left half of the keys answers
- * MAJOR, the right half MINOR. */
-#define CF_KEYS_LEFT 12u                 /* the game: keys 0..11 (F3..E4) MAJOR, 12..26 MINOR */
+ * stays stopped; the logic is playground.h's). THE MAJOR/MINOR GAME (M18 Part 3): an example, major or minor, in eight levels; OCT- answers MAJOR, OCT+
+ * MINOR. */
 #define GM_CH 12u                        /* both nuggets' piano: GM Acoustic Grand on a channel of its own */
 #define CF_BASS_CH 11u
 #define CF_BLINK_MS 150u                 /* SHARPS & FLATS: the new note: 3 times on and off, this long each */
@@ -487,14 +486,18 @@ enum { GS_ASK, GS_RIGHT, GS_WRONG };
 #define GM_WRONG_MS 2000u                /* "Incorrect, please try again" */
 static struct {
     uint8_t level, state, hist, n, right, wrong, streak, idx;   /* idx: the notes of the example started (n + 1: over) */
-    uint16_t on, pad;                    /* the notes sounding (bits) */
+    uint16_t on, pad;                    /* the notes sounding (bits); idx: the next note to start */
     uint32_t t0, id;                     /* the example's start (WRONG: since); its id */
     struct pg_ex x;
 } gm;
-static const char *const GM_LEVEL[6] = {"CHORDS", "BROKEN CHORDS", "SEVENTHS", "COLOUR CHORDS", "SCALES", "MIX"};
+static const char *const GM_LEVEL[GL_N] = {"CHORDS (ROOT)", "CHORDS (INVERSIONS)", "BROKEN CHORDS", "7THS (ROOT)", "7THS (INVERSIONS)", "COLOR CHORDS", "SCALES",
+                                           "EVERYTHING"};
 
 static uint32_t gm_streak(void) { return gm.streak; }
-static uint32_t gm_mix(void) { return gm.level == PG_GAME_MIX; }
+static uint32_t gm_mix(void) { return gm.level == GL_EVERY; }
+static void gm_name(char *name, char *how) { pg_ex_name(&gm.x, name, how); }
+static uint32_t gm_root(void) { return gm.x.root; }
+static uint32_t gm_waits(void) { return gm.state == GS_ASK && !pg.cele_t; }   /* both octave buttons lit: an answer is awaited */
 
 static void game_off(uint32_t bits)
 {
@@ -546,13 +549,13 @@ static int game_open(void)
     return 0;
 }
 
-static void game_key(uint32_t k)
+static void game_answer(uint32_t minor)   /* OCT- MAJOR (0), OCT+ MINOR (1) */
 {
     uint32_t now = plat_ms();
     if (gm.state != GS_ASK || pg.cele_t || !gm.n)
         return;
     game_hush();
-    if ((k >= CF_KEYS_LEFT) == gm.x.minor) {
+    if (minor == gm.x.minor) {
         gm.state = GS_RIGHT;
         gm.right++;
         gm.streak++;
@@ -574,14 +577,17 @@ static void game_input(const int32_t *d, uint32_t down, uint32_t now)
             pg.phase = PH_PLAY, ui.redraw = 1;
         return;
     }
-    if (d[EN_K3]) {
-        gm.level = (uint8_t)clamp((int32_t)gm.level + d[EN_K3], 0, PG_GAME_MIX);
-        gm.streak = 0;
-        vpop_show("Level", GM_LEVEL[gm.level], "", 0);
-        game_round(now);
+    if (d[EN_K1]) {                      /* K1: the level; past the first or the last: nothing at all */
+        uint32_t lv = (uint32_t)clamp((int32_t)gm.level + d[EN_K1], 0, GL_EVERY);
+        if (lv != gm.level) {
+            gm.level = (uint8_t)lv;
+            gm.streak = 0;
+            vpop_show("Level", GM_LEVEL[lv], "", 0);
+            game_round(now);
+        }
     }
     for (e = 0; e < NE; e++)
-        if (e != EN_K3 && d[e])
+        if (e != EN_K1 && d[e])
             popup_open(0x20u + e);
     if (down >> B_PLAY & 1u) {           /* replay (the first time: the first round) */
         if (!gm.n)
@@ -611,19 +617,21 @@ static void game_tick(uint32_t now)
     }
     el = now - gm.t0;
     if (gm.state == GS_ASK && gm.idx <= gm.x.n) {
-        uint32_t due = gm.x.block ? gm.x.n : el / GM_NOTE_MS + 1u;
-        due = due > gm.x.n ? gm.x.n : due;
-        while (gm.idx < due) {
-            if (!gm.x.block)
-                game_off(0xFFFFu);
+        uint32_t starts = 0, i, due = el / GM_NOTE_MS + 1u;   /* the steps: a note, or notes together */
+        for (i = 0; i < gm.x.n; i++)
+            starts += !(gm.x.join >> i & 1u);
+        due = due > starts ? starts : due;
+        for (i = 0, starts = 0; i < gm.idx && i < gm.x.n; i++)
+            starts += !(gm.x.join >> i & 1u);
+        for (; gm.idx < gm.x.n && (starts < due || gm.x.join >> gm.idx & 1u); gm.idx++) {
+            if (!(gm.x.join >> gm.idx & 1u))
+                game_off(0xFFFFu), starts++;
             synth_midi(0x90u | GM_CH, gm.x.note[gm.idx], 96);
             gm.on |= (uint16_t)(1u << gm.idx);
-            gm.idx++;
         }
-        if (el >= (gm.x.block ? GM_BLOCK_MS : (gm.x.n - 1u) * GM_NOTE_MS + GM_LAST_MS))
+        if (el >= (gm.x.pat == GP_BLOCK ? GM_BLOCK_MS : (due - 1u) * GM_NOTE_MS + GM_LAST_MS) && gm.idx >= gm.x.n)
             game_hush();
     }
-    ui.mid_keys = (1u << NKEYS) - 1u;    /* both halves are answers */
     if (pg.cele_t && now - pg.cele_t < PG_SWEEP_MS)
         pg_lights(now);
     player_stats.game = gm.x.minor | (uint32_t)gm.level << 1 | (uint32_t)gm.state << 4 | (uint32_t)gm.right << 16 | (uint32_t)gm.wrong << 24;
@@ -647,9 +655,8 @@ static void game_face(int32_t cx, int32_t s, uint16_t col)   /* s: 1 a smile, -1
 
 static void game_frame(uint32_t now)
 {
-    uint32_t h = gm.state * 3u + gm.level * 17u + 1u;
-    char t[32] = "LEVEL ";
-    int32_t i;
+    uint32_t h = gm.state * 3u + gm.level * 17u + 1u + gm.id * 131u;
+    char t[32] = "LEVEL ", rt[12] = "Root: ";
     (void)now;
     if (!ui.redraw && h == pg.h_do) {
         lcd_done();
@@ -672,17 +679,19 @@ static void game_frame(uint32_t now)
     cv_begin(240, 132, C_BLACK);
     game_face(60, 1, C_HI);
     game_face(180, -1, COL_BLUE);
-    cv_rect(119, 0, 2, 106, C_LINE);
-    for (i = 0; i < 8; i++) {            /* the arrows, outward */
-        cv_rect(4 + i, 83 - i, 1, 2 * i + 1, C_HI);
-        cv_rect(235 - i, 83 - i, 1, 2 * i + 1, COL_BLUE);
+    cv_rect(119, 0, 2, 98, C_LINE);
+    text_in(12, 104, 60, &FONT_M, "MAJOR", C_HI);
+    text_in(124, 104, 60, &FONT_M, "MINOR", COL_BLUE);
+    text_in(12, 104, 83, &FONT_XS, "OCT-", C_GRAY);
+    text_in(124, 104, 83, &FONT_XS, "OCT+", C_GRAY);
+    if (gm.n) {                          /* the note the chord or scale is built on: never major or minor */
+        text_cat(rt, pg_root_name(gm.x.root));
+        text_in(0, 240, 99, &FONT_B, rt, C_WHITE);
     }
-    text_in(12, 104, 72, &FONT_M, "MAJOR", C_HI);
-    text_in(124, 104, 72, &FONT_M, "MINOR", COL_BLUE);
     num_cat(t, gm.level + 1u);
     text_cat(t, "  ");
     text_cat(t, GM_LEVEL[gm.level]);
-    text_in(0, 240, 113, &FONT_XS, t, C_GRAY);
+    text_in(0, 240, 117, &FONT_XS, t, C_GRAY);
     cv_blit(0, 56);
     lcd_done();
 }

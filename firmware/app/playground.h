@@ -79,22 +79,24 @@ static inline uint32_t pg_game_pick(uint32_t r, uint32_t hist, uint32_t n)
     return a;
 }
 
-/* M17 Part 3: THE MAJOR/MINOR GAME's examples. Tricks (the levels 1..5): a block triad, the triad broken, a seventh chord, a colour chord, a scale. type: the
- * seventh (major: 0 maj7, 1 dominant 7) or the colour chord (major: 6, add9, maj9; minor: m6, m(add9), m9) */
-enum { GT_CHORD, GT_BROKEN, GT_SEVENTH, GT_COLOUR, GT_SCALE, GT_N };
-#define PG_GAME_MIX GT_N                 /* level 6: a trick at random, any register and inversion */
+/* M18 Part 3: THE MAJOR/MINOR GAME's examples, eight levels: CHORDS (ROOT), CHORDS (INVERSIONS), BROKEN CHORDS, 7THS (ROOT), 7THS (INVERSIONS),
+ * COLOR CHORDS, SCALES, EVERYTHING (each round one of the seven, in any register). type: the seventh (major: 0 maj7, 1 dominant 7) or the colour chord
+ * (major: 6, add9, maj9; minor: m6, m(add9), m9) */
+enum { GL_CHORDS, GL_INVERSIONS, GL_BROKEN, GL_SEVENTHS, GL_SEVENTHS_INV, GL_COLOUR, GL_SCALES, GL_EVERY, GL_N };
+enum { GP_BLOCK, GP_UP, GP_DOWN, GP_21, GP_12, GP_ALBERTI };   /* how it is played */
 #define PG_EX_NOTES 16u
 struct pg_ex {
-    uint8_t trick, type, root, minor, block, n;   /* root: the pitch class; block: all together, else one after another; n notes */
-    uint8_t note[PG_EX_NOTES];
+    uint8_t level, type, root, minor, inv, pat, n;   /* level: 0..6; root: the pitch class; inv: the inversion (0 root position); pat: GP_*; n notes */
+    uint16_t join;                                    /* bit i: note i starts with note i - 1 */
+    uint8_t note[PG_EX_NOTES];                        /* in the order played */
 };
-/* the notes of a chord type above its root, ascending -> how many */
-static inline uint32_t pg_chord_type(uint32_t trick, uint32_t minor, uint32_t type, uint8_t *o)
+/* the notes of a level's chord above its root, ascending -> how many */
+static inline uint32_t pg_chord_type(uint32_t level, uint32_t minor, uint32_t type, uint8_t *o)
 {
     static const uint16_t T[11] = {0x0091, 0x0089,                   /* the triads (bit s: s semitones above the root) */
                                    0x0891, 0x0491, 0x0489,           /* maj7, 7, m7 */
                                    0x0291, 0x0289, 0x4091, 0x4089, 0x4891, 0x4489};   /* 6, m6, add9, m(add9), maj9, m9 */
-    uint32_t m = T[trick == GT_SEVENTH ? (minor ? 4u : 2u + type) : trick == GT_COLOUR ? 5u + 2u * type + minor : minor], n = 0;
+    uint32_t m = T[level == GL_SEVENTHS || level == GL_SEVENTHS_INV ? (minor ? 4u : 2u + type) : level == GL_COLOUR ? 5u + 2u * type + minor : minor], n = 0;
     for (; m; m &= m - 1u)
         o[n++] = (uint8_t)__builtin_ctz(m);
     return n;
@@ -108,32 +110,35 @@ static inline void pg_sort(uint8_t *v, uint32_t n)
             v[j] = v[j - 1u], v[j - 1u] = t;
         }
 }
-/* the example x->{trick, type, root, minor} built from the random word r (register, inversion, block or broken, up or down); mix: level 6 */
+/* the example x->{level (0..6), type, root, minor} built from the random word r (register, inversion, pattern); mix: EVERYTHING */
 static inline void pg_ex_notes(struct pg_ex *x, uint32_t r, int mix)
 {
-    uint8_t iv[PG_EX_NOTES];
-    uint32_t n, i, inv, down = r >> 8 & 1u;
+    uint8_t iv[PG_EX_NOTES], out[PG_EX_NOTES];
+    uint32_t n, i, lim, down = r >> 8 & 1u, lv = x->level;
     int32_t base = 55 + (int32_t)((x->root + 5u) % 12u);           /* the root in the middle register: G3..F#4 */
     if (mix)
         base += (int32_t)(r >> 12 & 3u) % 3 * 12 - 12;             /* ... an octave down, there, or up */
-    x->block = x->trick == GT_CHORD || x->trick == GT_COLOUR;
-    if (x->trick == GT_SCALE) {
+    x->inv = 0;
+    x->pat = GP_BLOCK;
+    x->join = 0xFFFEu;
+    if (lv == GL_SCALES) {
         static const uint8_t S[2][8] = {{0, 2, 4, 5, 7, 9, 11, 12}, {0, 2, 3, 5, 7, 8, 10, 12}};
         for (n = 0; n < 8u; n++)
-            iv[n] = S[x->minor][n];
+            out[n] = S[x->minor][n];
         for (i = 7; down && i; i--)                                /* (down: up and back down) */
-            iv[n++] = S[x->minor][i - 1u];
-    } else if (x->trick == GT_BROKEN) {                            /* 5 notes of the triad over about 1 1/2 octaves, from the root, 3rd or 5th */
-        uint32_t s = (r >> 16) % 3u;
-        pg_chord_type(GT_CHORD, x->minor, 0, iv + 8);
-        for (n = 0; n < 5u; n++) {
-            uint32_t k = down ? s + 4u - n : s + n;
-            iv[n] = (uint8_t)(iv[8u + k % 3u] + 12u * (k / 3u));
-        }
-        base -= 12;                                                /* (the run stays around the middle) */
+            out[n++] = S[x->minor][i - 1u];
+        x->pat = GP_UP;
+        x->join = 0;
     } else {
-        n = pg_chord_type(x->trick, x->minor, x->type, iv);
-        if (x->trick == GT_COLOUR) {                               /* spread over about two octaves: root, 5th, (7th), 3rd up, 6th or 9th on top */
+        n = pg_chord_type(lv, x->minor, x->type, iv);
+        for (lim = 0; lim < n && iv[lim] < 12u; lim++)             /* (the 9th is never the bass) */
+            ;
+        if (lv == GL_INVERSIONS || lv == GL_BROKEN || lv == GL_SEVENTHS_INV || lv == GL_COLOUR)
+            x->inv = (uint8_t)((r >> 16) % lim);
+        for (i = 0; i < x->inv; i++)
+            iv[i] = (uint8_t)(iv[i] + 12u);
+        pg_sort(iv, n);
+        if (lv == GL_COLOUR) {                                     /* M17's wider voicing: spread over about two octaves, the bass kept */
             iv[1] = (uint8_t)(iv[1] + 12u);
             iv[n - 1u] = (uint8_t)(iv[n - 1u] + 12u);
             pg_sort(iv, n);
@@ -141,39 +146,82 @@ static inline void pg_ex_notes(struct pg_ex *x, uint32_t r, int mix)
             base += (int32_t)((x->root + 120u - (uint32_t)base % 12u) % 12u);
             base -= 12 * (base > 55);
         }
-        inv = x->trick == GT_SEVENTH || mix ? (r >> 20) % n : 0u;
-        for (i = 0; i < inv; i++)
-            iv[i] = (uint8_t)(iv[i] + 12u);
-        pg_sort(iv, n);
-        if (x->trick == GT_SEVENTH)
-            x->block = r >> 10 & 1u;
-        if (!x->block && down)
-            for (i = 0; i < n / 2u; i++) {
-                uint8_t t = iv[i];
-                iv[i] = iv[n - 1u - i], iv[n - 1u - i] = t;
-            }
+        if (lv == GL_BROKEN || ((lv == GL_SEVENTHS_INV || lv == GL_COLOUR) && (r >> 10 & 1u))) {
+            uint32_t k = (r >> 24) % 4u;
+            x->pat = (uint8_t)(k == 0u ? (down ? GP_DOWN : GP_UP) : k == 1u ? GP_21 : k == 2u ? GP_12 : GP_ALBERTI);
+        }
+        for (i = 0; i < n; i++)
+            out[i] = iv[x->pat == GP_DOWN ? n - 1u - i : i];
+        if (x->pat == GP_UP || x->pat == GP_DOWN) {
+            x->join = 0;
+        } else if (x->pat == GP_21) {                              /* all but the top together, then the top */
+            x->join = (uint16_t)((1u << (n - 1u)) - 2u);
+        } else if (x->pat == GP_12) {                              /* the bottom, then the rest together */
+            x->join = 0xFFFCu;
+        } else if (x->pat == GP_ALBERTI) {                         /* low, top, middle, top (a note more in the chord: another middle and top) */
+            uint32_t m = 0;
+            for (i = 0; i + 1u < n; i++)
+                out[m++] = iv[i], out[m++] = iv[n - 1u];
+            n = m;
+            x->join = 0;
+        }
     }
     x->n = (uint8_t)n;
+    x->join &= (uint16_t)((1u << n) - 1u);
     for (i = 0; i < n; i++)
-        x->note[i] = (uint8_t)(base + iv[i]);
+        x->note[i] = (uint8_t)(base + out[i]);
 }
-/* a new example of `level` (0..5) with the answer `minor`: never the same root + quality + chord type + trick as `prev` (the id last returned; 0xFFFFFFFF:
- * none) -> its id */
+/* a new example of `level` (0..7) with the answer `minor`: never the same root as `prev` (the id last returned; 0xFFFFFFFF: none), so never the same
+ * example twice in a row -> its id (the root in its low 4 bits) */
 static inline uint32_t pg_ex_new(struct pg_ex *x, uint32_t level, uint32_t minor, uint32_t prev, uint32_t (*rnd)(void))
 {
-    uint32_t r, id, tries = 0;
+    uint32_t r, tries = 0;
     do {
         r = rnd();
         x->minor = (uint8_t)(minor & 1u);
-        x->trick = (uint8_t)(level >= PG_GAME_MIX ? (r >> 4) % GT_N : level);
+        x->level = (uint8_t)(level >= GL_EVERY ? (r >> 4) % GL_EVERY : level);
         x->root = (uint8_t)((r >> 12) % 12u);
-        x->type = (uint8_t)(x->trick == GT_SEVENTH ? (minor ? 0u : r >> 22 & 1u) : x->trick == GT_COLOUR ? (r >> 22) % 3u : 0u);
-        id = x->root | (uint32_t)x->minor << 4 | (uint32_t)x->type << 5 | (uint32_t)x->trick << 8;
-        if (id == prev && ++tries > 8u)                            /* (a source stuck on one value: the next key) */
-            x->root = (uint8_t)((x->root + 1u) % 12u), id = (id & ~15u) | x->root;
-    } while (id == prev);
-    pg_ex_notes(x, rnd(), level >= PG_GAME_MIX);
-    return id;
+        x->type = (uint8_t)(x->level == GL_SEVENTHS || x->level == GL_SEVENTHS_INV ? (minor ? 0u : r >> 22 & 1u) : x->level == GL_COLOUR ? (r >> 22) % 3u : 0u);
+        if (x->root == (prev & 15u) && ++tries > 8u)               /* (a source stuck on one value: the next key) */
+            x->root = (uint8_t)((x->root + 1u) % 12u);
+    } while (x->root == (prev & 15u));
+    pg_ex_notes(x, rnd(), level >= GL_EVERY);
+    return x->root | (uint32_t)x->minor << 4 | (uint32_t)x->type << 5 | (uint32_t)x->level << 8 | (uint32_t)x->inv << 11 | (uint32_t)x->pat << 13;
+}
+static inline const char *pg_root_name(uint32_t pc)
+{
+    static const char N[12][3] = {"C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+    return N[pc % 12u];
+}
+static inline char *pg_put(char *d, const char *s)
+{
+    while (*s)
+        *d++ = *s++;
+    *d = 0;
+    return d;
+}
+/* what was played, named: name[24] "C major", "G7", "E minor add9", "F# minor scale"; how[28]: "" for block root position and for a scale, else
+ * "1st inversion", "broken", "2nd inversion, broken" */
+static inline void pg_ex_name(const struct pg_ex *x, char *name, char *how)
+{
+    static const char *const MAJ[4] = {" major", " 6", " add9", " major 9"};
+    static const char *const MIN[4] = {" minor", " minor 6", " minor add9", " minor 9"};
+    static const char *const INV[3] = {"1st", "2nd", "3rd"};
+    char *d = pg_put(name, pg_root_name(x->root));
+    if (x->level == GL_SCALES)
+        pg_put(d, x->minor ? " minor scale" : " major scale");
+    else if (x->level == GL_SEVENTHS || x->level == GL_SEVENTHS_INV)
+        pg_put(d, x->minor ? " minor 7" : x->type ? "7" : " major 7");
+    else
+        pg_put(d, (x->minor ? MIN : MAJ)[x->level == GL_COLOUR ? 1u + x->type : 0u]);
+    how[0] = 0;
+    if (x->level == GL_SCALES)
+        return;
+    d = how;
+    if (x->inv)
+        d = pg_put(pg_put(d, INV[(x->inv - 1u) % 3u]), " inversion");
+    if (x->pat != GP_BLOCK)
+        pg_put(d, x->inv ? ", broken" : "broken");
 }
 
 /* M17 Part 4: THE CIRCLE OF FIFTHS' 24 keys in wheel order: k = 2 * position + minor (C, Am, G, Em, D, Bm, ... F, Dm) */
