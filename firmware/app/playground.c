@@ -679,7 +679,7 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
         return;
     }
     for (e = 0; e < (int32_t)NE; e++)
-        d[e] = plat_enc((uint32_t)e);
+        d[e] = ui_enc((uint32_t)e);
     if (pg.nug == NG_CIRCLE || pg.nug == NG_GAME) {   /* (fifths.c) */
         pg.nug == NG_CIRCLE ? circle_input(d, down, now) : game_input(d, down, now);
         if (down >> B_HOME & 1u) {
@@ -734,11 +734,11 @@ __attribute__((noinline)) static void pg_open_row(void)
 
 __attribute__((noinline)) static void pg_list_input(uint32_t down)
 {
-    int32_t d = plat_enc(EN_SELECT), e;
+    int32_t d = ui_enc(EN_SELECT), e;
     uint8_t r[PG_ROWS];
     uint32_t n = pg_rows(r);
     for (e = 0; e < (int32_t)NE; e++)
-        if (e != EN_SELECT && plat_enc((uint32_t)e))
+        if (e != EN_SELECT && ui_enc((uint32_t)e))
             popup_open(0x20u + (uint32_t)e);   /* M15: a knob with no job on the list: the NOT IMPLEMENTED pop-up */
     if (d) {
         pg.sel = (uint8_t)clamp((int32_t)pg.sel + d, 0, (int32_t)n - 1);

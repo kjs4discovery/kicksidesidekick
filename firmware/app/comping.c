@@ -159,7 +159,7 @@ static void comp_input(uint32_t down, uint32_t now)
     int32_t d[NE], e, st = player_state();
     uint32_t lo = cl.bass ? COMP_NCOMP : 0u, cnt = cl.bass ? COMP_N - COMP_NCOMP : COMP_NCOMP;
     for (e = 0; e < (int32_t)NE; e++)
-        d[e] = plat_enc((uint32_t)e);
+        d[e] = ui_enc((uint32_t)e);
     if (d[EN_K1]) {                      /* K1: the progression (the next one the store has) */
         uint32_t k = cl.k;
         int32_t n = d[EN_K1];

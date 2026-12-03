@@ -310,6 +310,15 @@ static struct {                          /* M17: THE CIRCLE OF FIFTHS */
     int32_t step;                        /* the eighth playing (-1: none yet) */
     uint32_t t0, ms, turn_ms, jump_ms, h;   /* the start; an eighth's length; ALGO's last turn (the blink); the last jump (the banner); the screen drawn */
 } cf;
+/* M18: the knobs' turns, read ONCE at the start of each input frame (input) and taken from here by the screen (ui_enc). A turn no screen takes is gone with
+ * the frame: nothing waits for the next screen. A turn that arrives during the frame stays the platform's until the next one: none is lost */
+static int32_t enc_in[NE];
+static int32_t ui_enc(uint32_t e)
+{
+    int32_t v = enc_in[e];
+    enc_in[e] = 0;
+    return v;
+}
 static const char *popup_msg;            /* M11: the NOT IMPLEMENTED pop-up's text when something else sets it (THEORY PLAYGROUND: "NOT IN THIS NUGGET") */
 
 /* M10 (D057): the VALUE POP-UP: a title and a value in a big font over the screen, for BACKTRACK's knobs (and "SAVED U05").
@@ -1397,7 +1406,7 @@ static void folders_build(void)
 
 static void input_list(uint32_t down)
 {
-    int32_t d = plat_enc(EN_SELECT), n;
+    int32_t d = ui_enc(EN_SELECT), n;
     if (ui.fl_seen != lib_changes + 1u)
         folders_build();
     if (ui.folder < 0) {                 /* the folders: All songs, then the categories */
@@ -1635,7 +1644,7 @@ static void input_play(uint32_t down, uint32_t now)
                 player_stats.part = l;
             }
         }
-        d = bt.on ? 0 : plat_enc(LAYER_ENC[l]);   /* (M9: BACKTRACK's knobs are bt.c's alone) */
+        d = bt.on ? 0 : ui_enc(LAYER_ENC[l]);   /* (M9: BACKTRACK's knobs are bt.c's alone) */
         if (d && l == L_MELODY) {        /* M14: K4 = the key (PRESETS = the melody sound, below); a melody's own levels are not reachable by knob */
             key_d = d;
             d = 0;
@@ -1691,7 +1700,7 @@ static void input_play(uint32_t down, uint32_t now)
         ui.redraw = 1;
         app_say("VIEW", view_name((uint32_t)ui.pview));
     }
-    d = plat_enc(EN_SELECT);
+    d = ui_enc(EN_SELECT);
     if (d && !ui.tempomode_until && view_zooms(ui.pview)) {   /* M6: the scrolling and staff views: zoom */
         uint32_t z = (uint32_t)clamp((int32_t)ui.zoom + (d > 0 ? 1 : -1), 0,
                                      (int32_t)(view_staff(ui.pview) ? ZOOM_STAFF_MAX : ZOOMS - 1u));
@@ -1730,7 +1739,7 @@ static void input_play(uint32_t down, uint32_t now)
             bt_vp_select();              /* M10: the pop-up "Tempo" */
         }
     }
-    d = bt.on ? 0 : plat_enc(EN_PRESET);   /* (M9: BACKTRACK's PRESETS is bt.c's) */
+    d = bt.on ? 0 : ui_enc(EN_PRESET);   /* (M9: BACKTRACK's PRESETS is bt.c's) */
     if (d && ui.loop_step) {             /* setting the loop: A to a section's first bar, B to a section's last */
         uint32_t *m = ui.loop_step == 1 ? &ui.a_bar : &ui.b_bar, i = song_bar_section(ui.s, *m), lo, hi;
         if (ui.loop_step == 1) {
@@ -1773,7 +1782,7 @@ static void input_play(uint32_t down, uint32_t now)
         app_say("KEY", t);
         vpop_show("Key", t, "", 0);
     }
-    d = bt.on ? 0 : plat_enc(EN_ALGO);     /* (M9: ALGO is the structure, bt.c's) */
+    d = bt.on ? 0 : ui_enc(EN_ALGO);     /* (M9: ALGO is the structure, bt.c's) */
     if (d && ui.loop_step) {             /* setting the loop: A or B, by bar (B at or after A) */
         if (ui.loop_step == 1)
             ui.a_bar = (uint32_t)clamp((int32_t)ui.a_bar + d, (int32_t)first_bar(), (int32_t)last_bar());
@@ -2181,7 +2190,7 @@ static void input_frame(void)
         return;
     }
     if (ui.view == V_VIEWSET) {          /* SELECT a view; ALGORITHM, PLAY or EDIT shows / hides it; GLO, HOME: back */
-        int32_t d = plat_enc(EN_SELECT), v = plat_enc(EN_ALGO);
+        int32_t d = ui_enc(EN_SELECT), v = ui_enc(EN_ALGO);
         uint32_t nrows = 0, l, i, rl = 0, rv = 0, shown = 0;
         for (l = 0; l < SONG_LAYERS; l++)
             for (i = 0; VIEWS[l][i] != PV_N; i++, nrows++)
@@ -2242,7 +2251,7 @@ static void input_frame(void)
         return;
     }
     if (ui.view == V_SETTINGS) {         /* SELECT the row; ALGORITHM, PLAY or EDIT its value; GLO or HOME: back */
-        int32_t d = plat_enc(EN_SELECT), v = plat_enc(EN_ALGO);
+        int32_t d = ui_enc(EN_SELECT), v = ui_enc(EN_ALGO);
         if (d) {
             ui.set_row = (uint32_t)clamp((int32_t)ui.set_row + d, 0, (int32_t)S_N - 1);
             ui.redraw = 1;
@@ -2309,14 +2318,14 @@ static void input_frame(void)
     lights();
 }
 
-/* M18: a frame's input, then every turn nothing read is thrown away: no screen leaves a knob's turn waiting for the next one
- * (SIMPLE SYNTH's settings kept K1..K4, and the main screen then moved the reverb) */
+/* M18: a frame's input on this frame's turns only: no screen leaves a knob's turn waiting for the next one (SIMPLE SYNTH's settings kept K1..K4, and the
+ * main screen then moved the reverb) */
 static void input(void)
 {
     uint32_t e;
-    input_frame();
     for (e = 0; e < NE; e++)
-        (void)plat_enc(e);
+        enc_in[e] = plat_enc((int)e);
+    input_frame();
 }
 
 void app_input_only(void) { input(); }

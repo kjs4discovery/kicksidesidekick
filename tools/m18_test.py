@@ -280,8 +280,7 @@ def test_p5(rep):
     flash = th_run("p5-flash", at(1, 40), "BASS", yours + key(at(1), "C4", 80))
     red = th_run("p5-flash-red", at(1, 440), "BASS", yours + key(at(1, 400), "C4", 80))
     nl = S["boogie"]
-    log = [nl["nlog"][i % len(nl["nlog"])] for i in range(max(0, nl["nlog_n"] - len(nl["nlog"])), nl["nlog_n"])]
-    bass = [((e & 0xFFFFF), e >> 20 & 127) for e in log if e >> 27 == 1]
+    bass = [(t, n) for t, n, layer in nl["nlog"] if layer == 1]
     bad, seen = [], 0
     for tick, note in bass:
         bar = tick // 1920

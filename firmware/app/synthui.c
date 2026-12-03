@@ -234,7 +234,7 @@ static void mode_leave(void)
 
 static void mode_input(uint32_t keys, uint32_t btn, uint32_t down)
 {
-    int32_t d = plat_enc(EN_SELECT);
+    int32_t d = ui_enc(EN_SELECT);
     (void)keys, (void)btn;
     if (d) {                             /* (M8: three choices, a step a click) */
         sy.mode_sel = (uint32_t)clamp((int32_t)sy.mode_sel + d, 0, (int32_t)MODES - 1);
@@ -453,13 +453,13 @@ static void save_do(void)
  * HOME goes back with nothing written */
 static void save_input(uint32_t down)
 {
-    int32_t d = plat_enc(EN_SELECT);
+    int32_t d = ui_enc(EN_SELECT);
     if (d && !sy.sv_confirm)
         sy.sv_slot = (uint32_t)clamp((int32_t)sy.sv_slot + d, 0, (int32_t)UP_SLOTS - 1);
-    d = plat_enc(EN_K1);
+    d = ui_enc(EN_K1);
     if (d && !sy.sv_confirm)
         sy.sv_cursor = (uint32_t)clamp((int32_t)sy.sv_cursor + d, 0, (int32_t)VS_NAME - 1);
-    d = plat_enc(EN_K2);
+    d = ui_enc(EN_K2);
     if (d && !sy.sv_confirm) {
         int32_t i = (int32_t)sv_index(sy.sv_name[sy.sv_cursor]);
         i = ((i + d) % (int32_t)SV_NCH + (int32_t)SV_NCH) % (int32_t)SV_NCH;
@@ -517,10 +517,10 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
             sy.scr = sy.back;
         goto stats;
     case SY_SET:                         /* SELECT the row; ALGO, PLAY or EDIT its value; GLO / HOME back (saved) */
-        d = plat_enc(EN_SELECT);
+        d = ui_enc(EN_SELECT);
         if (d)
             sy.set_row = (uint32_t)clamp((int32_t)sy.set_row + d, 0, (int32_t)SY_SET_ROWS - 1);
-        d = plat_enc(EN_ALGO);
+        d = ui_enc(EN_ALGO);
         if (down & (1u << B_PLAY | 1u << B_EDIT))
             d = 1;
         if (d && sy.set_row == 2u) {     /* M11: HOLD (this session only: not in the settings record) */
@@ -545,7 +545,7 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         save_input(down);
         goto stats;
     case SY_MENU:                        /* the drum patterns: SELECT; SEQ chooses, PLAY chooses and plays; HOME back */
-        d = plat_enc(EN_SELECT);
+        d = ui_enc(EN_SELECT);
         if (d)
             sy.menu_sel = (uint32_t)clamp((int32_t)sy.menu_sel + d, 0, (int32_t)synth_patterns() - 1);
         if (down & (1u << B_FX | 1u << B_SEL | 1u << B_ENV)) {   /* M15: a fill (FX, SCL) or the ending (ENV), from the next bar line; the drums playing */
@@ -572,7 +572,7 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         break;
     }
     /* the main screen and the edit pages */
-    d = plat_enc(EN_PRESET);
+    d = ui_enc(EN_PRESET);
     if (d) {
         int32_t n = (int32_t)pl_count();   /* (M10: the stock presets, then the saved ones) */
         char lab[24];
@@ -581,7 +581,7 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
         if (sy.scr != SY_MAIN)           /* M15: no pop-up on the main screen (the preset's name is big there); every other page keeps it */
             vpop_show("Preset", lab, "", 0);   /* M10.1: the value pop-up */
     }
-    d = plat_enc(EN_SELECT);
+    d = ui_enc(EN_SELECT);
     if (d) {                             /* the tempo: 1 BPM a click, turned quickly 5 */
         int32_t step = (d > 1 || d < -1 || now - ui.tempo_ms < 90u) ? 5 : 1;
         ui.tempo_ms = now;
@@ -595,7 +595,7 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
             vpop_show("Tempo", pv, "", 0);   /* M10.1 */
         }
     }
-    d = plat_enc(EN_ALGO);
+    d = ui_enc(EN_ALGO);
     if (d) {                             /* the pages forward / back, through the main screen */
         int32_t p = sy.scr == SY_MAIN ? (d > 0 ? 0 : (int32_t)VS_PAGES - 1) : (int32_t)pg_pos(sy.page) + (d > 0 ? 1 : -1);
         if (p < 0 || p >= (int32_t)VS_PAGES)
@@ -633,7 +633,7 @@ static void synth_input(uint32_t keys, uint32_t btn, uint32_t down, uint32_t now
             vsynth_all_off();            /* M11: HOME lets a held chord go */
     }
     for (k = 0; k < 4u; k++) {           /* K1..K4: the main screen's quick four, or the page's */
-        d = plat_enc(KENC[k]);
+        d = ui_enc(KENC[k]);
         if (!d)
             continue;
         if (sy.scr == SY_MAIN) {

@@ -27,8 +27,11 @@ No extra savings were needed.
 - **M18-04 The knob leak.** Screens that did not read every encoder, so turns waited for the next screen: SIMPLE SYNTH's SET
   (K1-K4, PRESETS: the reverb case), HELP (all) and drum MENU (all but SELECT); outside SYNTH: the GLO help outside the
   nuggets, the SETTINGS and Views screens, the About page, the WIPE question, the splash. SYNTH's SAVE screen, the pop-ups, the
-  nuggets' info windows and the mode screen already drained their own. Fix: **one drain after every frame's input**
-  (`ui.c input`), and the separate drain loops removed. No screen that reads a turn later than its frame exists.
+  nuggets' info windows and the mode screen already drained their own. Fix: **every encoder is read once at the
+  start of each frame's input** (`ui.c input`) and screens take from that snapshot (`ui_enc`); what no screen takes goes with
+  the frame. The separate drain loops are gone. (The first version drained after the screen's reads and lost turns that
+  arrived in between; the first smoke run caught it: M18-23.) A turn made while the splash is up is thrown away too
+  (0.17.0 applied it to the mode screen).
 - **M18-05 Welcome screens:** only PLAY, HOME and GLO act. The keys are silent there too, and OCT- / OCT+ do nothing ("knobs,
   keys and other buttons do nothing").
 
@@ -80,3 +83,10 @@ No extra savings were needed.
   keeps that banner. K2 shows the new mood at once while stopped.
 - **M18-22 The chime** plays with the game's "Good job!" and CALL & RESPONSE's "Great job!" (the only other ending that
   celebrates). Celesta, channel 15, CC7 80, velocity 80; home note: the example's root, or the key of the blues.
+
+## The smoke run
+
+- **M18-23 The smoke test was run twice.** Run 1 (package sha256 80ee8589...): 20 PASS, 33 FAIL. Cause: the first version of
+  the knob drain (M18-04) lost turns that arrived during a frame, so the test's SELECT turns never reached the mode screen and
+  nearly every run was in SONG LEARN; plus one fault in the test itself (it parsed the note log wrongly). Both fixed, rebuilt,
+  and the whole smoke run run once more on the new final package.

@@ -969,8 +969,8 @@ static int32_t bt_wrap(int32_t v, int32_t n) { return (v % n + n) % n; }
 
 static void bt_setup_input(uint32_t down)
 {
-    int32_t d1 = plat_enc(EN_K1), d2 = plat_enc(EN_K2), d3 = plat_enc(EN_K3), dk = plat_enc(EN_K4);   /* M14: K4 = the key, PRESETS = the melody sound */
-    int32_t ds = plat_enc(EN_PRESET), da = plat_enc(EN_ALGO), sel = plat_enc(EN_SELECT);
+    int32_t d1 = ui_enc(EN_K1), d2 = ui_enc(EN_K2), d3 = ui_enc(EN_K3), dk = ui_enc(EN_K4);   /* M14: K4 = the key, PRESETS = the melody sound */
+    int32_t ds = ui_enc(EN_PRESET), da = ui_enc(EN_ALGO), sel = ui_enc(EN_SELECT);
     if (bt.n && d1)
         bt.prog = (uint32_t)bt_wrap((int32_t)bt.prog + d1, (int32_t)bt.n);
     if (d2) {
@@ -1019,8 +1019,8 @@ static void bt_setup_input(uint32_t down)
  * and (in input_play) SELECT act at once, the others wait for their boundary (bt_live). SAVE has no job here: the pop-up */
 static void bt_play_input(uint32_t down)
 {
-    int32_t d1 = plat_enc(EN_K1), d2 = plat_enc(EN_K2), d3 = plat_enc(EN_K3), dk = plat_enc(EN_K4);   /* M14: K4 = the key, PRESETS = the melody sound */
-    int32_t ds = plat_enc(EN_PRESET), da = plat_enc(EN_ALGO);
+    int32_t d1 = ui_enc(EN_K1), d2 = ui_enc(EN_K2), d3 = ui_enc(EN_K3), dk = ui_enc(EN_K4);   /* M14: K4 = the key, PRESETS = the melody sound */
+    int32_t ds = ui_enc(EN_PRESET), da = ui_enc(EN_ALGO);
     uint32_t now = plat_ms();
     if (bt.n && d1)
         bt.w_prog = (uint32_t)bt_wrap((int32_t)bt.w_prog + d1, (int32_t)bt.n);
