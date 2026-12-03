@@ -36,6 +36,8 @@
 #include "store.h"
 #include "vsynth.h"
 #include "builtin_gen.h"                 /* M10.4: the built-in library (tools/builtin_pack.py): bi_files, bi_items, the packs */
+#include "btgen.h"                       /* M18: the built-in backtracks, not in the pack: generated */
+#include "bt_gen.h"                      /* (BTG_ROWS, BTG_FILE_MAX) */
 
 #define SC_LIST 0x70u
 #define SC_ENTRY 0x71u
@@ -55,9 +57,11 @@ static uint8_t dec[LIB_DEC_BYTES] PLAT_POOL __attribute__((aligned(4)));        
 static uint32_t region[SONG_LAYERS];     /* 2.0: each layer's level in dec, from here */
 /* M10.4 (D070 option 1): a song of the list is a SOURCE index k: k < STORE_MAX_SONGS is the store's song k (as before: the USB commands,
  * peeked[] and peek_err[] use these), k >= STORE_MAX_SONGS is built-in k - STORE_MAX_SONGS (builtin_gen.h: const metadata, no RAM copy).
- * order[] lists source indices by title; lib_item (the list's row) is in builtin.h */
+ * order[] lists source indices by title; lib_item (the list's row) is in builtin.h.
+ * M18: built-in j < BUILTIN_N is a packed song; BUILTIN_N + r is backtrack row r, generated (btgen.c) */
 #define LIB_BUILTIN STORE_MAX_SONGS
-#define LIB_MAX (STORE_MAX_SONGS + BUILTIN_N)
+#define BI_ALL (BUILTIN_N + BTG_ROWS)
+#define LIB_MAX (STORE_MAX_SONGS + BI_ALL)
 static struct lib_item peeked[STORE_MAX_SONGS] PLAT_POOL;
 static int8_t peek_err[STORE_MAX_SONGS];
 static int8_t open_err[LIB_MAX];          /* found when opened (the full check): the list keeps showing it */
@@ -67,6 +71,14 @@ static uint32_t nstore;                  /* the store's songs (the USB commands 
 /* a built-in is decoded into one of two file slots when opened (SONG LEARN: slot 0; BACKTRACK: the half it prepares) */
 _Static_assert(BUILTIN_MAX <= 2048u, "a built-in file slot is 2 KB");
 static uint8_t bi_slot[2][BUILTIN_MAX] PLAT_POOL __attribute__((aligned(4)));
+_Static_assert(BTG_FILE_MAX <= BUILTIN_MAX, "a generated backtrack fits a file slot");
+/* M18: a generated backtrack's list row, made when asked for. Two, used in turn: two rows may be compared (the sort). The row's
+ * numerals live as long as the row does: a caller keeps neither across another lib_peek */
+static struct {
+    struct lib_item it;
+    char numerals[BTG_NUMERALS];
+} bt_made[2];
+static uint8_t bt_made_n;
 static int lib_state;                    /* 0 not scanned, 1 scanned, < 0 STORE_E_NO_FLASH */
 static struct song current;              /* the song open for playing (its events in dec) */
 static int32_t current_i = -1;
@@ -111,7 +123,17 @@ static int title_before(const struct lib_item *a, const struct lib_item *b)
 }
 
 /* source k's list row, and why its header does not peek (a built-in always does) */
-static const struct lib_item *lib_raw(uint32_t k) { return k < LIB_BUILTIN ? &peeked[k] : &bi_items[k - LIB_BUILTIN]; }
+static const struct lib_item *lib_raw(uint32_t k)
+{
+    uint32_t m;
+    if (k < LIB_BUILTIN)
+        return &peeked[k];
+    if (k - LIB_BUILTIN < BUILTIN_N)
+        return &bi_items[k - LIB_BUILTIN];
+    m = bt_made_n++ & 1u;
+    btg_meta(k - LIB_BUILTIN - BUILTIN_N, &bt_made[m].it, bt_made[m].numerals);
+    return &bt_made[m].it;
+}
 static int lib_perr(uint32_t k) { return k < LIB_BUILTIN ? peek_err[k] : 0; }
 
 static int lib_same_slug(const char *a, const char *b)
@@ -155,9 +177,15 @@ static void lib_scan(void)
         order[i] = (uint16_t)i;
     }
     nsongs = nstore;
-    for (j = 0; j < BUILTIN_N; j++) {     /* M10.4: each built-in no valid store song has the slug of: the store wins */
+    for (j = 0; j < BI_ALL; j++) {        /* M10.4: each built-in no valid store song has the slug of: the store wins */
+        char bt[BTG_SLUG];
+        const char *slug = bt;
+        if (j < BUILTIN_N)
+            slug = bi_files[j].slug;
+        else
+            btg_slug(j - BUILTIN_N, bt);
         for (i = 0; i < nstore; i++)
-            if (!peek_err[i] && lib_same_slug(store_get(i)->slug, bi_files[j].slug))
+            if (!peek_err[i] && lib_same_slug(store_get(i)->slug, slug))
                 break;
         open_err[LIB_BUILTIN + j] = 0;
         if (i == nstore) {
@@ -228,8 +256,18 @@ static int lib_file(uint32_t k, uint32_t slot, const uint8_t **p, uint32_t *len,
         player_stats.open_src = 1;
         return SONG_OK;
     }
-    if (k - LIB_BUILTIN >= BUILTIN_N)
+    if (k - LIB_BUILTIN >= BI_ALL)
         return SONG_E_SHORT;
+    if (k - LIB_BUILTIN >= BUILTIN_N) {  /* M18: a backtrack, generated into the slot; checked against its row's CRC-32 */
+        uint32_t row = k - LIB_BUILTIN - BUILTIN_N, n = btg_make(row, bi_slot[slot & 1u], BUILTIN_MAX);
+        if (!n || song_crc32(bi_slot[slot & 1u], n, 0) != btg_crc(row))
+            return SONG_E_CRC;
+        *p = bi_slot[slot & 1u];
+        *len = n;
+        *crc = btg_crc(row);
+        player_stats.open_src = 2;
+        return SONG_OK;
+    }
     {
         const struct bi_file *f = &bi_files[k - LIB_BUILTIN];
         uint8_t *buf = bi_slot[slot & 1u];

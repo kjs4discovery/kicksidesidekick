@@ -14,6 +14,7 @@
 # Compression: our own LZ77 (firmware/app/builtin.c documents the format) with ONE shared dictionary: a few of the library's own files
 # (chosen greedily by a zlib estimate: the files that make the others pack smallest), used as the history before each file.
 import argparse
+import os
 import posixpath
 import sys
 import zlib
@@ -233,6 +234,11 @@ KINDS = {"song": "SONG_KIND_SONG", "backtrack": "SONG_KIND_BACKTRACK"}
 SCALES = {"major": "SONG_SCALE_MAJOR", "minor": "SONG_SCALE_MINOR", "blues": "SONG_SCALE_BLUES"}
 
 
+def packed_entries(entries):
+    """M18: the entries that are packed: the songs. The backtracks are generated on the FM-1 (tools/bt_pack.py)"""
+    return [e for e in entries if not e.startswith("songs/backtracks/")]
+
+
 def pack_library(entries, cache):
     blobs, metas, slugs = [], [], []
     for path in entries:
@@ -248,7 +254,12 @@ def pack_library(entries, cache):
                           beats_per_bar=int(c["time_signature"].split("/")[0]), numerals=c["numerals"] or "",
                           kind=KINDS[c["kind"]], number=c["number"], scale=SCALES[c["scale"]], key_mode=c["key_mode"]))
         blobs.append(blob)
-    dic, chosen = choose_dictionary(blobs)
+    fixed = os.environ.get("BUILTIN_DICT")           # (M18 Part 1's measurement: a dictionary of named entries, "path,path")
+    if fixed:
+        dic = b"".join(compile_entry(p, cache)[0] for p in fixed.split(","))
+        chosen = [entries.index(p) for p in fixed.split(",") if p in entries]
+    else:
+        dic, chosen = choose_dictionary(blobs)
     packs = []
     for path, blob in zip(entries, blobs):
         p = lz_pack(blob, dic)
@@ -258,8 +269,8 @@ def pack_library(entries, cache):
     return blobs, metas, slugs, packs, dic, chosen
 
 
-def write_header(out, entries, blobs, metas, slugs, packs, dic, chosen):
-    big = max(len(b) for b in blobs)
+def write_header(out, entries, blobs, metas, slugs, packs, dic, chosen, other=0):
+    big = max([other] + [len(b) for b in blobs])     # (other: the largest generated backtrack: it uses the same slots)
     bmax = (big + RAW_STEP - 1) // RAW_STEP * RAW_STEP
     pack = b"".join(packs)
     lines = ["/* SPDX-License-Identifier: GPL-3.0-or-later */",
@@ -305,9 +316,11 @@ def main():
             cache = pickle.loads(cache_file.read_bytes())
         except Exception:
             cache = {}
-        blobs, metas, slugs, packs, dic, chosen = pack_library(entries, cache)
-        cache_file.write_bytes(pickle.dumps({p: cache[p] for p in entries}))
-        big, bmax, plen = write_header(args.out, entries, blobs, metas, slugs, packs, dic, chosen)
+        songs = packed_entries(entries)
+        other = max([len(compile_entry(p, cache)[0]) for p in entries if p not in songs] or [0])
+        blobs, metas, slugs, packs, dic, chosen = pack_library(songs, cache)
+        cache_file.write_bytes(pickle.dumps({p: cache[p] for p in entries if p in cache}))
+        big, bmax, plen = write_header(args.out, songs, blobs, metas, slugs, packs, dic, chosen, other)
     except PackError as e:
         print(f"builtin_pack: {e}", file=sys.stderr)
         return 1

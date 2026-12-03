@@ -72,8 +72,8 @@ static void bt_list_build(void)
     for (i = 0; i < n && bt.n < BT_MAX; i++)
         if (lib_is_backtrack(i)) {
             int err;
-            const struct lib_item *a = lib_peek(i, &err);
-            for (k = bt.n++; k > 0 && lib_peek(bt.list[k - 1u], &err)->number > a->number; k--)
+            uint32_t num = lib_peek(i, &err)->number;   /* (M18: a generated row does not outlive the next peek) */
+            for (k = bt.n++; k > 0 && lib_peek(bt.list[k - 1u], &err)->number > num; k--)
                 bt.list[k] = bt.list[k - 1u];
             bt.list[k] = (uint16_t)i;
         }

@@ -9,4 +9,5 @@
 #include "store.c"
 #include "upreset.c"
 #include "builtin.c"
+#include "btgen.c"                     /* M18: the built-in backtracks, generated */
 #include "ui.c"

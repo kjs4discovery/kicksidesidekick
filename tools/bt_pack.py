@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+# bt_pack.py -- M18 Part 1: tools/backtracks.tsv -> firmware/app/bt_gen.h's data (a compact table the FM-1 generates the
+# built-in backtracks from: firmware/app/btgen.c), and the byte-for-byte check against the compiled files.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+#   bt_pack.py OUT.h            write the table, then run the check (fm1.toml's gen, at every build): every row's generated
+#                               file must equal the compiled songs/backtracks/<slug>/ and its CRC-32; any difference fails
+#   bt_pack.py OUT.h --no-check
+#
+# A row: crc u32 LE (the whole compiled file's), mode u8, verse chords | chorus chords << 4, the name NUL-terminated, then a
+# byte per numeral: bits 0-2 the degree 1..7, 3 minor, 4 flat, 5-7 the extension ("", maj7, 7, 7b5, 6). The row's number is
+# its place (1..42, checked).
+import argparse
+import hashlib
+import pickle
+import re
+import shutil
+import subprocess
+import sys
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from backtracks import rows, slug_of, song_data, midi_bytes      # noqa: E402
+from builtin_pack import c_bytes, compile_entry, library_entries, PackError   # noqa: E402
+
+MODES = ("major", "minor", "blues", "minorblues")
+DEGREES = ("I", "II", "III", "IV", "V", "VI", "VII")
+EXTS = ("", "maj7", "7", "7b5", "6")
+
+
+def numeral(n):
+    m = re.fullmatch(r"(b?)([IV]+|[iv]+)(maj7|7b5|7|6)?", n)
+    if not m or m.group(2).upper() not in DEGREES:
+        raise PackError(f"backtracks.tsv: numeral {n!r}?")
+    flat, deg, ext = m.groups()
+    return DEGREES.index(deg.upper()) + 1 | (8 if deg.islower() else 0) | (16 if flat else 0) | EXTS.index(ext or "") << 5
+
+
+def table():
+    """-> (the table's bytes, [the folders' paths], [the compiled files])"""
+    rs = rows()
+    paths = [f"songs/backtracks/{slug_of(r)}" for r in rs]
+    listed = [p for p in library_entries() if p.startswith("songs/backtracks/")]
+    if listed != paths:
+        raise PackError("songs/library.txt's backtracks are not backtracks.tsv's rows, in order")
+    cache_file = ROOT / "build/btgen/compile.cache"
+    try:
+        cache = pickle.loads(cache_file.read_bytes())
+    except Exception:
+        cache = {}
+    out, blobs = bytearray(), []
+    for k, (r, path) in enumerate(zip(rs, paths)):
+        if r["number"] != k + 1:
+            raise PackError(f"backtracks.tsv: row {k + 1} is number {r['number']}")
+        blob, _ = compile_entry(path, cache)
+        blobs.append(blob)
+        verse, chorus = r["verse"], r["chorus"] or []
+        if not (1 <= len(verse) <= 12 and len(chorus) <= 8 and re.fullmatch(r"[ -~]{1,15}", r["name"])):
+            raise PackError(f"backtracks.tsv: row {k + 1}: too long for the generator")
+        out += zlib.crc32(blob).to_bytes(4, "little") + bytes([MODES.index(r["mode"]), len(verse) | len(chorus) << 4])
+        out += r["name"].encode("ascii") + b"\0" + bytes(numeral(n) for n in verse + chorus)
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_bytes(pickle.dumps(cache))
+    return bytes(out), paths, blobs
+
+
+def check(header, blobs):
+    """tools/btgen_test.c on the laptop: the generator against the compiled files"""
+    cc = shutil.which("gcc") or shutil.which("cc")
+    if not cc:
+        raise PackError("no C compiler for the backtrack check (tools/btgen_test.c)")
+    work = ROOT / "build/btgen"
+    work.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(header, work / "bt_gen.h")
+    for old in work.glob("*.fm1s"):
+        old.unlink()
+    for k, b in enumerate(blobs):
+        (work / f"{k + 1}.fm1s").write_bytes(b)
+    app = ROOT / "firmware/app"
+    exe = work / "btgen_test"
+    cmd = [cc, "-std=c99", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
+           "-fno-sanitize-recover=all", f"-I{work}", f"-I{app}", "-o", str(exe), str(ROOT / "tools/btgen_test.c"),
+           str(app / "btgen.c"), str(app / "song.c"), str(app / "gen.c")]
+    key = hashlib.sha256(b"".join(Path(a).read_bytes() for a in cmd if a.endswith((".c",)))
+                         + b"".join(p.read_bytes() for p in (app / "btgen.h", app / "song.h", app / "builtin.h"))
+                         + Path(header).read_bytes() + b"".join(blobs)).hexdigest()
+    stamp = work / "passed"
+    if stamp.exists() and stamp.read_text() == key:
+        print("btgen_test: unchanged since it passed")
+        return
+    subprocess.run(cmd, check=True)
+    subprocess.run([str(exe), str(work)], check=True)
+    stamp.write_text(key)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--no-check", action="store_true")
+    a = ap.parse_args()
+    try:
+        data, paths, blobs = table()
+        out = Path(a.out).resolve()
+        out.write_text("\n".join(["/* SPDX-License-Identifier: GPL-3.0-or-later */",
+                                  "/* generated by tools/bt_pack.py from tools/backtracks.tsv: do not edit (firmware/app/btgen.h) */",
+                                  "#pragma once",
+                                  f"#define BTG_ROWS {len(blobs)}u",
+                                  f"#define BTG_FILE_MAX {max(map(len, blobs))}u      /* the largest generated file */",
+                                  "static const uint8_t btg_tab[] = {", c_bytes(data), "};", ""]))
+        print(f"bt_pack: {len(blobs)} backtracks, a table of {len(data)} B (the compiled files: {sum(map(len, blobs))} B)")
+        sys.stdout.flush()
+        if not a.no_check:
+            check(out, blobs)
+    except (PackError, subprocess.CalledProcessError) as e:
+        print(f"bt_pack: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
