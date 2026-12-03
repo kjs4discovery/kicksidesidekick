@@ -116,7 +116,7 @@ int16_t vsynth_scope_r_at(uint32_t k);    /* M15: the right channel, for k = VS_
 uint32_t vsynth_note_log(uint8_t *out8);  /* M15: notes started so far; out8[8]: the last 8 (the newest at index (count - 1) % 8) */
 uint32_t vsynth_voice_info(uint32_t i, uint32_t *note);   /* M15: voice i's note and envelope level (0..32767; 0: silent) */
 int16_t vsynth_scope_at(uint32_t k);      /* the last VS_SCOPE_N samples (11 kHz, 15 bits): k = 0 the oldest .. VS_SCOPE_N - 1 the newest */
-void vsynth_gain(uint32_t q8);            /* M10.1: an overall gain on the output, 256 = 1 (SONG LEARN's QUIET melody on this synth); any context */
+void vsynth_gain(uint32_t q8);            /* M10.1: an overall gain on the output, 256 = 1 (to 288) (SONG LEARN's QUIET melody on this synth); any context */
 const struct vs_stats *vsynth_stats(void);
 
 /* the drums' synthesized kits (synth.c's sequencer calls these in the audio interrupt, before vsynth_render) */

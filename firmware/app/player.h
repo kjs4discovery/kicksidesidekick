@@ -230,6 +230,7 @@ struct player_stats {
     uint32_t spark;                       /* the splash's SPARKLE: the most keys lit at once | lit now << 8 */
     /* M18 (tools/m18_test.py) */
     uint32_t hit_green, hit_red;          /* BASS LAB's hit lights: flashes of each */
+    uint32_t chimes;                      /* the Good job chime's notes started */
     uint32_t hit_due, hit_due_ms, hit_seen_ms;   /* the due bass note (its tick, counted through the loops) and when it was heard; when the last key was judged (ms) */
 };
 #define PL_STATS_MAGIC 0x54534C50u        /* "PLST" */

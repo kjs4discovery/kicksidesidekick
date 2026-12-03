@@ -272,6 +272,8 @@ static struct {
     uint32_t shown, h_do, h_ctl, draw_ms;   /* the screen drawn (a hash); the bars as drawn; the picture's last time */
     uint32_t cele_t, cele_n, rng;        /* the celebration's start (0: none), how many, its PRNG seed */
     uint32_t last_bar, spark_t[8], cr_note;   /* CALL: the riff note sounding (0: none) */
+    uint32_t ch_t;                       /* M18: the Good job chime: since (0: none), its notes started, its home note */
+    uint8_t ch_n, ch_root;
     uint8_t spark_x[8], spark_y[8], spark_c[8], draw_st;
     struct { uint32_t prog, style, structure, key, cplx, kit, bpm, sound_ref; uint8_t bpm_turned; } sv;   /* BACKTRACK's choices, given back on leaving */
 } pg;

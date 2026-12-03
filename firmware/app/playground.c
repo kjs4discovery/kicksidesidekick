@@ -14,7 +14,9 @@
 #define COL_BLUE RGB(90, 160, 255)
 #define COL_CH RGB(70, 170, 240)          /* the left hand's / the band's blue (the grid, the bass line) */
 #define PG_EPIANO_PRESET 0u
-#define PG_ESITAR_PRESET 2u              /* M16: CALL & RESPONSE's own sound for the keys */
+#define PG_CALL_PRESET 11u               /* M18: CALL & RESPONSE's own sound for the keys: SYNC SCREAM (its arpeggiator is off in the preset; M16: E-SITAR) */
+#define PG_CALL_GAIN 282u                /* M18: ... 10 % louder against the band (256: as stored) */
+#define PG_CHIME_CH 14u                  /* M18: the Good job chime's channel (celesta) */
 #define PG_HARMONICA 22u                 /* GM Harmonica (0-based), CALL & RESPONSE's call */
 #define PG_HARM_CH 13u                   /* its channel (the band's are the song's; the keys' is SYNTH_KEYS_CH) */
 #define PG_ROWS 7u
@@ -173,6 +175,8 @@ __attribute__((noinline)) static void pg_halt(void)
     player_quiet(0, 50);
     game_hush();
     synth_midi(0xB0u | PG_HARM_CH, 123u, 0);   /* (the harmonica's notes end) */
+    synth_midi(0xB0u | PG_CHIME_CH, 123u, 0);
+    pg.ch_t = 0;
     pg.cr_note = 0;
     ui.lit_keys = ui.mid_keys = ui.dim_keys = 0;
 }
@@ -261,7 +265,7 @@ __attribute__((noinline)) static int sad_load(uint32_t k)
         return 1;
     }
     open_play(s);
-    set_loop(LOOP_SONG);
+    set_loop(LOOP_OFF);                  /* M18: the song plays once and stops at its end; PLAY: from the top */
     pg.sad_minor = (uint8_t)((0x66u >> (s->key_mode % 7u)) & 1u);   /* minor, dorian, phrygian, locrian: minor-like */
     for (i = 0, n = 0; i < s->ncevt; i++) {   /* the chords that leave the key (their root is not one of its seven notes) */
         uint32_t r0 = song_cevt_root(s, i);
@@ -309,11 +313,12 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
             return;
         }
         bt.prog = k, bt.style = 4, bt.structure = BS_FULL, bt.key = 0, bt.cplx = 2, bt.bpm = 92, bt.bpm_turned = 1;   /* 12-BAR BLUES, SHUFFLE, MEDIUM, the whole form */
-        bt_sound(PG_ESITAR_PRESET);
+        bt_sound(PG_CALL_PRESET);
         if (bt_load(0)) {
             pg_to_list();
             return;
         }
+        vsynth_gain(PG_CALL_GAIN);       /* (pg_halt's player_quiet gives it back) */
         set_from_bar(song_section_first(ui.s, 1u));   /* Round 1: the 4-bar intro is skipped */
         synth_midi(0xC0u | PG_HARM_CH, PG_HARMONICA, 0);
         synth_midi(0xB0u | PG_HARM_CH, 7u, 100u);
@@ -373,8 +378,36 @@ __attribute__((noinline)) static void pg_leave(void)
     bt.w_prog = bt.prog, bt.w_style = bt.style, bt.w_structure = bt.structure, bt.w_cplx = bt.cplx, bt.w_key = bt.key;
 }
 
+/* M18: the Good job chime: a celesta (GM program 9) runs up the major chord 1-3-5-8 of the home note, an octave above middle C, 70 ms apart, the top ringing
+ * 300 ms; a fifth or so quieter than the band; sent to the synth as it goes (the music has stopped by now) */
+static void pg_chime_tick(uint32_t now)
+{
+    static const uint8_t UP[4] = {0, 4, 7, 12};
+    uint32_t el = now - pg.ch_t;
+    if (!pg.ch_t)
+        return;
+    for (; pg.ch_n < 4u && el >= 70u * pg.ch_n + 1u; pg.ch_n++) {
+        synth_midi(0x90u | PG_CHIME_CH, 72u + pg.ch_root + UP[pg.ch_n], 80u);
+        player_stats.chimes++;
+    }
+    if (el >= 3u * 70u + 300u) {
+        synth_midi(0xB0u | PG_CHIME_CH, 123u, 0);
+        pg.ch_t = 0;
+    }
+}
+
+static void pg_chime(uint32_t root, uint32_t now)
+{
+    synth_midi(0xC0u | PG_CHIME_CH, 8u, 0);
+    synth_midi(0xB0u | PG_CHIME_CH, 7u, 80u);
+    pg.ch_root = (uint8_t)(root % 12u);
+    pg.ch_n = 0;
+    pg.ch_t = (now - 1u) | 1u;
+}
+
 __attribute__((noinline)) static void pg_celebrate(uint32_t now)
 {
+    pg_chime(pg.nug == NG_GAME ? gm_root() : ui.s ? ui.s->key_root + (uint32_t)(ui.key + 12) : 0u, now);
     pg.phase = PH_AHA;
     pg.goal = 1;
     pg.cele_t = now | 1u;
@@ -795,7 +828,9 @@ static const char *pg_do_text(void)
     if (pg.nug == NG_GAME)
         return game_do_text();
     if (pg.nug == NG_SAD) {
-        if (st == PL_STOPPED || st == PL_PAUSED)
+        if (st == PL_STOPPED)
+            return "Press PLAY to hear it again";
+        if (st == PL_PAUSED)
             return "Press PLAY to continue";
         return pg.flip ? "Turn K2 again: hear the original" : "Turn K2: hear the other mood";
     }
@@ -909,15 +944,20 @@ __attribute__((noinline)) static void pg_vis_sad(void)
             text_cat(t, pg.sad_minor ? SHARP[(m + 1u) % 12u] : FLAT[(m + 11u) % 12u]);
         }
     }
-    text_in(0, 240, 80, &FONT_XS, t, C_WHITE);
-    text_in(0, 240, 94, text_w(&FONT_S, ui.s->title) <= 230 ? &FONT_S : &FONT_XS, ui.s->title, C_GRAY);
-    t[0] = 0;
-    text_cat(t, BT_CPLX_NAME[pg.sad_cplx + 1u]);
-    text_cat(t, " | LIGHTS ");
-    text_cat(t, SAD_LIGHTS[pg.sad_lights]);
-    text_in(0, 240, 112, &FONT_XS, t, C_DIM);
+    text_in(0, 240, 78, &FONT_XS, t, C_WHITE);
+    text_in(0, 240, 90, text_w(&FONT_S, ui.s->title) <= 230 ? &FONT_S : &FONT_XS, ui.s->title, C_GRAY);
+    cv_rect(40, 107, 160, 1, C_LINE);    /* M18: under the title: two labelled values */
+    {
+        const char *v = BT_CPLX_NAME[pg.sad_cplx + 1u], *w = SAD_LIGHTS[pg.sad_lights];
+        int32_t a = text_w(&FONT_XS, "LEVEL "), b = text_w(&FONT_XS, "LIGHTS "), gap = 22;
+        int32_t at = (240 - (a + text_w(&FONT_XS, v) + gap + b + text_w(&FONT_XS, w))) / 2;
+        cv_text(at, 108, &FONT_XS, "LEVEL", C_GRAY);
+        cv_text(at += a, 108, &FONT_XS, v, C_WHITE);
+        cv_text(at += text_w(&FONT_XS, v) + gap, 108, &FONT_XS, "LIGHTS", C_GRAY);
+        cv_text(at + b, 108, &FONT_XS, w, C_WHITE);
+    }
     if (pg.sad_far)
-        text_in(0, 240, 125, &FONT_T, "This song changes key: only its first key flips.", C_DIM);
+        text_in(0, 240, 121, &FONT_T, "This song changes key: only its first key flips.", C_DIM);
     cv_blit(0, 56);
 }
 
@@ -1023,6 +1063,7 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
         comp_tick(now);
         return;
     }
+    pg_chime_tick(now);
     if (pg.cele_t && now - pg.cele_t >= PG_CELE_MS) {
         pg.cele_t = 0;
         pg.phase = PH_PLAY;
@@ -1036,7 +1077,7 @@ __attribute__((noinline)) static void pg_tick(uint32_t now)
     if (pg.nug == NG_GAME)
         game_tick(now);
     if (pg.nug == NG_SAD) {
-        uint32_t m = (uint32_t)player_mood_now() != 0u;
+        uint32_t m = player_state() == PL_STOPPED ? pg.flip : (uint32_t)player_mood_now() != 0u;   /* (M18: stopped, K2 shows at once) */
         if (m != pg.snd) {               /* the mood the band plays in changed (at the bar line) */
             pg.snd = (uint8_t)m;
             ui.redraw = 1;

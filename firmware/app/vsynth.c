@@ -444,7 +444,7 @@ COLD void vsynth_hold(int on)
     hold_on = on ? 1 : 0;
 }
 static volatile uint32_t ext_gain = 256u;
-COLD void vsynth_gain(uint32_t q8) { ext_gain = q8 > 256u ? 256u : q8; }
+COLD void vsynth_gain(uint32_t q8) { ext_gain = q8 > 288u ? 288u : q8; }   /* (M18: up to 9/8: CALL & RESPONSE) */
 COLD const struct vs_stats *vsynth_stats(void) { return &st; }
 
 /* ------------------------------------------------------------------- the interrupt's --- */

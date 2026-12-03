@@ -18,7 +18,7 @@ The bass player holds the band together. Pick a progression (K1) and a bass styl
 When you're ready, turn K4 to YOUR TURN: the band's bass goes quiet and the lit key shows the note to play, in time. K3 makes the line simpler or busier; GLO tells you about the style.
 
 @W_CALL fit=welcome
-The band calls 2 bars on harmonica. You answer 2 bars on the lit keys. A 12-bar blues, 3 times.
+The band plays a short phrase on harmonica. Then it's your turn: answer it on the lit keys. Copy it, change it or make up your own. Three rounds of the blues.
 
 @W_SAD fit=welcome
 Pick a song, then switch it between major and minor and hear how the mood changes.

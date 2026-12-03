@@ -68,3 +68,15 @@ No extra savings were needed.
 - **M18-18 Hit lights.** `HIT_OFFSET_MS` is in `firmware/app/comping.c`. Nothing before the music's start is owed (the
   count-in); a press during the count-in can only count, never flash red. Presses are judged in the main loop, against the
   player's rendered position minus the offset.
+
+## Part 6: CALL & RESPONSE, MAKE IT SAD, the chime
+
+- **M18-19 SYNC SCREAM** (stock preset 12 of the list) holds its arpeggiator **off** (pattern and rate stored, not on); HOLD
+  is never stored in a preset and is off in the nuggets; `bt_sound` also switches the arpeggiator off.
+- **M18-20 "10 % louder":** the keys were not at their maximum, so the key synth's output gain is 282/256 (x 1.10) in CALL &
+  RESPONSE; the band is unchanged. `vsynth_gain` now accepts up to 288 for this. "Louder than today" is taken against the
+  stored level of the sound chosen (the presets are level-matched). The welcome text fitted unshortened.
+- **M18-21 MAKE IT SAD:** stopped (after the end, or by PLAY) the banner says "Press PLAY to hear it again"; K1 while stopped
+  keeps that banner. K2 shows the new mood at once while stopped.
+- **M18-22 The chime** plays with the game's "Good job!" and CALL & RESPONSE's "Great job!" (the only other ending that
+  celebrates). Celesta, channel 15, CC7 80, velocity 80; home note: the example's root, or the key of the blues.
