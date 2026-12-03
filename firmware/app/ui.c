@@ -301,7 +301,9 @@ static const char *const CF_NAME[4] = {"CHORDS OF THE KEY", "KEY CHANGES", "RELA
 static struct {                          /* M17: THE CIRCLE OF FIFTHS */
     uint8_t ch, k, from, land, drums, preset, playing, arrow;   /* K1's chapter; ALGO's key (0..23: C, Am, G, ...); where the last jump or turn came from; K3; SEQ */
     int8_t jump;                         /* K2: -6..+6 notches */
-    uint8_t blink, on[4], dr[3], pad;    /* SHARPS & FLATS: the note that changed (12: none); the notes sounding (chord 3, bass); the drums sounding */
+    uint8_t blink, on[4], dr[3], cols;   /* SHARPS & FLATS: the note that changed (12: none); the notes sounding (chord 3, bass); the drums sounding;
+                                          * M18: RELATIVE MINOR: the columns shown (0, 1: MAJOR, 2: both) */
+    uint8_t v[3], led;                   /* M18: the chord's notes (voice led from the one before when led) */
     int32_t step;                        /* the eighth playing (-1: none yet) */
     uint32_t t0, ms, turn_ms, jump_ms, h;   /* the start; an eighth's length; ALGO's last turn (the blink); the last jump (the banner); the screen drawn */
 } cf;

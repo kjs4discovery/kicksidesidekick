@@ -326,6 +326,79 @@ static void test_game(void)
 }
 
 /* M17: THE CIRCLE OF FIFTHS: the 24 keys in wheel order, their sharps and flats, the note that blinks at every ALGO step, the jumps' targets */
+/* M18: THE CIRCLE OF FIFTHS: voice leading, K2's skip, SHARPS & FLATS' rings, staff and octave */
+static uint32_t move(const uint8_t *a, const uint8_t *b)
+{
+    uint32_t i, c = 0;
+    for (i = 0; i < 3u; i++)
+        c += a[i] > b[i] ? (uint32_t)(a[i] - b[i]) : (uint32_t)(b[i] - a[i]);
+    return c;
+}
+
+static void test_circle18(void)
+{
+    static const uint8_t PR[4] = {0, 3, 4, 0};
+    uint32_t k, i, mode, worst = 0;
+    int32_t j, d;
+    for (k = 0; k < PG_KEYS24; k++)
+        for (mode = 0; mode < 2u; mode++) {   /* CHORDS OF THE KEY's seven; KEY CHANGES: runs of four with jumps */
+            uint32_t key = k;
+            uint8_t v[3], was[3] = {0, 0, 0}, root[3];
+            for (i = 0; i < (mode ? 48u : 7u); i++) {
+                uint32_t third, fifth, r, pcs, got, n;
+                if (mode && i && !(i & 3u))
+                    key = pg_cf_land(key, (int32_t)(i / 4u) % 6 + 1, i / 4u % 3u);
+                r = pg_cf_chord(key, mode ? PR[i & 3u] : i, mode, &third, &fifth);
+                pg_voice_root(r, third, fifth, root);
+                if (i)
+                    pg_voice_lead(was, r, third, fifth, v);
+                else
+                    pg_voice_root(r, third, fifth, v);
+                pcs = 1u << r | 1u << (r + third) % 12u | 1u << (r + fifth) % 12u;
+                for (n = 0, got = 0; n < 3u; n++) {
+                    got |= 1u << v[n] % 12u;
+                    CHECK(v[n] >= PG_KEY_LO && v[n] <= PG_KEY_HI, "key %u chord %u: note %u off the keys", k, i, v[n]);
+                }
+                CHECK(got == pcs && v[0] < v[1] && v[1] < v[2] && v[2] - v[0] < 12, "key %u chord %u: not the triad in close position", k, i);
+                if (i) {
+                    CHECK(move(was, v) <= move(was, root), "key %u chord %u: a bigger move (%u) than root position's (%u)", k, i, move(was, v), move(was, root));
+                    worst = move(was, v) > worst ? move(was, v) : worst;
+                } else {
+                    CHECK(v[0] % 12u == r && v[0] >= 55 && v[0] <= 66, "key %u: the first chord in root position, middle", k);
+                }
+                memcpy(was, v, 3);
+            }
+        }
+    printf("  the circle's voice leading: the largest move %u semitones in all\n", worst);
+    for (j = -6; j <= 6; j++)
+        for (d = -14; d <= 14; d++) {
+            int32_t maj = pg_cf_jump(j ? j : 1, d, 0), min = pg_cf_jump(j, d, 1), want = j + d;
+            CHECK(maj && maj >= -6 && maj <= 6, "K2 with MAJOR: %d + %d -> %d", j, d, maj);
+            CHECK(min == (want < -6 ? -6 : want > 6 ? 6 : want), "K2 with a minor landing: %d + %d -> %d", j, d, min);
+        }
+    CHECK(pg_cf_jump(1, -1, 0) == -1 && pg_cf_jump(-1, 1, 0) == 1 && pg_cf_jump(1, -1, 1) == 0 && pg_cf_jump(1, 2, 0) == 3, "K2 skips 0 with MAJOR only");
+    CHECK(pg_cf_ring(1, 1, 0) == 2 && pg_cf_ring(0, 1, 1) == 3 && pg_cf_ring(0, -1, 0) == 22 && pg_cf_ring(22, 1, 0) == 0 && pg_cf_ring(3, 0, 1) == 3, "K2 / K3: Am +1 -> G, C +1 -> Em, wrapping");
+    for (k = 0; k < PG_KEYS24; k++) {
+        int32_t s = pg_cf_sig(k), n = s < 0 ? -s : s, a;
+        uint32_t home = pg_cf_home(k), m = pg_cf_octave(k), cnt = 0, bit;
+        for (a = 0; a < n; a++) {             /* each accidental on its own line or space: the letter and the octave */
+            static const char *const SH[7] = {"F5", "C5", "G5", "D5", "A4", "E5", "B4"}, *const FL[7] = {"B4", "E5", "A4", "D5", "G4", "C5", "F4"};
+            uint32_t pos = pg_cf_staff(s, (uint32_t)a);
+            char got[3] = {"EFGABCD"[pos % 7u], (char)('4' + (pos + 2u) / 7u), 0}, acc[3];
+            pg_cf_acc(s, (uint32_t)a, acc);
+            CHECK(!strcmp(got, (s > 0 ? SH : FL)[a]) && got[0] == acc[0], "key %u accidental %d: on %s", k, a, got);
+        }
+        for (bit = 0; bit < 27u; bit++)
+            cnt += m >> bit & 1u;
+        CHECK(cnt == 8u && m < 1u << 27 && home >= PG_KEY_LO && home < PG_KEY_LO + 12u && home % 12u == pg_cf_tonic(k) && (m >> (home - PG_KEY_LO) & 1u) &&
+              (m >> (home + 12u - PG_KEY_LO) & 1u) && !(m & ((1u << (home - PG_KEY_LO)) - 1u)) && !(m >> (home + 13u - PG_KEY_LO)),
+              "key %u: one octave home to home at the lowest home note (%07x)", k, m);
+        for (bit = 0; bit < 27u; bit++)
+            if (m >> bit & 1u)
+                CHECK(pg_fifth_mask(k / 2u) >> ((PG_KEY_LO + bit) % 12u) & 1u, "key %u: key %u is in the scale", k, bit);
+    }
+}
+
 static void test_circle24(void)
 {
     static const char *const ORDER = "C Am G Em D Bm A F#m E C#m B G#m F# Ebm Db Bbm Ab Fm Eb Cm Bb Gm F Dm ";
@@ -401,6 +474,7 @@ int main(void)
     test_fifths();
     test_game();
     test_circle24();
+    test_circle18();
     if (fails) {
         printf("playground_test: %d FAILED\n", fails);
         return 1;

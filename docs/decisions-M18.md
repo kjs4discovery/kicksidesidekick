@@ -42,3 +42,16 @@ No extra savings were needed.
 - **M18-09** EVERYTHING plays the seven other levels, each with its own rules, in a random register (an octave down, middle
   or up). All examples stay within M17's voice range (host test: notes 43-97 of 31-97).
 - **M18-10** A major add9 is named "C add9", the dominant 7th "G7" (as the plan's examples).
+
+## Part 4: THE CIRCLE OF FIFTHS
+
+- **M18-11 Voice leading** picks, among every inversion and octave of the triad that fits the keys F3-G5, the one with the
+  smallest total distance from the chord sounding (voices paired from the bottom). The largest move over all keys and jumps
+  in the host test is 9 semitones in all. RELATIVE MINOR keeps root position (its lights show the shared notes, not the chord).
+- **M18-12** KEY CHANGES: the bass now plays the root once a chord (a chord is 2 beats). The drums are unchanged.
+- **M18-13** K2 = 0 with a minor landing is allowed as asked; from a minor key, 0 with RELATIVE MINOR stays where it is.
+  K2 +1 / K3 MAJOR are set again each time K1 opens the chapter.
+- **M18-14 The margins' sizes:** columns 62 px wide, title 12 px, four rows of 26 px (name over numeral, the sounding chord on
+  white). The staff: x 178-239, lines 8 px apart (E4 at y 78 of the 117 px wheel canvas), clef bitmap 8 x 44 px, sharps and
+  flats 5 x 10 px, 7 px apart (seven end at x 237).
+- **M18-15** SHARPS & FLATS' scale is now played in the same octave the keys light (for F and F# an octave lower than M17).

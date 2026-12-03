@@ -279,6 +279,76 @@ static inline uint32_t pg_cf_chord(uint32_t k, uint32_t d, int major_v, uint32_t
     return (pg_cf_tonic(k) + r) % 12u;
 }
 
+/* M18 Part 4: the 27 keys, MIDI 53 (F3) .. 79 (G5) */
+#define PG_KEY_LO 53u
+#define PG_KEY_HI 79u
+static inline void pg_voice_root(uint32_t pc, uint32_t third, uint32_t fifth, uint8_t *o)   /* root position, the root in G3..F#4 */
+{
+    uint32_t r = 55u + (pc + 5u) % 12u;
+    o[0] = (uint8_t)r, o[1] = (uint8_t)(r + third), o[2] = (uint8_t)(r + fifth);
+}
+/* voice leading: the position (any inversion, any octave inside the keys) of the triad whose notes move least from prev (ascending): the smallest total
+ * distance. o may be prev */
+static inline void pg_voice_lead(const uint8_t *prev, uint32_t pc, uint32_t third, uint32_t fifth, uint8_t *o)
+{
+    uint32_t t[3], i, n0, best = 0xFFFFu;
+    uint8_t b[3] = {0, 0, 0};
+    t[0] = pc % 12u, t[1] = (pc + third) % 12u, t[2] = (pc + fifth) % 12u;
+    for (i = 0; i < 3u; i++)
+        for (n0 = PG_KEY_LO; n0 <= PG_KEY_HI; n0++) {
+            uint32_t n1, n2, c = 0, j;
+            uint8_t v[3];
+            if (n0 % 12u != t[i])
+                continue;
+            n1 = n0 + (t[(i + 1u) % 3u] + 12u - t[i]) % 12u;
+            n2 = n1 + (t[(i + 2u) % 3u] + 12u - t[(i + 1u) % 3u]) % 12u;
+            if (n2 > PG_KEY_HI)
+                continue;
+            v[0] = (uint8_t)n0, v[1] = (uint8_t)n1, v[2] = (uint8_t)n2;
+            for (j = 0; j < 3u; j++)
+                c += v[j] > prev[j] ? (uint32_t)(v[j] - prev[j]) : (uint32_t)(prev[j] - v[j]);
+            if (c < best)
+                best = c, b[0] = v[0], b[1] = v[1], b[2] = v[2];
+        }
+    o[0] = b[0], o[1] = b[1], o[2] = b[2];
+}
+/* K2 turned by d from `jump` (-6..+6 notches): with land 0 (MAJOR) there is no 0 */
+static inline int32_t pg_cf_jump(int32_t jump, int32_t d, uint32_t land)
+{
+    int32_t dir = d > 0 ? 1 : -1;
+    for (; d; d -= dir) {
+        int32_t n = jump + dir;
+        if (!n && !land)
+            n += dir;
+        if (n < -6 || n > 6)
+            break;
+        jump = n;
+    }
+    return jump;
+}
+/* SHARPS & FLATS: K2 (minor 0) and K3 (minor 1): d notches round that ring from key k's position */
+static inline uint32_t pg_cf_ring(uint32_t k, int32_t d, uint32_t minor)
+{
+    return (uint32_t)(((int32_t)(k / 2u % 12u) + d % 12 + 12) % 12) * 2u + minor;
+}
+/* the staff position of the i-th sharp (sig > 0) or flat of a signature: 0 the bottom line (E4), a step a line or a space */
+static inline uint32_t pg_cf_staff(int32_t sig, uint32_t i)
+{
+    static const uint8_t P[2][7] = {{8, 5, 9, 6, 3, 7, 4},   /* F5 C5 G5 D5 A4 E5 B4 */
+                                    {4, 7, 3, 6, 2, 5, 1}};  /* B4 E5 A4 D5 G4 C5 F4 */
+    return P[sig < 0][i % 7u];
+}
+/* one octave of key k's scale on the keys, home note to home note, from the lowest home note: its MIDI note, and the 8 keys (bit k: key k) */
+static inline uint32_t pg_cf_home(uint32_t k) { return PG_KEY_LO + (pg_cf_tonic(k) + 7u) % 12u; }
+static inline uint32_t pg_cf_octave(uint32_t k)
+{
+    uint32_t h = pg_cf_home(k), m = pg_fifth_mask(k / 2u), i, o = 0;
+    for (i = 0; i <= 12u; i++)
+        if (m >> ((h + i) % 12u) & 1u)
+            o |= 1u << (h + i - PG_KEY_LO);
+    return o;
+}
+
 #define PG_HIT_MS 150                    /* BE THE BASS PLAYER: the root within this many ms of beat 1 counts */
 #define PG_BASS_HITS 4u                  /* good hits to bring in the next layer (chords, then melody) */
 #define PG_MOOD_BARS 4u                  /* MAKE IT SAD: bars to listen in MINOR before switching back */
