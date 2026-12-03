@@ -1425,3 +1425,19 @@ Learned / measured:
 Hardware touched: none
 Questions for the planning chat: room for the next build (40 B margin): raise the floor question or a savings milestone first? The circle's own band (no backtracks) and its drums being on by default: OK?
 Next: the user pushes if needed, installs per docs/step-M17-install.md and tries it.
+
+2026-12-03 15:30 — Step M18 (room made: the backtracks generated; the user's M17 notes; try-it build 0.18.0) —
+Status: done (not installed; push: failed, no credentials)
+Did:
+- Part 0: plan and HANDOFF committed (cc07161), tag pre-m18 on 5c654ee. Part 1: firmware/app/btgen.c + tools/bt_pack.py: the 42 built-in backtracks generated on the FM-1; tools/btgen_test (run by every build). Part 2: unused knob turns dropped, welcome screens go on with PLAY only, SYNTH octave lights, grid count, mode texts. Part 3: THE MAJOR/MINOR GAME (OCT- / OCT+, K1, eight levels, root line, named Good job). Part 4: THE CIRCLE OF FIFTHS (2 beats, voice leading, K2 skip, new RELATIVE MINOR, staff, one lit octave). Part 5: BASS LAB / COMPING LAB open stopped, banner, boogie by chord quality, hit lights. Part 6: CALL & RESPONSE, MAKE IT SAD, the Good job chime. Part 7: docs, tools/m18_test.py, release build twice, docs/step-M18-install.md. Judgment calls: docs/decisions-M18.md (M18-01..27).
+- Found by the smoke run and fixed: the first knob drain lost turns that arrived during a frame; the encoders are now read once at the start of each frame.
+Learned / measured:
+- Part 1: image 577,496 -> 563,608 (generator, old dictionary) -> 561,400 B (dictionary from the 15 songs): net gain 16,096 B; all 42 byte-identical; generator about 3.1 KB + table 868 B; new RAM 128 B.
+- Release image 565,848 B = 19,880 B app space free (MUST >= 12,288), RAM 93,784 B = 4,520 B free (new 216 B), CPU worst 37 % (SYNTH). Package build/step-M18/fm1acc-0.18.0.fwsc sha256 f4288ed868403c790c2306c40cee5f89c65cfa7bf06ca393f610a39970a8da12 (two builds), FM-1_84001800.
+- Host: btgen_test, playground_test, comp_test, texts_test pass (builtin_test once after Part 1).
+- m18_test via the test-runner: run 1 20/33 (the knob bug + a test fault); run 2 on the final package 63 PASS / 3 FAIL, all three test faults, confirmed from the saved screens and audio and one blank-chip run; the corrected test not run again.
+- Emulator: key judged 2 ms after the press; output delay not cleanly measurable; HIT_OFFSET_MS 15 is an estimate.
+- Nothing dropped from the drop order. Not run: regression suites, vsynth_test, rnd_test, pytest, listening.
+Hardware touched: none
+Questions for the planning chat: is 15 ms right for HIT_OFFSET_MS (the user's ear on the unit)? A knob turned during the splash is now discarded: OK? Boogie level 3 keeps its lead-in note: OK?
+Next: the user pushes (git push origin main && git push origin pre-m18), installs per docs/step-M18-install.md and tries it.

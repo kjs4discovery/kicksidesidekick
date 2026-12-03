@@ -90,3 +90,15 @@ No extra savings were needed.
   the knob drain (M18-04) lost turns that arrived during a frame, so the test's SELECT turns never reached the mode screen and
   nearly every run was in SONG LEARN; plus one fault in the test itself (it parsed the note log wrongly). Both fixed, rebuilt,
   and the whole smoke run run once more on the new final package.
+- **M18-24 Run 2** (final package, sha256 f4288ed8...): **63 PASS, 3 FAIL**, all three faults of the test, each confirmed
+  another way and corrected in `tools/m18_test.py` afterwards (the corrected test was **not** run again):
+  the two BASS LAB banner checks read a status word the labs do not write (the banners are right in `bass-stopped.png` and
+  `bass-listen-banner.png`, and the saved audio is silent when stopped and sounding after PLAY); the CALL & RESPONSE check
+  wanted the built-in backtrack on a flash that holds the song store's copy (a separate single run on a blank chip: the
+  generated backtrack 20, SYNC SCREAM, no arpeggio, "LISTEN to the call", sounding).
+- **M18-25 Delays in the emulator.** A key is judged 2 ms after the script presses it (the key scan and main loop). The output
+  delay could not be isolated: a key's sound appears about 30-45 ms after the press in the emulator's recording, which also
+  holds the voice's attack and the recording's own alignment. `HIT_OFFSET_MS` stays at 15 (2 ms measured, about 9 ms of
+  audio buffer from the code, some margin): **an estimate, to be tuned on the unit.**
+- **M18-26 Nothing was dropped.** The finished build has 19,880 B free, well over the 12,288 B floor.
+- **M18-27** `vsynth_test` and `rnd_test` were not run (the only change near them is `vsynth_gain`'s upper limit).

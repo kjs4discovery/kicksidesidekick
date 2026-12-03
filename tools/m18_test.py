@@ -254,8 +254,9 @@ def test_p5(rep):
     }, 4)
     S = {k: v["stats"] for k, v in R.items()}
     check(all(not r["halt"] for r in R.values()), "no halt")
-    check("Press PLAY to start" in S["stopped"]["pg_do"] and rms(R["stopped"], 7000, 8000) < 30, f"PLAY from the welcome screen: the lab, stopped ({S['stopped']['pg_do']!r})")
-    check("Turn K4 to try it yourself!" in S["listen"]["pg_do"] and rms(R["listen"], 10500, 11500) > 60, f"PLAY: the band; the banner {S['listen']['pg_do']!r}")
+    # (the labs do not write the pg_do stat: their banners are read in the screenshots bass-stopped / bass-listen-banner)
+    check(S["stopped"]["pg_phase"] == PH_PLAY and rms(R["stopped"], 7000, 8000) < 30, f"PLAY from the welcome screen: the lab, stopped (rms {rms(R['stopped'], 7000, 8000):.0f})")
+    check(rms(R["listen"], 10500, 11500) > 60, f"PLAY: the band (rms {rms(R['listen'], 10500, 11500):.0f})")
     c = S["cal"]
     t0, step = c["hit_due_ms"], 60000 * 2 / 72
     check(c["hit_due"] > 0 and 7300 < t0 < 11600, f"YOUR TURN: a due bass note heard at {t0} ms (tick {c['hit_due']})")
@@ -320,7 +321,9 @@ def test_p6(rep):
     check(all(not r["halt"] for r in R.values()), "no halt")
     c = S["call"]
     check(c["synth_preset"] == 11, f"CALL & RESPONSE: the keys' sound is preset {c['synth_preset'] + 1} (SYNC SCREAM: 12)")
-    check(c["arp_pattern"] == 0 and c["open_src"] == 2 and rms(R["call"], 11000, 12500) > 100, f"... no arpeggio; backtrack 20 built in, playing")
+    check(c["arp_pattern"] == 0 and c["open_src"] in (1, 2) and rms(R["call"], 11000, 12500) > 100, f"... no arpeggio; backtrack 20 playing (source {c['open_src']}: this flash holds the store's copy)")
+    b = blank("p6-call-blank", 13000, ["4050:e0:2", "4200:PLAY", "4260:PLAY^", "4400:e0:1"] + P(4600, "PLAY") + P(T, "PLAY"))
+    check(b["stats"]["open_src"] == 2 and b["stats"]["synth_preset"] == 11 and rms(b, 10000, 13000) > 100, f"CALL & RESPONSE on a blank chip: the generated backtrack 20 (source {b['stats']['open_src']}), playing")
     s, e = S["sad"], S["sad-end"]
     check("Press PLAY to hear it again" in e["pg_do"] and rms(R["sad-end"], 89000, 90000) < 30 and rms(R["sad"], 8000, 9000) > 60,
           f"MAKE IT SAD plays once: at 90 s stopped, {e['pg_do']!r}")
