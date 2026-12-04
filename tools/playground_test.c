@@ -590,7 +590,11 @@ static void test_circle101(void)
         char got[96] = "", n[8], num[4];
         for (i = 0; i < 16u; i++) {
             uint32_t r = pg_cf_rel(k, i, &third, &fifth, &deg);
-            pg_cf_chord_name(r, third, fifth, n);
+            pg_cf_chord_name(k | i >> 3, deg, third, fifth, n);
+            if (k == 12u && i == 4u)
+                CHECK(!strcmp(n, "C#"), "1.0.2: F# major's V is spelled from the key: %s", n);
+            if (k == 12u && i == 6u)
+                CHECK(!strcmp(n, "E#dim"), "1.0.2: F# major's vii: %s", n);
             pg_cf_numeral(deg, third, num);
             strcat(got, num), strcat(got, fifth == 6u ? "o " : " ");
             CHECK(PG_CF_NAME_X + fw(&FONT_XS, n) < PG_CF_NUM_X && PG_CF_NUM_X + fw(&FONT_XS, num) + (fifth == 6u ? 5 : 0) <= PG_CF_SIDE_W - 1,

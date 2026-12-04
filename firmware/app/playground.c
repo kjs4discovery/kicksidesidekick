@@ -291,7 +291,7 @@ __attribute__((noinline)) static void pg_open(uint32_t n)
     pg_oct_back();
     pg.nug = (uint8_t)n;
     pg.phase = PH_HOOK;
-    pg.goal = pg.flip = pg.snd = pg.cr_over = pg.resp = pg.spark_n = 0;
+    pg.goal = pg.flip = pg.snd = pg.cr_over = pg.resp = pg.spark_n = pg.ran = 0;
     pg.cr_used = 0;
     pg.cr_round = 0xFF;
     pg.hpage = 0;
@@ -646,6 +646,7 @@ __attribute__((noinline)) static void pg_go(void)                  /* PLAY: the 
         }
     }
     player_start(start_point(), player_count_in_of());
+    pg.ran = 1;
     ui.redraw = 1;
 }
 
@@ -660,16 +661,8 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
             if (pg.nug == NG_BASS && !pg.hpage) {
                 pg.hpage = 1;
                 pg.shown = 0;
-            } else if (pg.nug == NG_BASS || pg.nug == NG_COMP) {
-                pg.phase = PH_PLAY;      /* the lab, stopped: choose first, then PLAY */
-            } else if (pg.nug == NG_CIRCLE) {
-                pg.phase = PH_PLAY;      /* 1.0.1: the chapter, stopped: the next PLAY starts it */
-            } else if (pg.nug == NG_GAME) {
-                for (e = 0; e < (int32_t)NE; e++)
-                    d[e] = 0;
-                game_input(d, down, now);
             } else {
-                pg_go();
+                pg.phase = PH_PLAY;      /* 1.0.2: every nugget opens stopped: the next PLAY starts it */
             }
             ui.redraw = 1;
         }
@@ -811,6 +804,8 @@ static const char *pg_ctl1(void)
                                         "K1 level|PLAY replay"};
     if (pg.nug == NG_CIRCLE && cf.ch == 1u)
         return "K1 chapter|K2 jump|K3 land|ALGO key";
+    if (pg.nug == NG_GAME && !gm_started())
+        return "K1 level|PLAY start";
     return T[pg.nug];
 }
 static const char *pg_ctl2(void)
@@ -829,6 +824,8 @@ static const char *pg_do_text(void)
         return circle_do_text();
     if (pg.nug == NG_GAME)
         return game_do_text();
+    if (!pg.ran && st == PL_STOPPED)
+        return "Press PLAY to start";
     if (pg.nug == NG_SAD) {
         if (st == PL_STOPPED)
             return "Press PLAY to hear it again";

@@ -1441,3 +1441,25 @@ Learned / measured:
 Hardware touched: none
 Questions for the planning chat: is 15 ms right for HIT_OFFSET_MS (the user's ear on the unit)? A knob turned during the splash is now discarded: OK? Boogie level 3 keeps its lead-in note: OK?
 Next: the user pushes (git push origin main && git push origin pre-m18), installs per docs/step-M18-install.md and tries it.
+
+2026-12-04 08:39 — Step 1.0.1 —
+Status: partial (superseded by 1.0.2; no rc tag, no 1.0.1 install note)
+Did:
+- Plan and HANDOFF committed, tag pre-1.0.1 on ec41501. Part 1 (the circle of fifths) and Part 2 (version 1.0.1, out of beta). Part 3: the full suite plus a 0.18.0 baseline and the new tools/rc_test.py. Part 4: docs/audit-1.0.1.md, small fixes R-12..R-16, US spelling (commit 3ebab28).
+Learned / measured:
+- Host tests and an 11 min song fuzz pass. Old emulator suites: about 200 stale failures, the same as on 0.18.0 apart from 6 expected ones (the circle changes); five older suites crash part-way. rc_test: 30 min soak with no stack or pool growth, CPU worst 38 %. docs/test-report-1.0.1.md (classification not completed).
+Hardware touched: none
+Questions for the planning chat: R-02 (the plan's "RELATIVE +1" example contradicts its rule; the rule was built).
+Next: 1.0.2.
+
+2026-12-04 08:39 — Step 1.0.2 —
+Status: done (not installed; not pushed)
+Did:
+- The user's choices from the audit: A3 REC removed, A5 every nugget opens stopped, A6 chord spelling, A8 tab / roll labels, A9 names, A10 wording, A11 circle pop-ups. A2, A4, A7, A12-A16 and the test debt in docs/backlog.md. Decisions docs/decisions-1.0.2.md; install note docs/step-1.0.2-install.md; tag pre-1.0.2 on 3ebab28.
+Learned / measured:
+- Image 566,504 B (19,224 free), RAM free 4,568 B. Package build/1.0.2/fm1acc-1.0.2.fwsc sha256 a9bfbac194f88c4e9a47586ba69d7ba56d2e3e70a9e0f4f69cbf60b428a0fb32 (two builds), FM-1_84010002.
+- Smoke only, as asked: tools/m102_test.py all pass; rc_test boot, settings, update / rollback all pass; playground_test, texts_test pass. Full suite and CPU not run on 1.0.2.
+- With REC gone there is no tempo control in the zooming views (EDIT to another view).
+Hardware touched: none
+Questions for the planning chat: is losing tempo control in the scrolling / staff views acceptable?
+Next: the user installs per docs/step-1.0.2-install.md and tries it.

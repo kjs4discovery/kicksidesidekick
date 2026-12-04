@@ -2,7 +2,7 @@
 <!-- Copyright: The KickSide author -->
 # KickSide - Your Musical SideKick: controls reference
 
-**For firmware 1.0.1. controls.md is the history.** 1.0.1: THE CIRCLE OF FIFTHS opens stopped, plays eight chords in chapter 1, jumps that bounce between the rings with side panels in chapter 2, every chord of a key and of its relative minor in chapter 3; out of beta. M18: the built-in backtracks are made on the FM-1, welcome screens go on with PLAY only, THE MAJOR/MINOR GAME answers on OCT- / OCT+ with eight levels, THE CIRCLE OF FIFTHS at twice the speed with voice leading and a staff, BASS LAB's hit lights, a Good job chime. M17: songs install from any mode, THE CIRCLE OF FIFTHS in four chapters, THE MAJOR/MINOR GAME's six levels, new THEORY key lights, SIMPLE SYNTH's DRUM STRIP setting, five splash light shows. M16: THE CIRCLE OF FIFTHS and THE MAJOR/MINOR GAME, SIMPLE SYNTH's drum strip and SYNTHWAVE extras, a new fuzz, BASS LAB / COMPING LAB / CALL & RESPONSE / MAKE IT SAD changes. M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
+**For firmware 1.0.2. controls.md is the history.** 1.0.2: every nugget opens stopped; REC has no job; RELATIVE MINOR spells its chords from the key; a few labels spelled out. 1.0.1: THE CIRCLE OF FIFTHS opens stopped, plays eight chords in chapter 1, jumps that bounce between the rings with side panels in chapter 2, every chord of a key and of its relative minor in chapter 3; out of beta. M18: the built-in backtracks are made on the FM-1, welcome screens go on with PLAY only, THE MAJOR/MINOR GAME answers on OCT- / OCT+ with eight levels, THE CIRCLE OF FIFTHS at twice the speed with voice leading and a staff, BASS LAB's hit lights, a Good job chime. M17: songs install from any mode, THE CIRCLE OF FIFTHS in four chapters, THE MAJOR/MINOR GAME's six levels, new THEORY key lights, SIMPLE SYNTH's DRUM STRIP setting, five splash light shows. M16: THE CIRCLE OF FIFTHS and THE MAJOR/MINOR GAME, SIMPLE SYNTH's drum strip and SYNTHWAVE extras, a new fuzz, BASS LAB / COMPING LAB / CALL & RESPONSE / MAKE IT SAD changes. M14 swapped PRESETS and K4 in SONG LEARN and BACKTRACK and renamed SYNTH: **the website's guides are out of date** until they are updated for it. Written from the firmware's code (the help tables,
 `learn_jobs`, the legends, the settings rows, the pop-up texts), not from controls.md. Every control is named as printed on the
 panel. No screenshots.
 
@@ -83,8 +83,8 @@ pickup). **Paused**: "PLAY: from bar N" when ALGORITHM has moved the start meanw
 | K1, K2, K3 | the complexity level of drums, bass, harmony: pop-up "Drums Complexity Level" / "2 of 3" (a layer with one level: no job) |
 | K4 | the key, a semitone a click (-5 to +6): pop-up "Key" / "E (+2)", "D (song key)" at 0 (M14: it was PRESETS; the K4 level job of a melody layer with several levels is gone) |
 | FX, SEL, ENV, LFO | the layers drums, bass, harmony, melody. A press on a layer that is not your part makes it your part ("Track Selected", with "(press again to control volume level)"); a press on your part cycles its volume FULL, QUIET, MUTED ("Bass Volume") |
-| SELECT | tempo, a BPM a click (five when turned fast), pop-up "Tempo"; in the scrolling and staff views SELECT zooms instead, and REC switches SELECT to tempo for 4 s |
-| REC | the tempo mode on / off (see SELECT) |
+| SELECT | tempo, a BPM a click (five when turned fast), pop-up "Tempo"; in the scrolling and staff views SELECT zooms instead (to change the tempo there, EDIT to another view) |
+| REC | no job (1.0.2) |
 | PRESETS | **Melody Sound** (M14: it was K4): SONG (the song's own melody instrument; the default) then the presets (the 35 stock ones, then your saved ones). A preset plays the melody layer on the synth ("no room: keeps SONG" if the song leaves no memory for it). The keys play the same sound (four voices shared with the melody layer). Kept until another song is opened. **While setting a loop** (SEQ) it snaps A or B to a section instead |
 | ALGORITHM | the start point, a bar a click: pop-up "Start" / "BAR 9" with the section's name under it when that bar begins a section. While setting a loop, A or B by bar; with a loop A-B on: "LOOP ON / SEQ: OFF FIRST" |
 | ARP | the count-in on / off |
@@ -167,7 +167,7 @@ VERSE/CHORUS or FULL it shows the section playing. Under it: what waits ("NEXT: 
 | LFO | the melody is yours (you play it with the keys: no volume) |
 | ARP | the count-in on / off |
 | EDIT | the next view (SCALE KEYBOARD, SCALE FRETBOARD) |
-| REC | the tempo mode as in SONG LEARN (SELECT is the tempo here anyway) |
+| REC | no job (1.0.2) |
 | GLO | help; GLO again: the settings |
 
 Every change that waits says so in its pop-up while the band plays, one size bigger than before: "will start at the next phrase" (progression, style, structure) or "will start at the next bar" (complexity, key); the top line says "NEXT: ..." in the same larger text. (The line used to follow the difference between the wanted and the playing value, so it was missing whenever that difference was zero at that moment, for instance a swap taken the instant before: it now follows the knob.) The FULL SCALE guide of a modal progression is that mode's scale: A Dorian has F#, A Phrygian Bb, C Mixolydian Bb, C Lydian F#, moved with the key.
@@ -182,7 +182,7 @@ The settings are the same rows as in SONG LEARN.
 
 A song **send**, **delete**, store wipe or factory reset is taken **in every mode** and on the mode screen. Whatever plays stops, the screen says "Receiving songs..." and then the result ("SONG STORED", "SONG DELETED"); 2.5 s after the last command the **mode screen** comes (a factory reset keeps its "SWITCH OFF AND ON"). No button or knob is read meanwhile. `fm1song list` changes nothing on the screen. (0.16.0 and older refuse a send in SYNTH, BACKTRACK, THEORY and on the mode screen.)
 
-## THEORY PLAYGROUND (for firmware 1.0.1)
+## THEORY PLAYGROUND (for firmware 1.0.2)
 
 Short, hands-on music lessons ("nuggets"): the band plays real music while you turn a knob or play the lit keys, nothing is scored, a miss costs nothing. It runs on BACKTRACK's engine; BACKTRACK's choices are kept and given back when you leave. The wording of every info window and welcome screen is `tools/texts.txt` (edit it, rebuild).
 
@@ -201,7 +201,7 @@ It opens in **ALL NUGGETS**. The first row is "What are theory nuggets?" (PLAY: 
 
 ### The welcome screen and the info window
 
-Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "Press PLAY to continue"; the text is in the biggest font that fits (M15). BASS LAB's has two pages (PLAY turns the first). **M18: only PLAY goes on**, HOME leaves and GLO opens the info; knobs, keys and other buttons do nothing. That PLAY also starts the band in CALL & RESPONSE and MAKE IT SAD and the first example in THE MAJOR/MINOR GAME; BASS LAB, COMPING LAB and (1.0.1) THE CIRCLE OF FIFTHS open **stopped**, so you can choose first. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
+Every nugget opens on a **welcome screen**: its name, a few lines about it, the controls that work, "Press PLAY to continue"; the text is in the biggest font that fits (M15). BASS LAB's has two pages (PLAY turns the first). **M18: only PLAY goes on**, HOME leaves and GLO opens the info; knobs, keys and other buttons do nothing. **Every nugget then opens stopped** (1.0.2): nothing sounds until the next PLAY, so you can choose first. **GLO** on any nugget opens its **info window** (a title, wrapped text, "Press any key to close"): BASS LAB and COMPING LAB show the text of the style selected, MAKE IT SAD the major / minor explanation, CALL & RESPONSE what call and response is. Any key or button closes it.
 
 **The Good job chime (M18):** with THE MAJOR/MINOR GAME's "Good job!" and CALL & RESPONSE's "Great job!" a celesta plays the home note's major chord 1-3-5-8, an octave above middle C, after the music has stopped.
 
@@ -292,7 +292,7 @@ The wheel: major keys on the outer ring, clockwise from the top C G D A E B F# D
 
 1. **CHORDS OF THE KEY.** PLAY plays **8 chords once**: the key's seven and **home again** (I ii iii IV V vi vii° I; minor i ii° III iv v VI VII i). The first in root position, each next one in the **inversion that moves least** from the one before; all inside the keys, which light exactly what plays. A major or minor chord's spot on the wheel turns white; its **Roman numeral** stands in a white box beside the wheel, level with the spot (the diminished chord, which has no spot: its numeral with a small ring, level with its root's outer-ring place).
 2. **KEY CHANGES.** I-IV-V-I (a minor key: i-iv-v-i, the natural minor v) in 2 bars, then a **jump**, and the progression again in the new key, voice-led across the jump. **K2 JUMP** -6 ... +6 notches; **K3 LAND ON** MAJOR / RELATIVE MINOR / PARALLEL MINOR. **The jumps bounce between the rings.** From a major key at position p: MAJOR the major at p+jump; RELATIVE the minor on the inner ring there; PARALLEL the minor on that major's home note. From a minor key: RELATIVE (and MAJOR) back to the major at its position + jump; PARALLEL back to major on its own home note, then the jump. So RELATIVE at 0 goes C - Am - C, PARALLEL at 0 C - Cm - C. With MAJOR, K2 has no 0; the chapter opens at +1, MAJOR. **Left panel:** JUMP, the value, from -> to (while playing, after a jump: the one just made; else the next). **Right panel:** the distance (Smooth, Close, A lift, Bright, Bold, Far away), "Shares N of 7 notes", the ring line ("to the minor" / "back to major"; at 0 "Same 7 notes, a new home" or "Same home note, 3 notes lower / higher"), and "+: brighter, more sharps" or "-: softer, more flats". The banner stays "K2: Change jump size / K3: Change jump tonality".
-3. **RELATIVE MINOR.** PLAY plays **every chord of the major key**, 1 beat each, and home (I ii iii IV V vi vii° I, 2 bars), **a bar of silence**, then every chord of the relative minor (i ii° III iv v VI VII i, natural minor), and **stops**. The margins list them, a line a chord (name and numeral), the sounding one on white: "MAJOR" left, then "MINOR" right (the left stays). **The keys light only the chord playing** (dark in the silent bar and after the end). PLAY again; ALGORITHM changes the key and clears both columns (during playback: starts over). On a minor key the relative major comes first.
+3. **RELATIVE MINOR.** (1.0.2: chord names are spelled from the key: F# major's V is C#, its vii E#dim.) PLAY plays **every chord of the major key**, 1 beat each, and home (I ii iii IV V vi vii° I, 2 bars), **a bar of silence**, then every chord of the relative minor (i ii° III iv v VI VII i, natural minor), and **stops**. The margins list them, a line a chord (name and numeral), the sounding one on white: "MAJOR" left, then "MINOR" right (the left stays). **The keys light only the chord playing** (dark in the silent bar and after the end). PLAY again; ALGORITHM changes the key and clears both columns (during playback: starts over). On a minor key the relative major comes first.
 4. **SHARPS & FLATS.** ALGORITHM (all 24 keys), **K2** round the major keys, **K3** round the minor keys (one notch a click, from where the wheel is). Left: the count; right: a **staff** with a treble clef and the key's sharps or flats in their places. **The keys light one octave of the scale**, home note to home note; the new note blinks 3 times (between relatives: nothing). PLAY plays that octave up once.
 
 ### THE MAJOR/MINOR GAME (HARMONY, M18: eight levels)
@@ -303,7 +303,7 @@ A short example in a random key, major or minor (never the same answer 4 times r
 |---|---|
 | K1 | the level (stops at the first and the last): **1 CHORDS (ROOT)**, **2 CHORDS (INVERSIONS)**, **3 BROKEN CHORDS** (arpeggio up or down, 2+1, 1+2 or Alberti), **4 7THS (ROOT)** (maj7 or 7 / m7), **5 7THS (INVERSIONS)** (block or broken), **6 COLOR CHORDS** (6, add9, maj9 / m6, m(add9), m9; spread wide), **7 SCALES** (major or natural minor, up, or up and back), **8 EVERYTHING** (any of 1-7, any register) |
 | OCT- / OCT+ | MAJOR / MINOR |
-| PLAY | the example again (on the welcome screen: the first one) |
+| PLAY | the first example (the game opens stopped; K1 before it only chooses the level), then: the example again |
 | GLO | the info window; HOME the list |
 | other knobs | no job |
 

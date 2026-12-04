@@ -281,19 +281,17 @@ static inline uint32_t pg_cf_chord(uint32_t k, uint32_t d, uint32_t *third, uint
     return (pg_cf_tonic(k) + r) % 12u;
 }
 
-/* 1.0.1: a chord of the wheel's keys, named: "C", "F#m", "Bdim" (o[8]); its numeral without the diminished ring: "I", "vi", "vii" (o[4]) */
-static inline void pg_cf_chord_name(uint32_t root, uint32_t third, uint32_t fifth, char *o)
+/* 1.0.2: the chord on degree d (0..6) of key k, spelled from that key (each degree its own letter: F# major's V is C#, its vii E#dim): "C", "F#m",
+ * "Bdim" (o[8]). A minor key's degree d is its relative major's degree d + 5 (the same seven notes) */
+static inline void pg_cf_chord_name(uint32_t k, uint32_t d, uint32_t third, uint32_t fifth, char *o)
 {
-    const char *n = third == 3u ? pg_fifth_minor((root + 3u) * 7u % 12u) : pg_fifth_key(root * 7u % 12u);
     uint32_t i = 0;
-    for (; n[i]; i++)
-        o[i] = n[i];
-    if (third == 3u) {
-        const char *s = fifth == 6u ? "dim" : "m";
-        o[0] = (char)(o[0] - 'a' + 'A');
-        while (*s)
-            o[i++] = *s++;
-    }
+    const char *s = third == 3u ? fifth == 6u ? "dim" : "m" : "";
+    pg_fifth_degree(k / 2u, (d + (k & 1u ? 5u : 0u)) % 7u, o);
+    while (o[i])
+        i++;
+    while (*s)
+        o[i++] = *s++;
     o[i] = 0;
 }
 static inline void pg_cf_numeral(uint32_t d, uint32_t third, char *o)

@@ -1349,3 +1349,14 @@ The current controls are in docs/reference.md; this is what 1.0.1 changed, for t
   chord of the key, then of its relative minor, 1 beat each, with only the playing chord lit.
 - The welcome text "... in four short chapters (K1): the chords of a key, key changes, relative minors, and sharps and flats."
 - Out of beta.
+
+## 1.0.2 (the user's choices from the 1.0.1 audit; docs/decisions-1.0.2.md)
+
+The current controls are in docs/reference.md. Version 1.0.2.
+
+- **REC has no job** anywhere (SONG LEARN and BACKTRACK lose the REC tempo mode; D021).
+- **Every theory nugget opens stopped:** PLAY on the welcome screen only opens it.
+- RELATIVE MINOR spells its chords from the key. The bass / melody tab views keep the string names clear; the piano roll's
+  lowest C label is whole.
+- "PRESETS sound", "HARMONY", "HOME held: mode", "COUNT-IN", "PLAY: resume".
+- THE CIRCLE OF FIFTHS: a knob's pop-up lies over the new chapter / jump, not the old one.

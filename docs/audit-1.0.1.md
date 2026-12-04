@@ -1,5 +1,7 @@
 # 1.0.1 UI audit (docs/plan-1.0.1.md Part 4)
 
+**1.0.2:** A3, A5, A6, A8, A9, A10, A11 are **fixed** (docs/decisions-1.0.2.md). A2, A4, A7 and A12-A16 are in docs/backlog.md.
+
 From the emulator screenshots of every mode (tools/rc_test.py and the m18 suite) and from the code. Screenshots are in
 docs/audit-1.0.1/ (`before-*` = before the fix). "Reported" = **not changed** (feature freeze): yours to decide.
 

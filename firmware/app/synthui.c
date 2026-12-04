@@ -1307,7 +1307,7 @@ static void draw_synth_main(uint32_t now)
         text_cat(t, v);
         draw_legend(Y_LEGEND, t);
     } else {
-        draw_legend(Y_LEGEND, (now / HINT_PAGE_MS) & 1u ? "PRESET sound|SELECT tempo|EDIT pages" :
+        draw_legend(Y_LEGEND, (now / HINT_PAGE_MS) & 1u ? "PRESETS sound|SELECT tempo|EDIT pages" :
                               "K1-K4 quick|PLAY drums|SEQ pattern|GLO help");   /* (M11: the pages' row below names MORPH) */
     }
 }

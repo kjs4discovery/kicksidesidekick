@@ -52,7 +52,6 @@ static const uint16_t TUNE[5][3] = {{600, 72, 180}, {780, 76, 180}, {960, 79, 18
 #define FLASH_MS 110u                    /* the beat light's flash on beats 2.. (M3: full brightness, every beat) */
 #define FLASH_BAR_MS 220u                /* and on beat 1: longer */
 #define CUE_MS 140u                      /* the rhythm cue's flash at each attack */
-#define KEYMODE_MS 4000u                 /* the TEMPO mode (REC) ends this long after its last use (M10.2: the KEY mode is gone) */
 #define W_CUE 34                         /* the rhythm cue's part of the chord band, left of the big chord */
 
 /* the bands of the play screen, top to bottom */
@@ -121,7 +120,7 @@ static void scroll_setup(int view);
 static const uint8_t LAYER_BUTTON[SONG_LAYERS] = {B_FX, B_SEL, B_ENV, B_LFO};
 static const uint8_t LAYER_ENC[SONG_LAYERS] = {EN_K1, EN_K2, EN_K3, EN_K4};
 static const char *const LAYER_NAME[SONG_LAYERS] = {"DRUMS", "BASS", "HARMONY", "MELODY"};
-static const char *const LAYER_SHORT[SONG_LAYERS] = {"DRUMS", "BASS", "HARM", "MELODY"};
+static const char *const LAYER_SHORT[SONG_LAYERS] = {"DRUMS", "BASS", "HARMONY", "MELODY"};
 
 /* the settings (M3 part 4): kept in fm1-base's settings store (plat_store, OBJ_SETTINGS: 0xFC000 / 0xFD000, two
  * copies, the newer valid one wins; the stock firmware never uses these sectors) */
@@ -203,7 +202,6 @@ static struct {
     int pview;                           /* PV_*: the view now; pv_of[l]: the last one used for each part */
     int32_t sc_x0, sc_span;              /* the scrolling view's now line and ticks ahead (scroll_setup) */
     uint32_t zoom;                       /* M6: ZOOM_Q's index (SELECT in the scrolling and staff views) */
-    uint32_t tempomode_until;            /* M6: the TEMPO mode (REC): SELECT sets the tempo there until then */
     uint8_t pv_of[SONG_LAYERS];
     uint32_t vs_row;                     /* the Views settings screen's cursor (M4) */
     uint32_t mine;                       /* your part (D027; M10.1, D066: a press on its button); harmony when a song opens */
@@ -262,6 +260,7 @@ static struct {
     uint8_t on, sel, nug, phase;         /* on: the mode is running; sel: the list's cursor row; nug: the nugget open; phase: PH_* */
     int8_t folder;                       /* the list: -1 the groups, else the group shown (0 ALL NUGGETS) */
     uint8_t goal, oct_set, spark_n;      /* CALL: the ending has been celebrated; BASS LAB's octave moved; sparks made */
+    uint8_t ran;                         /* 1.0.2: the band has been started since the nugget opened */
     int8_t oct0;                         /* the keys' octave before BASS LAB moved it down */
     uint8_t flip, snd, sad_cplx, sad_lights;   /* SAD: K2 asks the other mode; it is sounding (the bar line passed); K3 (0..2); K4 (0 HARMONY, 1 MELODY, 2 BASS, 3 OFF) */
     uint8_t sad_minor, sad_far, resp, cr_over;   /* SAD: the song is minor; its chords leave its key a lot; CALL: the response window is open; the ending is playing */
@@ -297,11 +296,12 @@ static void circle_input(const int32_t *d, uint32_t down, uint32_t now), game_in
 static void circle_tick(uint32_t now), game_tick(uint32_t now), circle_frame(uint32_t now), game_frame(uint32_t now);
 static void game_answer(uint32_t minor), game_hush(void), circle_hush(void);
 static void gm_name(char *name, char *how);
-static uint32_t gm_root(void), gm_waits(void);
+static uint32_t gm_root(void), gm_waits(void), gm_started(void);
 static uint32_t gm_streak(void), gm_mix(void);
 static const char *circle_do_text(void), *game_do_text(void);
 static const char *const CF_NAME[4] = {"CHORDS OF THE KEY", "KEY CHANGES", "RELATIVE MINOR", "SHARPS & FLATS"};
 static struct {                          /* M17: THE CIRCLE OF FIFTHS */
+    uint8_t under;                       /* 1.0.2: draw the screen under the next pop-up */
     uint8_t ch, k, from, land, drums, preset, playing, arrow;   /* K1's chapter; ALGO's key (0..23: C, Am, G, ...); where the last jump or turn came from; K3; SEQ */
     int8_t jump, jj;                     /* K2: -6..+6 notches; the jump last made */
     uint8_t blink, on[4], dr[3], cols;   /* SHARPS & FLATS: the note that changed (12: none); the notes sounding (chord 3, bass); the drums sounding;
@@ -1149,7 +1149,6 @@ static void open_play(const struct song *s)
     player_tempo(player_song_bpm(s));    /* every song opens at its own tempo, in its own key */
     ui.key = 0;
     ui.kb_lo = 0;
-    ui.tempomode_until = 0;
     ui.zoom = SV(S_ZOOM) ? 4u : 2u;      /* M6: the zoom at start (the setting: 1.5 or 3 bars), SELECT from there */
     player_transpose(0);
     set_from_bar(first_bar());
@@ -1666,21 +1665,6 @@ static void input_play(uint32_t down, uint32_t now)
             }
         }
     }
-    if (ui.tempomode_until && now >= ui.tempomode_until) {
-        ui.tempomode_until = 0;
-        ui.sh_legend = 0;
-    }
-    if (down >> B_REC & 1u) {            /* M6: the TEMPO mode on / off (in the zooming views SELECT zooms) */
-        ui.tempomode_until = ui.tempomode_until ? 0 : now + KEYMODE_MS;
-        ui.sh_legend = 0;
-        ui.sh_top_key = 0xFFFFFFFFu;
-        if (ui.tempomode_until) {
-            char t[16] = "";
-            num_cat(t, player_tempo_of());
-            text_cat(t, " BPM");
-            app_say("TEMPO: SELECT", t);
-        }
-    }
     if (down >> B_EDIT & 1u) {           /* the next of your part's views (VIEWS), the hidden ones skipped (M4) */
         const uint8_t *v = views_of(yours());
         uint32_t i = 0, n = 0, k;
@@ -1701,7 +1685,7 @@ static void input_play(uint32_t down, uint32_t now)
         app_say("VIEW", view_name((uint32_t)ui.pview));
     }
     d = ui_enc(EN_SELECT);
-    if (d && !ui.tempomode_until && view_zooms(ui.pview)) {   /* M6: the scrolling and staff views: zoom */
+    if (d && view_zooms(ui.pview)) {   /* M6: the scrolling and staff views: zoom */
         uint32_t z = (uint32_t)clamp((int32_t)ui.zoom + (d > 0 ? 1 : -1), 0,
                                      (int32_t)(view_staff(ui.pview) ? ZOOM_STAFF_MAX : ZOOMS - 1u));
         char t[24] = "";
@@ -1717,8 +1701,6 @@ static void input_play(uint32_t down, uint32_t now)
         ui.redraw = 1;
         d = 0;
     }
-    if (d && ui.tempomode_until)
-        ui.tempomode_until = now + KEYMODE_MS;
     if (d) {                             /* tempo: 1 BPM a click; turned quickly, 5 */
         int32_t step = (d > 1 || d < -1 || now - ui.tempo_ms < 90u) ? 5 : 1;
         ui.tempo_ms = now;
@@ -1862,7 +1844,7 @@ static uint32_t learn_jobs(void)
     case V_PLAY:                         /* every button, but the layer buttons of layers the song does not have */
         if (pg.on)                       /* M12: a nugget: PLAY starts / stops, HOME goes up; M14: BASS LAB, COMPING LAB: SEQ drums; COMPING LAB: EDIT hands (SELECT does not restart any more) */
             return j | 1u << B_PLAY | 1u << B_HOME | (pg.nug == 0u || pg.nug == 3u || pg.nug == 4u ? 1u << B_SEQ : 0u) | (pg.nug == 3u ? 1u << B_EDIT : 0u);
-        j = ALL_BUTTONS & ~(1u << B_SAVE);   /* (M10.2: SAVE has no job on the play screen: the controls pop-up) */
+        j = ALL_BUTTONS & ~(1u << B_SAVE | 1u << B_REC);   /* (M10.2: SAVE, 1.0.2: REC: no job on the play screen: the controls pop-up) */
         /* (M10.3: BACKTRACK keeps SEQ: it steps the band kit, bt_play_input) */
         for (l = 0; l < SONG_LAYERS; l++)
             if (!ui.s->layer[l].variants && !(bt.on && l == L_MELODY))   /* (M8: BACKTRACK's melody: yours) */
@@ -2735,13 +2717,7 @@ static void draw_top(int32_t bar, int32_t beat, int st)
         cv_text(6, 16, &FONT_XS, t, C_WHITE);
     } else {
         int32_t x = 6;
-        {                                /* your part first (M3; M4: always), then the tempo, key, count-in, loop */
-            char y[24] = "";
-            text_cat(y, LAYER_SHORT[yours()]);
-            text_cat(y, " - YOURS");
-            cv_text(6, 16, &FONT_XS, y, C_HI);
-            x += text_w(&FONT_XS, y) + 8;
-        }
+        uint32_t cin = 0;
         num_cat(t, player_tempo_of());
         text_cat(t, " BPM  ");
         text_cat(t, spell(s->key));
@@ -2750,8 +2726,6 @@ static void draw_top(int32_t bar, int32_t beat, int st)
             snum_cat(t, ui.key);
             text_cat(t, ")");
         }
-        if (player_count_in_of())
-            text_cat(t, "  CNT");
         if (!ui.loop && ui.from_bar != first_bar()) {   /* (M3: the start point, here now the bottom row is gone) */
             text_cat(t, "  FROM ");
             num_cat(t, ui.from_bar + s->first_bar_number);
@@ -2763,6 +2737,24 @@ static void draw_top(int32_t bar, int32_t beat, int st)
             num_cat(t, ui.a_bar + s->first_bar_number);
             text_cat(t, "-");
             num_cat(t, ui.b_bar + s->first_bar_number);
+        }
+        if (player_count_in_of()) {
+            while (t[cin])
+                cin++;
+            text_cat(t, "  COUNT-IN");
+        }
+        {                                /* your part first (M3; M4: always) */
+            char y[24] = "";
+            text_cat(y, LAYER_SHORT[yours()]);
+            text_cat(y, " - YOURS");
+            if (x + text_w(&FONT_XS, y) + 8 + text_w(&FONT_XS, t) > lab_x - 6) {   /* 1.0.2: a long line: the name alone (in its colour) */
+                y[0] = 0;
+                text_cat(y, LAYER_SHORT[yours()]);
+            }
+            if (cin && x + text_w(&FONT_XS, y) + 8 + text_w(&FONT_XS, t) > lab_x - 6)
+                t[cin] = 0;              /* ... and still too long: without COUNT-IN, never half of it */
+            cv_text(x, 16, &FONT_XS, y, C_HI);
+            x += text_w(&FONT_XS, y) + 8;
         }
         cv_text(x, 16, &FONT_XS, t, player_tempo_of() == player_song_bpm(s) && !ui.key ? C_DIM : C_AMB);
     }
@@ -2874,7 +2866,7 @@ static void draw_big(int st, const struct pinfo *pi, int32_t count, int32_t bar,
         text_in(0, W_BIG, 6, &FONT_M, "PRESS PLAY", C_WHITE);
         text_in(0, W_BIG, 38, text_w(&FONT_B, t) <= W_BIG - 4 ? &FONT_B : &FONT_XS, t, C_GRAY);
     } else if (st == PL_PAUSED) {
-        char t[24] = "PAUSED ", u[40] = "PLAY: on";
+        char t[24] = "PAUSED ", u[40] = "PLAY: resume";
         num_cat(t, (uint32_t)bar + ui.s->first_bar_number);
         text_cat(t, ":");
         num_cat(t, (uint32_t)beat + 1u);
@@ -3575,8 +3567,10 @@ static void draw_tab_view(int32_t now, const struct pinfo *pi)
             if (xe < x0 || x >= 240)
                 continue;
             c = (int32_t)end <= now ? C_DIM : (int32_t)e.tick <= now ? C_WHITE : C_AMB;
-            if (xe > x + 12)
-                cv_rect(x + 12, ys[s] - 1, xe - x - 12, 3, (int32_t)end <= now ? C_LINE : DARK_AMB);
+            if (xe > x + 12 && xe > x0)  /* (1.0.2: the held bar and the number never cover the string names) */
+                cv_rect(x + 12 > x0 ? x + 12 : x0, ys[s] - 1, xe - (x + 12 > x0 ? x + 12 : x0), 3, (int32_t)end <= now ? C_LINE : DARK_AMB);
+            if (x - 1 < x0 - 2)
+                continue;
             num_cat(fr, uf);
             cv_rect(x - 1, ys[s] - 8, text_w(&FONT_B, fr) + 3, 16, C_BLACK);
             cv_text(x, ys[s] - 9, &FONT_B, fr, c);
@@ -3705,8 +3699,9 @@ static void draw_roll_view(int32_t now, const struct pinfo *pi)
                 char c[4] = "C";
                 int on = (lit[(n - lo) / 32u] >> ((n - lo) % 32u)) & 1u;
                 num_cat(c, n / 12u - 1u);
-                cv_rect(RK_W - text_w(&FONT_T, c) - 2, yc - 4, text_w(&FONT_T, c) + 2, 9, on ? C_HI : RK_WHITE);
-                cv_text(RK_W - text_w(&FONT_T, c) - 1, yc - 4, &FONT_T, c, C_BLACK);
+                int32_t low = y1 + (int32_t)((uint32_t)(y1 - y0) / (hi - lo) / 2u) + 1 - 11, ty = yc - 4 > low ? low : yc - 4;   /* (1.0.2: inside the keys) */
+                cv_rect(RK_W - text_w(&FONT_T, c) - 2, ty, text_w(&FONT_T, c) + 2, 11, on ? C_HI : RK_WHITE);
+                cv_text(RK_W - text_w(&FONT_T, c) - 1, ty, &FONT_T, c, C_BLACK);
             }
         player_stats.roll_keys = hi - lo + 1u;
     }
@@ -4377,10 +4372,8 @@ static const char *legend_play(int st)
             return "PLAY resume|HOME stop|SEQ band kit|GLO help";
         return "PLAY pause|HOME stop|SEQ band kit|GLO help";   /* M10.3: SEQ steps the band kit (EDIT's view is in the help) */
     }
-    if (ui.tempomode_until)              /* M6 */
-        return "SELECT tempo|REC done";
     if (view_zooms(ui.pview) && st != PL_STOPPED && (plat_ms() / HINT_PAGE_MS) % 3u == 2u)
-        return "SELECT zoom|REC tempo|EDIT view";
+        return "SELECT zoom|EDIT view|GLO help";
     if (ui.loop_step == 1)
         return "ALGO bar A|PRESETS section|SEQ set|HOME cancel";
     if (ui.loop_step == 2)
@@ -4887,6 +4880,14 @@ void app_frame(void)
         return;
     }
     if (vpop.open) {                     /* M10: the value pop-up (the screen under it frozen) */
+        if (cf.under) {                  /* 1.0.2: THE CIRCLE OF FIFTHS: the new chapter (jump, landing) is drawn first */
+            cf.under = 0;
+            if (ui.view == V_PLAY && pg.on) {
+                ui.redraw = 1;
+                pg_frame(now);
+                vpop.dirty = 1;
+            }
+        }
         if (vpop.dirty)
             draw_vpop();
         vpop.dirty = 0;

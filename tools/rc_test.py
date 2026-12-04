@@ -211,7 +211,7 @@ def test_learn(out, check):
             "level": lambda: m5.run("learn-level", 20000, base + [f"8000:{K2}:2", f"8100:{K3}:2"], flash=None),
             "master": lambda: m5.run("learn-master", 20000, base + ["8000:pot:600"], flash=None)}
     for li, b in enumerate(("FX", "SCL", "ENV", "LFO")):
-        jobs[f"mute{li}"] = (lambda li, b: lambda: m5.run(f"learn-mute{li}", 20000, base + P(7500, b) + P(7900, b) + P(8300, b), flash=None))(li, b)   # (pick the part, QUIET, MUTED; your part: one less)
+        jobs[f"mute{li}"] = (lambda li, b: lambda: m5.run(f"learn-mute{li}", 20000, base + P(7500, b) + P(7900, b) + ([] if b == "ENV" else P(8300, b)), flash=None))(li, b)   # (pick the part, QUIET, MUTED; your part: one less)
     jobs["mute-all"] = lambda: m5.run("learn-mute-all", 20000, base + [e for li, b in enumerate(("FX", "SCL", "ENV", "LFO")) for k in range(2 if b == "ENV" else 3) for e in P(7000 + 1200 * li + 350 * k, b)], flash=None)
     R = run_all(jobs)
     S = {k: v["stats"] for k, v in R.items()}
@@ -612,12 +612,12 @@ def test_update(out, check):
     check(ok0 and clean(pr) and v0[2] == 1, f"on 0.18.0: (list entries, Zoom, saved presets, preset 35, a song starts) = {v0}")
     updated = swap_app(pr["flash"], new0, "updated")
     ok1, v1, ab1, st1 = look("new", updated, m5.PKG)
-    check(ok1 and v1 == v0, f"updated to 1.0.1: songs, the preset and the setting survive: {v1}")
+    check(ok1 and v1 == v0, f"updated to the new package: songs, the preset and the setting survive: {v1}")
     check(ab1["lcd"].tobytes() != ab0["lcd"].tobytes(), "the About page differs: the new app is the one running (update-old-about.png, update-new-about.png)")
     after = st1["flash"]                  # (what 1.0.1 left in the flash)
     u = Path(after).read_bytes()
     check(u[STORE_LO:STORE_HI] == Path(pr["flash"]).read_bytes()[STORE_LO:STORE_HI] and u[PRE_LO:PRE_HI] == Path(pr["flash"]).read_bytes()[PRE_LO:PRE_HI],
-          "after 1.0.1 ran: the song store and the preset object are byte for byte as 0.18.0 left them")
+          "after the new package ran: the song store and the preset object are byte for byte as 0.18.0 left them")
     back = swap_app(after, old0, "rolled-back")
     ok2, v2, ab2, _ = look("back", back, OLD)
     check(ok2 and v2 == v0 and ab2["lcd"].tobytes() == ab0["lcd"].tobytes(), f"rolled back to 0.18.0: it boots with the same data: {v2}")

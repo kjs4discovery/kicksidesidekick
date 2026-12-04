@@ -233,7 +233,7 @@ static void draw_setup(void)
         }
         cv_blit(0, (uint32_t)y0);
     }
-    draw_legend(Y_LEGEND, bt.n ? "PLAY start|GLO help|HOME hold: modes" : "HOME hold: modes|GLO help");
+    draw_legend(Y_LEGEND, bt.n ? "PLAY start|GLO help|HOME held: mode" : "HOME held: mode|GLO help");
 }
 
 static uint32_t bt_hash(void)

@@ -211,12 +211,14 @@ static void circle_input(const int32_t *d, uint32_t down, uint32_t now)
         cf.turn_ms = cf.cols = 0;
         if (was)
             circle_start(now);
+        cf.under = 1;
         vpop_show("Chapter", CF_NAME[cf.ch], "", 0);
     }
     if (d[EN_K2] && cf.ch == CH_CHANGES) {
         char v[8] = "";
         cf.jump = (int8_t)pg_cf_jump(cf.jump, d[EN_K2], cf.land);
         snum_cat(v, cf.jump);
+        cf.under = 1;
         vpop_show("Jump", v, "notches", 0);
         ui.redraw = 1;
     }
@@ -225,6 +227,7 @@ static void circle_input(const int32_t *d, uint32_t down, uint32_t now)
         cf.land = (uint8_t)clamp((int32_t)cf.land + d[EN_K3], 0, 2);
         if (!cf.land && !cf.jump)
             cf.jump = 1;
+        cf.under = 1;
         vpop_show("Land On", L[cf.land], "", 0);
         ui.redraw = 1;
     }
@@ -362,11 +365,12 @@ static void cf_column(uint32_t side)
     int32_t x = side ? 178 : 0;
     text_in(x, PG_CF_SIDE_W, 0, &FONT_T, side ? "MINOR" : "MAJOR", side ? COL_BLUE : C_HI);
     for (i = 0; i < 8u; i++) {
-        uint32_t third, fifth, deg, r = pg_cf_rel(cf.k, i + side * 8u, &third, &fifth, &deg);
+        uint32_t third, fifth, deg;
         int on = cf.playing && cf.step >= 0 && !cf_silent((uint32_t)cf.step) && cf_index((uint32_t)cf.step) == i + side * 8u;
         int32_t y = 13 + (int32_t)i * PG_CF_ROW;
         char n[8], num[4];
-        pg_cf_chord_name(r, third, fifth, n);
+        pg_cf_rel(cf.k, i + side * 8u, &third, &fifth, &deg);
+        pg_cf_chord_name((cf.k & ~1u) | side, deg, third, fifth, n);
         pg_cf_numeral(deg, third, num);
         if (on)
             cv_rect(x + 1, y, 60, PG_CF_ROW, C_WHITE);
@@ -557,10 +561,11 @@ static const char *const GM_LEVEL[GL_N] = {"CHORDS (ROOT)", "CHORDS (INVERSIONS)
                                            "EVERYTHING"};
 
 static uint32_t gm_streak(void) { return gm.streak; }
+static uint32_t gm_started(void) { return gm.n; }
 static uint32_t gm_mix(void) { return gm.level == GL_EVERY; }
 static void gm_name(char *name, char *how) { pg_ex_name(&gm.x, name, how); }
 static uint32_t gm_root(void) { return gm.x.root; }
-static uint32_t gm_waits(void) { return gm.state == GS_ASK && !pg.cele_t; }   /* both octave buttons lit: an answer is awaited */
+static uint32_t gm_waits(void) { return gm.n && gm.state == GS_ASK && !pg.cele_t; }   /* both octave buttons lit: an answer is awaited */
 
 static void game_off(uint32_t bits)
 {
@@ -646,7 +651,9 @@ static void game_input(const int32_t *d, uint32_t down, uint32_t now)
             gm.level = (uint8_t)lv;
             gm.streak = 0;
             vpop_show("Level", GM_LEVEL[lv], "", 0);
-            game_round(now);
+            if (gm.n)                    /* 1.0.2: not started yet: the level only; PLAY starts */
+                game_round(now);
+            ui.redraw = 1;
         }
     }
     for (e = 0; e < NE; e++)
@@ -669,8 +676,6 @@ static void game_tick(uint32_t now)
         gm.n = 0;
         return;
     }
-    if (!gm.n && !pg.cele_t)
-        game_round(now);                 /* (PLAY on the welcome screen, or a knob: the first round) */
     if (gm.state == GS_RIGHT && !pg.cele_t)
         game_round(now);
     if (gm.state == GS_WRONG && now - gm.t0 >= GM_WRONG_MS) {
@@ -679,7 +684,7 @@ static void game_tick(uint32_t now)
         ui.redraw = 1;
     }
     el = now - gm.t0;
-    if (gm.state == GS_ASK && gm.idx <= gm.x.n) {
+    if (gm.n && gm.state == GS_ASK && gm.idx <= gm.x.n) {
         uint32_t starts = 0, i, due = el / GM_NOTE_MS + 1u;   /* the steps: a note, or notes together */
         for (i = 0; i < gm.x.n; i++)
             starts += !(gm.x.join >> i & 1u);
@@ -703,7 +708,7 @@ static void game_tick(uint32_t now)
 
 static const char *game_do_text(void)
 {
-    return gm.state == GS_WRONG ? "Incorrect, please\ntry again" : "Major or minor?";
+    return !gm.n ? "Press PLAY to start" : gm.state == GS_WRONG ? "Incorrect, please\ntry again" : "Major or minor?";
 }
 
 static void game_face(int32_t cx, int32_t s, uint16_t col)   /* s: 1 a smile, -1 a frown */
@@ -718,7 +723,7 @@ static void game_face(int32_t cx, int32_t s, uint16_t col)   /* s: 1 a smile, -1
 
 static void game_frame(uint32_t now)
 {
-    uint32_t h = gm.state * 3u + gm.level * 17u + 1u + gm.id * 131u;
+    uint32_t h = gm.state * 3u + gm.level * 17u + 1u + gm.id * 131u + (gm.n ? 0x1000000u : 0u);
     char t[32] = "LEVEL ", rt[12] = "Root: ";
     (void)now;
     if (!ui.redraw && h == pg.h_do) {
