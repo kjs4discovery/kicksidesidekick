@@ -72,9 +72,12 @@ official V15** on The Firmware Hub.
 ## Going back to the official firmware
 
 - On the Firmware Hub, press **Back to official V15**, or download V15 from M-VAVE and select that file in the Hub.
-- If the FM-1 will not start: hold **OCT-** while switching it on. It then waits for a USB update, and you can install
-  V15 or another firmware. The Hub also has a rescue page (https://thefirmwarehub.com/tools/rescue/).
-- If the FM-1 fails to start twice, it comes up in a safe mode that the installer can reach.
+- If KickSide starts but the installer cannot reach it: hold **REC** while switching it on. The FM-1 then enters the
+  chip's own update mode (the computer sees a USB device or drive named "WL82 UBOOT1.00"; never format it). The usual
+  installers do not work in this mode; the Hub's rescue page (https://thefirmwarehub.com/tools/rescue/) lists the tools
+  that do.
+- If the FM-1 fails to start twice, it comes up in a safe mode that the installer can reach (there, REC also enters the
+  chip's update mode). If safe mode fails too, the FM-1 enters the chip's update mode by itself.
 
 ## Your own songs
 
