@@ -19,7 +19,7 @@ gen = ["../../tools/logo_to_c.py ../assets/src/kickside-logo.jpg {gen}/logo_gen.
        "../../tools/texts.py {gen}/texts_gen.h"]   # M14: the long texts, packed (tools/texts.txt)
 unity_opt = "z"
 tagline = "a play-along band for the FM-1"
-licence = "TBD"
+licence = "GPL-3.0-or-later"
 credits = "Built on fm1-base and felucca-bsp (MPL-2.0). GM sounds: Sonivox EAS (Apache-2.0)."
 
 # Sonivox EAS, upstream, vendored in firmware/vendor/sonivox (Apache-2.0): compiled at -O2 as separate units,
