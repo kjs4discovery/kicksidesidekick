@@ -64,7 +64,7 @@ The first screen of SONG LEARN when songs are stored: "All songs" and one folder
 | GLO | help |
 | keys, OCT- / OCT+ | play along |
 
-Each row: the title, then key, metre, tempo. A song that fails its check stays in the list with "SONG ERROR: <reason> (send it again)".
+Each row: the title, then key, meter, tempo. A song that fails its check stays in the list with "SONG ERROR: <reason> (send it again)".
 After the last song, a footer (never selected): "Download and install more songs from our website". It is not a pop-up, so
 Pop-ups OFF does not hide it. The folders screen has no footer.
 
@@ -79,7 +79,7 @@ pickup). **Paused**: "PLAY: from bar N" when ALGORITHM has moved the start meanw
 | Control | Does |
 |---|---|
 | PLAY | stopped: play from the start point (count-in as set); playing: pause; paused: go on (from the new start if ALGORITHM moved it; the hint row says "PLAY resume") |
-| HOME, a tap | playing, count-in or paused: stop and back to the start point; stopped: back to the song list; while setting a loop: back one step (B to A, A: cancelled) |
+| HOME, a tap | playing, count-in or paused: stop and back to the start point; stopped: back to the song list; while setting a loop: back one step (B to A, A: canceled) |
 | K1, K2, K3 | the complexity level of drums, bass, harmony: pop-up "Drums Complexity Level" / "2 of 3" (a layer with one level: no job) |
 | K4 | the key, a semitone a click (-5 to +6): pop-up "Key" / "E (+2)", "D (song key)" at 0 (M14: it was PRESETS; the K4 level job of a melody layer with several levels is gone) |
 | FX, SEL, ENV, LFO | the layers drums, bass, harmony, melody. A press on a layer that is not your part makes it your part ("Track Selected", with "(press again to control volume level)"); a press on your part cycles its volume FULL, QUIET, MUTED ("Bass Volume") |
@@ -222,9 +222,9 @@ Hear a bass line, then play it. Five progressions (POP, 50S, MINOR, JAZZ, BLUES)
 | PLAY | start / stop |
 | GLO | the style's info window |
 
-The screen: the DO THIS bar (stopped: "Press PLAY to start"; LISTEN: the style's line, e.g. "Play the chord's root.", and below it, smaller, "Turn K4 to try it yourself!"; YOUR TURN: "Play the lit keys"), the settings, the chord strip (with the Roman numerals; a line label "1/3" for the 12-bar blues), **one row of squares for the bass line** (the root unlabelled since M16; 3, 5, 8 octave, A approach, 6, b7, P the key's home note; the playhead outlined) and the controls bar. **Lights, always:** the bass note due now bright, the next one dim (100 ms ahead). The squares count **1 e & a 2 e & a 3 e & a 4 e & a** (a swung style: 1 . a ...; a two-bar one 1-4 in each bar).
+The screen: the DO THIS bar (stopped: "Press PLAY to start"; LISTEN: the style's line, e.g. "Play the chord's root.", and below it, smaller, "Turn K4 to try it yourself!"; YOUR TURN: "Play the lit keys"), the settings, the chord strip (with the Roman numerals; a line label "1/3" for the 12-bar blues), **one row of squares for the bass line** (the root unlabeled since M16; 3, 5, 8 octave, A approach, 6, b7, P the key's home note; the playhead outlined) and the controls bar. **Lights, always:** the bass note due now bright, the next one dim (100 ms ahead). The squares count **1 e & a 2 e & a 3 e & a 4 e & a** (a swung style: 1 . a ...; a two-bar one 1-4 in each bar).
 
-**Hit lights (M18, YOUR TURN), a guide only, nothing scored or saved.** A press within **+-100 ms** of a due bass note's attack (never more than 45 % of the way to its neighbour) flashes that note's square **green**; a note whose window closes with no press flashes **red**, and so does the square under the playhead for a press outside every window. Any key counts. A second press in a window that counted is ignored. The timing constant `HIT_OFFSET_MS` is in `firmware/app/comping.c`.
+**Hit lights (M18, YOUR TURN), a guide only, nothing scored or saved.** A press within **+-100 ms** of a due bass note's attack (never more than 45 % of the way to its neighbor) flashes that note's square **green**; a note whose window closes with no press flashes **red**, and so does the square under the playhead for a press outside every window. Any key counts. A second press in a window that counted is ignored. The timing constant `HIT_OFFSET_MS` is in `firmware/app/comping.c`.
 
 **BOOGIE-WOOGIE (M18)** follows each chord: major 1 3 5 6 b7 6 5 3, minor 1 b3 5 6 b7 6 5 b3, a diminished chord its root and flat 5th only (level 3 still ends on a lead-in).
 
@@ -329,7 +329,7 @@ The keys play a synthesizer with 35 stock presets and 30 places for your own (U0
 | HOME, a tap | an edit page: the main screen; the main screen: the mode screen |
 | GLO | the SYNTH help; GLO again: SYNTH settings |
 | LFO | the LFO + GLIDE page (on it: the main screen); its light is on while LFO DEPTH is above 0 |
-| SCL | the **visualizer** box (220 x 100 px, on by default): SCL cycles **WAVEFORM, EQ (10 bands with falling peak caps), VOICES (M16: 6 meters, the 6 voices started last, the oldest on the left), STEREO XY (right against left, dots), SYNTHWAVE (a striped sun over a grid scrolling at the tempo; the sun follows the level, a note flashes the horizon; M16: each note sends a line in its colour down the grid, chords raise mountains, fast playing speeds the grid and brings stars, and there are surprises for those who keep playing), FIREWORKS (a burst a note at a random place: colour from the pitch, size from the level), OFF**; the view's name shows for 1 s; the choice lasts until power-off; the SCL light is on while a view is shown. **While the drums play (M16) the box splits** (unless the setting DRUM STRIP is OFF, M17: then the whole box stays the view's; the drums move no view): the view above, shorter, and a **drum strip** below (a lane for each instrument of the pattern, its hits flashing as the playhead passes); with the view OFF the strip alone |
+| SCL | the **visualizer** box (220 x 100 px, on by default): SCL cycles **WAVEFORM, EQ (10 bands with falling peak caps), VOICES (M16: 6 meters, the 6 voices started last, the oldest on the left), STEREO XY (right against left, dots), SYNTHWAVE (a striped sun over a grid scrolling at the tempo; the sun follows the level, a note flashes the horizon; M16: each note sends a line in its color down the grid, chords raise mountains, fast playing speeds the grid and brings stars, and there are surprises for those who keep playing), FIREWORKS (a burst a note at a random place: color from the pitch, size from the level), OFF**; the view's name shows for 1 s; the choice lasts until power-off; the SCL light is on while a view is shown. **While the drums play (M16) the box splits** (unless the setting DRUM STRIP is OFF, M17: then the whole box stays the view's; the drums move no view): the view above, shorter, and a **drum strip** below (a lane for each instrument of the pattern, its hits flashing as the playhead passes); with the view OFF the strip alone |
 | REC | no job |
 
 ### The edit pages
@@ -337,7 +337,7 @@ The keys play a synthesizer with 35 stock presets and 30 places for your own (U0
 ENVELOPE, FILTER, SOUND A, SOUND B, ARP, **LFO + GLIDE**, FX 1, FX 2, FX 3, FX 4, **MORPH** (the order EDIT and ALGORITHM step through): K1-K4 are the page's four values. The title
 names the preset ("ENVELOPE - E-PIANO", "ENVELOPE - U05 ZUNJET"); the page's place in the order is at the right.
 
-**LFO + GLIDE**: K1 RATE (0.1-10 Hz, a triangle; **past 127 (M15): SYNC 1 BAR, 1/2, 1/4, 1/8, 1/16**: the LFO's phase locks to the tempo and restarts on the drums' bar line; 0.14.0 reads these as out of range, its default), K2 DEPTH (0 = off; pitch up to +-1 semitone; the cutoff up to about +-4 octaves, its centre moved so the whole sweep stays in the filter's range: a preset with an open cutoff sweeps down from its middle and back; M14: it was +-2 octaves and, on an open cutoff, inaudible), K3 TARGET (PITCH, FILTER, BOTH), K4 GLIDE (0 = none, up to about 1 s,
+**LFO + GLIDE**: K1 RATE (0.1-10 Hz, a triangle; **past 127 (M15): SYNC 1 BAR, 1/2, 1/4, 1/8, 1/16**: the LFO's phase locks to the tempo and restarts on the drums' bar line; 0.14.0 reads these as out of range, its default), K2 DEPTH (0 = off; pitch up to +-1 semitone; the cutoff up to about +-4 octaves, its center moved so the whole sweep stays in the filter's range: a preset with an open cutoff sweeps down from its middle and back; M14: it was +-2 octaves and, on an open cutoff, inaudible), K3 TARGET (PITCH, FILTER, BOTH), K4 GLIDE (0 = none, up to about 1 s,
 the new note slides from the last one). Saved with the preset; 0 means off, so older presets sound as before.
 
 **MORPH**: A is the sound when you came to the page. K1 B (a preset with the same engine; "NO PRESET WITH THE SAME ENGINE" when there is none), K2 AMOUNT (0 = A, 127 = B; names and switches change

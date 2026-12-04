@@ -32,12 +32,12 @@ Other options:
 - `--rights` (song.yaml's rights.composition);
 - `--credit`;
 - `--style waltz|ballad|shuffle|march|pop|train`: the rhythm of the generated levels. By default it comes from the
-  metre and tempo.
+  meter and tempo.
 
 ## What it does
 
 1. **Reads** the tracks and their notes at the file's resolution, converted to 480 ticks a beat. Tempo and time
-   signature are the file's first; the song format has one tempo and x/4 metres.
+   signature are the file's first; the song format has one tempo and x/4 meters.
 2. **Simplifies:**
    - every note starts and ends on a sixteenth; doubled notes (same pitch, same time) are merged;
    - the melody is one note at a time (the highest when several start together; a note ends where the next starts);
@@ -58,7 +58,7 @@ Other options:
 
    With no drums (or bass, or harmony) in the file, those levels are all generated.
 6. **Fits the FM-1** (M5, format 2.0): the song is written in 2.0. The FM-1 generates the levels that are not from
-   the file (the style: `--style`, or from the metre and tempo), so the file holds only the melody and the file's
+   the file (the style: `--style`, or from the meter and tempo), so the file holds only the melody and the file's
    own parts, each bar pattern once. Songs are no longer cut: the FM-1 holds one level of each layer at a time (up to
    24,576 events together) and receives a song straight into its flash (no 64 KiB limit).
    - Only if the largest levels together are still over 24,000 events, the file's harmony and drums go on an eighth

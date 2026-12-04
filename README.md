@@ -79,17 +79,17 @@ The songs in this repository are public-domain tunes or the project's own work, 
   `make emu`, `make song-test`, `make store-test`. See the [Makefile](Makefile).
 - A release is built from a clean, tagged commit; the release notes name the commit.
 
-## Licences
+## Licenses
 
 - **Code** (`firmware/app/`, `tools/`, the scripts in `songs/`): GPL-3.0-or-later ([LICENSE](LICENSE)).
 - **Songs, backtracks and the documentation**: CC BY-SA 4.0 ([LICENSES/CC-BY-SA-4.0.txt](LICENSES/CC-BY-SA-4.0.txt)).
 - **The name KickSide, the logo and the mascot**: not licensed, all rights reserved by the author
   ([TRADEMARKS.md](TRADEMARKS.md)).
 - **Third-party code** in `firmware/vendor/` (fm1-base and felucca-bsp, MPL-2.0; Sonivox EAS and its General MIDI sound
-  set, Apache-2.0; Felucca-Engines, MIT; fonts under the SIL OFL) keeps its own licences. [NOTICE](NOTICE) lists them all.
+  set, Apache-2.0; Felucca-Engines, MIT; fonts under the SIL OFL) keeps its own licenses. [NOTICE](NOTICE) lists them all.
 
 **A commercial version.** KickSide is free software under the GNU GPL, version 3 or later: you may use it, change it
-and even sell it, as long as you pass on the source of your version under the same licence. If you would like to make
+and even sell it, as long as you pass on the source of your version under the same license. If you would like to make
 a commercial version on other terms (for example closed source, or built into a product), please get in touch:
 websiteInfo@KickSideSideKick.com.
 

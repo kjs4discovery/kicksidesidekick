@@ -85,7 +85,7 @@ That is a proposal (plan-M2 G asked for one): one rule for the rhythm cue and th
   pitch).
 - **Chord view** (as M1/M2, plus): left of the big chord, the **rhythm cue**: a note symbol for how long the part's
   attack lasts at the chosen level (whole, half, quarter, eighth, sixteenth; read from the song's own events for
-  that level), bright for a moment at each attack, grey between; `L1`/`L2` under it. Shown when harmony or bass is
+  that level), bright for a moment at each attack, gray between; `L1`/`L2` under it. Shown when harmony or bass is
   muted.
 - **Keyboard view**: the chord, `next … IN n`, and a keyboard C3–B5 with the chord's keys lit (the voicing of the
   harmony's level: L1 root position, L2 the inversions that move least), the next chord's keys outlined in the last
@@ -168,7 +168,7 @@ Built (emulator): ![bass](step-M3/p2-bass.png) ![bass, keyboard](step-M3/p2-bass
   2. **SEQ:** A is set; "LOOP: SET B". B starts 4 bars on. ALGORITHM moves it (never before A), PRESETS to a
      section's last bar.
   3. **SEQ:** B is set and the loop is on. Playing outside it, the music jumps in at the next bar line.
-  - **HOME** while setting: from B back to A; from A, cancelled (no loop).
+  - **HOME** while setting: from B back to A; from A, canceled (no loop).
   - **SEQ with the loop on:** the loop is off. Nothing else changes it, so there is no hidden state. PRESETS and
     ALGORITHM say "SEQ: OFF FIRST".
 - **Shown:** the loop's bars are filled (dark amber) on the strip and the chart, with a line under them, a small A on
@@ -430,7 +430,7 @@ Built: ![harmony notation L1](step-M4/m4p3-harm-notation1.png) ![L2](step-M4/m4p
   and a shift costs by its length, so 2 on E then 2 on A, not 2 then 7 on E. The tab labels were right (G at the
   top); with the bass an octave down, the notes now sit where a player expects.
 - **Top line:** the bar:beat / STOP / PAUSE label comes first, and the second line ends before it (no overlap).
-- **Track boxes:** "L1" and "FULL" apart, in two colours.
+- **Track boxes:** "L1" and "FULL" apart, in two colors.
 - **A song opens fresh every time:** its first view, its key, its tempo.
 - **Splash:** 4 s, with a start-up melody of our own: C5 E5 G5 B5, then a held E6, on electric piano with a little
   reverb, softer than a song.
@@ -611,7 +611,7 @@ turning a knob changes the sound, not the stock preset (M7.1 will save it).
 
 Fixed chain: voices -> fuzz -> bit-crush -> tremolo -> phaser -> chorus -> delay -> reverb -> LEVEL. New: **tremolo**
 (0.1..12 Hz), **phaser** (6 all-passes), **fuzz** (drive into a soft curve, a tone filter; its loudness follows the dry
-sound, so FUZZ changes the colour, not the volume). All ours. An effect at 0 costs nothing (skipped).
+sound, so FUZZ changes the color, not the volume). All ours. An effect at 0 costs nothing (skipped).
 
 ### Part 4: drums (D041)
 
@@ -985,7 +985,7 @@ take effect at the next boundary:
   updates the waiting value; turning it back to what plays cancels it; changes due at the same line are made together.
 - **The switch is seamless**: the next version is built while the band plays and the music goes on at the bar line, in the same
   place of the form (the same section and bar of the new file, else the start of the structure's loop, or the first verse in
-  FULL); there is no count-in. Changing a style to or from WALTZ changes the metre (3/4). Stopped or paused, a change is made at
+  FULL); there is no count-in. Changing a style to or from WALTZ changes the meter (3/4). Stopped or paused, a change is made at
   once (the band is loaded again; PLAY starts from the loop's start or the start).
 - **Structure**: playing on inside the new loop, else the new loop's start at the boundary; FULL removes the loop and ends at the
   ending.
@@ -1155,8 +1155,8 @@ Text only (no screenshots: the user chose no test cycle for this milestone; the 
 - **Level pop-ups**: K1-K4 say "Drums Complexity Level", "Bass Complexity Level", "Harmony Complexity Level", "Melody Complexity Level"; the value is still "2 of 3". A title wider than the box is drawn one font smaller, never cut.
 - **Track Selected**: a layer button that makes a layer your part shows "Track Selected", the layer name ("Drums", "Bass", "Harmony", "Melody") and under it, smaller, "(press again to control volume level)".
   BACKTRACK's melody button: "Track Selected / Melody", no second line. The volume pop-up ("Bass Volume / QUIET") is as before. The top-line message says TRACK SELECTED.
-- **The stopped play screen**: no song title (it is at the top); "PRESS PLAY" sits where the title was; under it the start line ("from bar 9 (Chorus 1)") in a larger font (FONT_B) and a brighter grey
-  (FONT_XS, same grey, if a line is too long for the box).
+- **The stopped play screen**: no song title (it is at the top); "PRESS PLAY" sits where the title was; under it the start line ("from bar 9 (Chorus 1)") in a larger font (FONT_B) and a brighter gray
+  (FONT_XS, same gray, if a line is too long for the box).
 - **"THE LAYER BUTTONS"** screen is gone: opening a song goes straight to its play screen. The bottom row's page "FX-LFO: pick part|again: volume" stays.
 
 ### SONG LEARN: start and key
@@ -1205,7 +1205,7 @@ Text only (no screenshots: the user chose no test cycle; the build, pytest and t
 - **The keys play the melody's sound**: with a preset chosen with K4 the keys play it too (four voices shared with the melody layer); with SONG, the keys' sound is the song's melody layer program (when the song opens, when K4 returns to SONG), and Electric Piano 1 in the list and the folders. A key lets go through the route it started on.
 - **The Start pop-up** shows the section's name in the larger bold type, white, under the bar number.
 
-### Sounds, screens, licence
+### Sounds, screens, license
 
 - **POTATO**: CRUSH 0 -> 127 (nothing else). A user preset saved from POTATO earlier is a copy and does not change.
 - **The splash** is the new logo (it has the name in it) with the firmware version small at the lower right; **the mode screen** has the mascot (1 : 1) and the title "KickSide - Your Musical SideKick" with "Kick" bold in both words.
@@ -1283,7 +1283,7 @@ The current controls are in docs/reference.md; this is what M14 changed, for the
 - **SONG LEARN and BACKTRACK: PRESETS and K4 swapped.** PRESETS = the melody sound, K4 = the key (SONG LEARN's loop-setting mode keeps PRESETS = section while a loop is being set).
   Hint rows, help screens, docs updated. **The website's guides are out of date** for this and the renamed modes.
 - **BACKTRACK:** the progression is named without its number ("POP 3"); every change that waits says "will start at the next phrase" (K1, K2, ALGO) or "will start at the next bar" (K3, K4) in its pop-up, one
-  size bigger (the old line was missing when the wanted value equalled the playing one at that instant); the modal progressions are labelled DORIAN (19), PHRYGIAN (37), MIXOLYDIAN (11), LYDIAN (41) and their
+  size bigger (the old line was missing when the wanted value equalled the playing one at that instant); the modal progressions are labeled DORIAN (19), PHRYGIAN (37), MIXOLYDIAN (11), LYDIAN (41) and their
   FULL SCALE guide uses that mode's scale.
 - **THEORY PLAYGROUND:** a list with groups (ALL NUGGETS, PLAY ALONG, HARMONY, RHYTHM) and "What are theory nuggets?"; welcome screens; info windows on GLO; one control map (PRESETS sound, ALGO key,
   SELECT tempo, PLAY, GLO info, HOME back); the standard NOT IMPLEMENTED box; a calmer celebration. **BASS LAB** (replaces BE THE BASS PLAYER): hear a bass line, then play it (K4 LISTEN / YOUR TURN).
@@ -1312,8 +1312,8 @@ The current controls are in docs/reference.md; this is what M16 changed, for the
 - **Everywhere:** 9 splash light shows from a better random source; "Press PLAY to continue" on every screen, "PLAY resume" in SONG LEARN's and BACKTRACK's paused hint rows; the orange DO THIS bar 3 px shorter.
 - **THEORY lights:** a key two different notes fold onto stays lit through both; BASS LAB picks the keys' octave so its loop never folds (and moves the bass register with the key).
 - **MAKE IT SAD:** K2 switches at once, no pop-up. **CALL & RESPONSE:** E-SITAR, 12 riffs drawn at random (A A B a chorus), a bigger welcome text.
-- **COMPING LAB:** LIGHTS BOTH is a split keyboard; "SEQ adds drums" only with the drums off; a shorter, bigger welcome. **BASS LAB:** a fuller welcome on two pages; root squares unlabelled.
-- **SIMPLE SYNTH:** RIPPLES gone; VOICES 6, left to right; SYNTHWAVE coloured note lines, mountains, stars, kick flashes, surprises; FIREWORKS at random places; the drum strip under the view while the drums play; a new fuzz.
+- **COMPING LAB:** LIGHTS BOTH is a split keyboard; "SEQ adds drums" only with the drums off; a shorter, bigger welcome. **BASS LAB:** a fuller welcome on two pages; root squares unlabeled.
+- **SIMPLE SYNTH:** RIPPLES gone; VOICES 6, left to right; SYNTHWAVE colored note lines, mountains, stars, kick flashes, surprises; FIREWORKS at random places; the drum strip under the view while the drums play; a new fuzz.
 - **New nuggets:** THE CIRCLE OF FIFTHS (four moves) and THE MAJOR/MINOR GAME (EASY, MEDIUM, HARD).
 
 ## M17 (0.17.0: the user's M16 notes; docs/plan-M17.md; decisions docs/decisions-M17.md)
@@ -1322,7 +1322,7 @@ The current controls are in docs/reference.md; this is what M17 changed, for the
 
 - **Songs install from any mode** and the mode screen ("Receiving songs...", the result, then the mode screen). The 0.16.0-and-older refusal in SYNTH mode above no longer applies.
 - **THEORY lights:** COMPING LAB's BOTH full bright in both halves; struck notes full at the attack then half, held notes full; a visible dark gap before a key is struck again.
-- **THE MAJOR/MINOR GAME:** six levels (CHORDS, BROKEN CHORDS, SEVENTHS, COLOUR CHORDS, SCALES, MIX), its own Incorrect screen, no repeated example, a line after 5 in a row.
+- **THE MAJOR/MINOR GAME:** six levels (CHORDS, BROKEN CHORDS, SEVENTHS, COLOR CHORDS, SCALES, MIX), its own Incorrect screen, no repeated example, a line after 5 in a row.
 - **THE CIRCLE OF FIFTHS:** four chapters on K1 (CHORDS OF THE KEY, KEY CHANGES, RELATIVE MINOR, SHARPS & FLATS), ALGORITHM through 24 keys; RIDE IT HOME is gone.
 - **SIMPLE SYNTH:** the drums move no view (SYNTHWAVE's kick flash is gone); a setting DRUM STRIP ON / OFF.
 - **Splash:** five light shows; a new sparkle.

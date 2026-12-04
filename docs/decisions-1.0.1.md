@@ -43,3 +43,9 @@ CPU is measured on the final package (docs/test-report-1.0.1.md).
 - "Pop-ups" is ON again after the update (M10.2's rule: the version string changed).
 - Beta wording removed from README.md; docs/reference.md says "For firmware 1.0.1". The risk warning and every rollback
   instruction are kept. `fmhub.json` and the website are untouched (listed in the install note).
+
+## Part 4: small bugs fixed (docs/audit-1.0.1.md)
+
+- **R-12** WIPE SONG STORE: the frame ends inside the 144-row canvas. **R-13** the empty song list: the rest is painted, the
+  last line moved up. **R-14** "FX..LFO" -> "FX-LFO" in the SONG LEARN help. **R-15** the loop-setting box clears its whole line.
+  **R-16** "neighbours" -> "neighbors"; the user docs converted to US spelling (plans and the log left as written).

@@ -2402,7 +2402,7 @@ static void draw_list_top(void)
 /* nothing to list: why, and what to do (no crash, no blank screen) */
 static void draw_list_empty(void)
 {
-    cv_begin(240, 240 - H_TOP - H_LEGEND, C_BLACK);
+    cv_begin(240, 144, C_BLACK);          /* (1.0.1: the canvas holds 144 rows; the rest is filled below) */
     if (lib_state < 0) {
         text_in(0, 240, 30, &FONT_B, "NO SONG STORAGE", C_AMB);
         text_in(0, 240, 60, &FONT_XS, "The flash chip is not usable", C_GRAY);
@@ -2411,9 +2411,10 @@ static void draw_list_empty(void)
         text_in(0, 240, 24, &FONT_B, "NO SONGS YET", C_WHITE);
         text_in(0, 240, 56, &FONT_XS, "Please visit our website", C_GRAY);   /* M10.3 (D070 option 4) */
         text_in(0, 240, 72, &FONT_XS, "to download songs.", C_GRAY);
-        text_in(0, 240, 130, &FONT_XS, "They stay here when it is off.", C_DIM);
+        text_in(0, 240, 122, &FONT_XS, "They stay here when it is off.", C_DIM);
     }
     cv_blit(0, H_TOP);
+    lcd_fill(0, H_TOP + 144, 240, Y_LEGEND - H_TOP - 144, C_BLACK);
     draw_legend(Y_LEGEND, "GLO help|keys play along");
 }
 
@@ -2618,8 +2619,8 @@ static void draw_wipe(uint32_t now)
 {
     char t[24] = "";
     lcd_fill(0, 0, 240, 240, C_BLACK);
-    cv_begin(240, 150, C_BLACK);
-    frame_rect(8, 4, 224, 142, ui.wipe_done == 1u ? C_HI : C_AMB);
+    cv_begin(240, 144, C_BLACK);          /* (1.0.1: the canvas holds 144 rows: the frame ends inside it) */
+    frame_rect(8, 4, 224, 138, ui.wipe_done == 1u ? C_HI : C_AMB);
     text_in(0, 240, 14, &FONT_B, ui.wipe_done == 1u ? "SONG STORE WIPED" : ui.wipe_done ? "NOT WIPED" :
             "WIPE SONG STORE?", C_WHITE);
     if (ui.wipe_done) {
@@ -2769,6 +2770,7 @@ static void draw_top(int32_t bar, int32_t beat, int st)
         char k[32] = "";
         text_cat(k, ui.loop_step == 1 ? "LOOP: SET A  bar " : "LOOP: SET B  bar ");
         num_cat(k, (ui.loop_step == 1 ? ui.a_bar : ui.b_bar) + s->first_bar_number);
+        cv_rect(0, 15, 240, 16, C_BLACK);   /* (1.0.1: the whole line: nothing of the tempo line shows past the box) */
         cv_rect(4, 15, text_w(&FONT_XS, k) + 8, 16, C_HI);
         cv_text(8, 16, &FONT_XS, k, C_BLACK);
     }

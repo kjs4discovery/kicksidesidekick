@@ -31,7 +31,7 @@ show each note as it is played. `fm1song send` gives an older FM-1 (M3: up to 1.
 layer.
 
 M5 (2026-11-06, D029): format **2.0** (section 2.5). The FM-1 generates harmony L1–5, bass L1–4 and drums L1–3
-itself from the chord chart, the metre and a **style** (`music.style` in song.yaml), by the same rules as
+itself from the chord chart, the meter and a **style** (`music.style` in song.yaml), by the same rules as
 tools/fm1song/arrange.py (`firmware/app/gen.c`; golden tests: identical events for every song and level). A song
 file carries only the chart, the sections, the melody, the style and its hand-made or imported parts, which replace
 the generated levels they stand for. The notes are stored once per different bar. Our 9 songs: 11,312 bytes
@@ -127,7 +127,7 @@ lasts two bars (so "next chord" is the real next change).
   set, the track's first program change is used). SysEx and other meta events are skipped.
 
 **Errors** (the song is refused): a note with no note-off, a note that starts after the end of the song or
-before the pickup, wrong tempo/metre, track/variant mismatches, more than the limits in §2.4.
+before the pickup, wrong tempo/meter, track/variant mismatches, more than the limits in §2.4.
 **Warnings**: events on another channel than `song.yaml` says, a note retriggered before its note-off (the
 first one is ended there), notes ringing past the end (cut at the end), unused chart parts.
 
@@ -263,7 +263,7 @@ song.yaml (fm1-song/1): `kind: backtrack` and `backtrack: {number, numerals, sca
 pickup, every chord change on a bar line, no melody); per form entry `role:` and `energy:`.
 
 **On the FM-1 (BACKTRACK mode):** `song_restyle` plays a backtrack in any of the 11 styles: the style, the swing
-(SHUFFLE only) and the metre (WALTZ: 3/4, a bar for a bar: every chord change is on a bar line) change; the chord
+(SHUFFLE only) and the meter (WALTZ: 3/4, a bar for a bar: every chord change is on a bar line) change; the chord
 events' ticks are scaled bar for bar; every level is generated again.
 
 **The tiers of a backtrack (M9, D052; no format change):** a backtrack's drums, bass and harmony have exactly **4
@@ -377,7 +377,7 @@ during a send, a 192 KiB file, an M4 unit's store).
 
 ## 5. Deferred (not in v1)
 
-Tempo changes and fermatas; metre changes and x/8 metres (6/8, 12/8); per-section repeats/volta brackets in
+Tempo changes and fermatas; meter changes and x/8 meters (6/8, 12/8); per-section repeats/volta brackets in
 the chart (`%`, `:|`); chord-symbol aliases (`-7`, `Δ`), extended chords (11, 13, alt); lyrics on the
 device (the MIDI lyric events are dropped); per-chord voicing overrides in `song.yaml`; more than three
 variants; non-ASCII titles; drum-kit selection; signing of song files.

@@ -97,7 +97,7 @@ A broken chord in the left hand: low, high, middle, high, over and over. Mozart 
 
 # ---------------------------------------------------------------------------------------------------- the help screens (M16): rows "left=right", '|' between rows
 @H_PLAY fit=table
-MASTER=volume|SELECT=tempo / zoom|PRESETS=melody sound|ALGORITHM=start: bar; loop A/B|OCT- OCT+=keys' octave|K1-K3=levels|FX..LFO=your part, volume|PLAY=play / pause|HOME=stop, list|SEQ=loop: A, B, off|ARP=count-in|EDIT=view|HOME=held: mode|K4=key
+MASTER=volume|SELECT=tempo / zoom|PRESETS=melody sound|ALGORITHM=start: bar; loop A/B|OCT- OCT+=keys' octave|K1-K3=levels|FX-LFO=your part, volume|PLAY=play / pause|HOME=stop, list|SEQ=loop: A, B, off|ARP=count-in|EDIT=view|HOME=held: mode|K4=key
 
 @H_LIST fit=table
 MASTER=volume|SELECT=choose a song|PRESETS=-|ALGORITHM=-|OCT- OCT+=keys' octave|PLAY=open|EDIT=open|HOME=folders|keys=play along|HOME=held: mode
@@ -122,7 +122,7 @@ The 12 keys on one wheel, in four short chapters (K1): the chords of a key, key 
 Can you hear major from minor? Answer with OCT- for MAJOR, OCT+ for MINOR. K1: eight levels, harder from 1 to 8.
 
 @I_F1 fit=info
-Every key has 7 chords built from its own notes. On the circle, its main chords sit side by side: the key, its two neighbours, and the minor chords inside them. Only the diminished chord sits off the wheel.
+Every key has 7 chords built from its own notes. On the circle, its main chords sit side by side: the key, its two neighbors, and the minor chords inside them. Only the diminished chord sits off the wheel.
 
 @I_F2 fit=info
 Moving one notch keeps almost every note, so it sounds smooth; the far side of the wheel shares few notes and sounds bold. The relative minor uses the same notes as its major; the parallel minor keeps the home note but changes three notes.

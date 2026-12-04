@@ -74,7 +74,7 @@ Controls and screens: [controls.md](controls.md) (mock-ups first, then the scree
 - **Count-in** louder (velocity 127 on beat 1, 104 on the others, the percussion channel at full volume during
   it, the drums' own volume back after): 2.1x M1's peak in the emulator.
 - **Beat light**: PLAY's green LED flashes on every beat (bright on beat 1, the mid level on the others), count-in too.
-- **Splash** (M10.3): the user's logo (`firmware/assets/src/kickside-logo.jpg` → `tools/logo_to_c.py` with a fixed 7-colour palette, 240×160,
+- **Splash** (M10.3): the user's logo (`firmware/assets/src/kickside-logo.jpg` → `tools/logo_to_c.py` with a fixed 7-color palette, 240×160,
   run-length: 5.6 KB; it has the name in it) at y 36, the version small at the lower right, at least 4 s (the power-on checks come before it and are not
   delayed). The mode screen's mascot is `firmware/assets/src/kickside-mascot.jpg` (120×136, 2.3 KB), drawn 1 : 1.
 - **The keys' octave**: OCT− / OCT+ (−3..+3), lit when shifted; a key held while the octave changes is released at
@@ -163,7 +163,7 @@ How it works:
 - **Song data, at build time:** `fm1.toml gen` runs `tools/proto_song_to_c.py songs/amazing-grace` →
   `build/gen/proto_song.h`: `song.mid`'s bytes as they are, which track plays which layer (variant `:1` of each;
   the other variants' tracks muted for good), and the chord chart (from `song.yaml`: pickup, sections, ending)
-  as (tick, chord) pairs, consecutive repeats merged. It refuses a song with tempo or metre changes, a chart that
+  as (tick, chord) pairs, consecutive repeats merged. It refuses a song with tempo or meter changes, a chart that
   does not fit the bars, or a chart that disagrees with `song.mid`'s old `chords` text track (D014 cross-check).
 - **Playing from the flash:** `eas/eas_host_fw.c` implements EAS's file calls over an `EAS_FILE` locator's
   `readAt`/`size` (upstream's own interface, `eas_types.h`); the song's locator reads the array in place.
@@ -192,10 +192,10 @@ shown large ("C4"), and a small keyboard lights the held keys.
 
 ## Layout
 
-| Path | What | Licence |
+| Path | What | License |
 |---|---|---|
 | `firmware/app/` | our app: `app.c` (includes `ui.c`: screens, controls), `song.c` (parser), `player.c` (scheduler), `synth.c` (EAS behind a queue), `eas/` (our EAS configuration, host layer, small headers), `fm1.toml` (build settings), `words.tsv` (screen reader) | TBD (D017) |
-| `firmware/vendor/` | fm1-base + felucca-bsp, Sonivox EAS: see `firmware/vendor/README.md` (commits, licences, our patch) | MPL-2.0, Apache-2.0 |
+| `firmware/vendor/` | fm1-base + felucca-bsp, Sonivox EAS: see `firmware/vendor/README.md` (commits, licenses, our patch) | MPL-2.0, Apache-2.0 |
 | `firmware/build.sh` | runs fm1-base's `tools/build.py` on `firmware/app` with the toolchain in `third_party/jieli` | TBD |
 | `tools/emu.sh`, `Makefile` | build + emulator in one step | TBD |
 
