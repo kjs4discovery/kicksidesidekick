@@ -260,23 +260,103 @@ static inline uint32_t pg_cf_blink(uint32_t from, uint32_t to)
             return p;
     return 12u;
 }
-/* KEY CHANGES: where a jump of `jump` notches from key `k` lands: land 0 the major key there, 1 its relative minor, 2 the minor key on that major's home note */
+/* KEY CHANGES: where a jump of `jump` notches from key `k` lands (1.0.1: the jumps bounce between the rings). land (K3): 0 MAJOR, 1 RELATIVE, 2 PARALLEL.
+ * From a major key at position p: the major key at p + jump; the minor key on the inner ring there; the minor key on that major's home note. From a minor
+ * key: MAJOR and RELATIVE go back to the outer ring at its position + jump; PARALLEL to the major on its own home note (3 notches on), then jump */
 static inline uint32_t pg_cf_land(uint32_t k, int32_t jump, uint32_t land)
 {
     uint32_t c = (uint32_t)((int32_t)(k / 2u) + jump + 24) % 12u;
+    if (k & 1u)
+        return (c + (land == 2u ? 3u : 0u)) % 12u * 2u;
     return land == 2u ? (c + 9u) % 12u * 2u + 1u : c * 2u + (land == 1u);
 }
-/* the degree d (0..6) of key k as a triad: its root's pitch class, *third 3 or 4, *fifth 6 or 7 semitones; major_v: a minor key's V made major */
-static inline uint32_t pg_cf_chord(uint32_t k, uint32_t d, int major_v, uint32_t *third, uint32_t *fifth)
+/* the degree d (0..6) of key k as a triad (a minor key: the natural minor): its root's pitch class, *third 3 or 4, *fifth 6 or 7 semitones */
+static inline uint32_t pg_cf_chord(uint32_t k, uint32_t d, uint32_t *third, uint32_t *fifth)
 {
     static const uint8_t S[2][7] = {{0, 2, 4, 5, 7, 9, 11}, {0, 2, 3, 5, 7, 8, 10}};
     const uint8_t *s = S[k & 1u];
     uint32_t r = s[d % 7u], t = (s[(d + 2u) % 7u] + 12u - r) % 12u, f = (s[(d + 4u) % 7u] + 12u - r) % 12u;
-    if (major_v && (k & 1u) && d == 4u)
-        t = 4;
     *third = t;
     *fifth = f;
     return (pg_cf_tonic(k) + r) % 12u;
+}
+
+/* 1.0.1: a chord of the wheel's keys, named: "C", "F#m", "Bdim" (o[8]); its numeral without the diminished ring: "I", "vi", "vii" (o[4]) */
+static inline void pg_cf_chord_name(uint32_t root, uint32_t third, uint32_t fifth, char *o)
+{
+    const char *n = third == 3u ? pg_fifth_minor((root + 3u) * 7u % 12u) : pg_fifth_key(root * 7u % 12u);
+    uint32_t i = 0;
+    for (; n[i]; i++)
+        o[i] = n[i];
+    if (third == 3u) {
+        const char *s = fifth == 6u ? "dim" : "m";
+        o[0] = (char)(o[0] - 'a' + 'A');
+        while (*s)
+            o[i++] = *s++;
+    }
+    o[i] = 0;
+}
+static inline void pg_cf_numeral(uint32_t d, uint32_t third, char *o)
+{
+    static const char R[7][4] = {"I", "II", "III", "IV", "V", "VI", "VII"};
+    uint32_t i = 0;
+    for (; R[d % 7u][i]; i++)
+        o[i] = (char)(third == 3u ? R[d % 7u][i] | 32 : R[d % 7u][i]);
+    o[i] = 0;
+}
+/* RELATIVE MINOR: chord i (0..15) of the run: 0..7 every chord of the major key of k's pair, 8..15 of its relative minor, each ending at home */
+static inline uint32_t pg_cf_rel(uint32_t k, uint32_t i, uint32_t *third, uint32_t *fifth, uint32_t *deg)
+{
+    *deg = (i & 7u) % 7u;
+    return pg_cf_chord((k & ~1u) | (i >> 3 & 1u), *deg, third, fifth);
+}
+#define PG_CF_ROW 13                     /* RELATIVE MINOR's columns: a row's height; where the name and the numeral start in the 62 px margin */
+#define PG_CF_NAME_X 3
+#define PG_CF_NUM_X 38
+#define PG_CF_SIDE_W 62                  /* the wheel's margins */
+/* KEY CHANGES' right margin: what the jump from key `from` to key `to` feels like, as lines that fit it (ln[8]; sh[12] holds the count's line); *gap: bit i:
+ * line i starts a new group -> the lines. Line 0 is the distance's word when jump is not 0 */
+static inline uint32_t pg_cf_feel(uint32_t from, uint32_t to, int32_t jump, char *sh, const char **ln, uint32_t *gap)
+{
+    static const char *const FAR[7] = {"", "Smooth", "Close", "A lift", "Bright", "Bold", "Far away"};
+    uint32_t a = (uint32_t)(jump < 0 ? -jump : jump), m = pg_fifth_mask(from / 2u) & pg_fifth_mask(to / 2u), n = 0, c = 0;
+    char *d = sh;
+    const char *s = "Shares ";
+    *gap = 0;
+    if (a)
+        ln[n++] = FAR[a % 7u];
+    for (; m; m &= m - 1u)               /* the notes the two keys' scales share */
+        c++;
+    while (*s)
+        *d++ = *s++;
+    *d++ = (char)('0' + c);
+    for (s = " of"; *s;)
+        *d++ = *s++;
+    *d = 0;
+    *gap |= 1u << n;
+    ln[n++] = sh;
+    ln[n++] = "7 notes";
+    if ((from ^ to) & 1u) {              /* the ring changes */
+        *gap |= 1u << n;
+        if (a) {
+            ln[n++] = to & 1u ? "to the" : "back to";
+            ln[n++] = to & 1u ? "minor" : "major";
+        } else if (c == 7u) {            /* the relative */
+            ln[n++] = "Same 7";
+            ln[n++] = "notes, a";
+            ln[n++] = "new home";
+        } else {                         /* the parallel */
+            ln[n++] = "Same home";
+            ln[n++] = "note, 3";
+            ln[n++] = to & 1u ? "notes lower" : "notes higher";
+        }
+    }
+    if (a) {
+        *gap |= 1u << n;
+        ln[n++] = jump > 0 ? "+: brighter," : "-: softer,";
+        ln[n++] = jump > 0 ? "more sharps" : "more flats";
+    }
+    return n;
 }
 
 /* M18 Part 4: the 27 keys, MIDI 53 (F3) .. 79 (G5) */

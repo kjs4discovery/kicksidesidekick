@@ -662,10 +662,12 @@ __attribute__((noinline)) static void pg_input(uint32_t down, uint32_t now)
                 pg.shown = 0;
             } else if (pg.nug == NG_BASS || pg.nug == NG_COMP) {
                 pg.phase = PH_PLAY;      /* the lab, stopped: choose first, then PLAY */
-            } else if (pg.nug == NG_CIRCLE || pg.nug == NG_GAME) {
+            } else if (pg.nug == NG_CIRCLE) {
+                pg.phase = PH_PLAY;      /* 1.0.1: the chapter, stopped: the next PLAY starts it */
+            } else if (pg.nug == NG_GAME) {
                 for (e = 0; e < (int32_t)NE; e++)
                     d[e] = 0;
-                pg.nug == NG_CIRCLE ? circle_input(d, down, now) : game_input(d, down, now);
+                game_input(d, down, now);
             } else {
                 pg_go();
             }

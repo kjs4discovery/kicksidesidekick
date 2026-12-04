@@ -116,7 +116,7 @@ PRESETS=the sound|SELECT=tempo|ALGO=pages|K1-K4=quick / page|OCT- OCT+=keys' oct
 
 # ---------------------------------------------------------------------------------------------------- THE CIRCLE OF FIFTHS, THE MAJOR/MINOR GAME (M16)
 @W_FIFTH fit=welcome
-The 12 keys on one wheel, in four chapters (K1): chords of a key, key changes, relative minors, sharps and flats.
+The 12 keys on one wheel, in four short chapters (K1): the chords of a key, key changes, relative minors, and sharps and flats.
 
 @W_GAME fit=welcome
 Can you hear major from minor? Answer with OCT- for MAJOR, OCT+ for MINOR. K1: eight levels, harder from 1 to 8.
@@ -128,7 +128,7 @@ Every key has 7 chords built from its own notes. On the circle, its main chords 
 Moving one notch keeps almost every note, so it sounds smooth; the far side of the wheel shares few notes and sounds bold. The relative minor uses the same notes as its major; the parallel minor keeps the home note but changes three notes.
 
 @I_F3 fit=info
-Every major key has a relative minor three notes down (C major and A minor). PLAY: I-IV-V-I in the major, a bar of silence, then i-iv-v-i in the minor. The notes are exactly the same; what changes is which note feels like home.
+Every major key has a relative minor three notes down (C major and A minor). PLAY: every chord of the key and home again, a bar of silence, then every chord of the minor. The notes are exactly the same; what changes is which note feels like home.
 
 @I_F4 fit=info
 Each step clockwise adds one sharp, and each step counter-clockwise adds one flat. That's why the circle is the map of key signatures. K2 steps round the major keys, K3 round the minor ones; the staff shows the signature.

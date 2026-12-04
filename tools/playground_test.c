@@ -344,11 +344,11 @@ static void test_circle18(void)
         for (mode = 0; mode < 2u; mode++) {   /* CHORDS OF THE KEY's seven; KEY CHANGES: runs of four with jumps */
             uint32_t key = k;
             uint8_t v[3], was[3] = {0, 0, 0}, root[3];
-            for (i = 0; i < (mode ? 48u : 7u); i++) {
+            for (i = 0; i < (mode ? 48u : 8u); i++) {
                 uint32_t third, fifth, r, pcs, got, n;
                 if (mode && i && !(i & 3u))
                     key = pg_cf_land(key, (int32_t)(i / 4u) % 6 + 1, i / 4u % 3u);
-                r = pg_cf_chord(key, mode ? PR[i & 3u] : i, mode, &third, &fifth);
+                r = pg_cf_chord(key, mode ? PR[i & 3u] : i % 7u, &third, &fifth);
                 pg_voice_root(r, third, fifth, root);
                 if (i)
                     pg_voice_lead(was, r, third, fifth, v);
@@ -486,7 +486,7 @@ static void test_circle24(void)
         CHECK(!strcmp(t, SIG[k / 2u]), "%s: '%s', wanted '%s'", n, t, SIG[k / 2u]);
         for (i = 0; i < 7u; i++) {        /* the signature's notes are in the key's scale */
             uint32_t third, fifth;
-            mask |= 1u << pg_cf_chord(k, i, 0, &third, &fifth);
+            mask |= 1u << pg_cf_chord(k, i, &third, &fifth);
         }
         CHECK(mask == pg_fifth_mask(k / 2u), "%s: its seven chords are its scale", n);
         CHECK(pg_cf_tonic(k) == (k & 1u ? (pg_cf_tonic(k - 1u) + 9u) % 12u : k / 2u * 7u % 12u), "%s: the tonic", n);
@@ -509,7 +509,7 @@ static void test_circle24(void)
     {
         static const struct { uint32_t k; int32_t j; uint32_t land; const char *to; } L[] = {
             {0, 1, 0, "G"}, {0, -1, 0, "F"}, {0, 6, 0, "F#"}, {0, -6, 0, "F#"}, {0, 0, 1, "Am"}, {0, 0, 2, "Cm"}, {0, -3, 2, "Ebm"}, {0, -3, 0, "Eb"},
-            {0, 2, 1, "Bm"}, {1, 0, 0, "C"}, {22, 1, 0, "C"}, {4, 0, 2, "Dm"}};
+            {0, 2, 1, "Bm"}, {1, 0, 1, "C"}, {1, 0, 2, "A"}, {22, 1, 0, "C"}, {4, 0, 2, "Dm"}};
         for (i = 0; i < sizeof L / sizeof L[0]; i++) {
             uint32_t to = pg_cf_land(L[i].k, L[i].j, L[i].land);
             pg_cf_name(to, n);
@@ -518,12 +518,133 @@ static void test_circle24(void)
         for (k = 0; k < PG_KEYS24; k++) {
             int32_t j;
             for (j = -6; j <= 6; j++) {
-                uint32_t maj = pg_cf_land(k, j, 0), rel = pg_cf_land(k, j, 1), par = pg_cf_land(k, j, 2);
-                CHECK(maj % 2u == 0u && rel == maj + 1u && par % 2u == 1u && pg_cf_tonic(par) == pg_cf_tonic(maj) &&
-                      maj / 2u == (uint32_t)((int32_t)(k / 2u) + j + 12) % 12u, "the targets from %u by %d", k, j);
+                uint32_t maj = pg_cf_land(k, j, 0), rel = pg_cf_land(k, j, 1), par = pg_cf_land(k, j, 2), at = (uint32_t)((int32_t)(k / 2u) + j + 12) % 12u;
+                if (!(k & 1u))
+                    CHECK(maj == at * 2u && rel == at * 2u + 1u && (par & 1u) && pg_cf_tonic(par) == pg_cf_tonic(maj), "the targets from major %u by %d", k, j);
+                else                      /* from a minor key: back to major */
+                    CHECK(maj == at * 2u && rel == maj && !(par & 1u) && par == (at + 3u) % 12u * 2u && pg_cf_tonic(k) == pg_cf_tonic(pg_cf_land(k, 0, 2)),
+                          "the targets from minor %u by %d", k, j);
             }
         }
     }
+}
+
+/* 1.0.1: THE CIRCLE OF FIFTHS: the jumps bounce between the rings (the plan's examples); KEY CHANGES' chords stay a notch from the key; RELATIVE MINOR's
+ * sixteen chords; and everything drawn in the wheel's margins and banner fits (the firmware's own font widths) */
+typedef struct {
+    uint8_t h, pad, first, last;
+    const uint8_t *adv, *bw;
+    const uint16_t *off;
+    const uint8_t *data;
+} felucca_font_t;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-const-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#include "felucca_font.h"
+#pragma GCC diagnostic pop
+static int32_t fw(const felucca_font_t *f, const char *s)
+{
+    int32_t w = 0;
+    for (; *s; s++)
+        w += (uint8_t)*s >= f->first && (uint8_t)*s <= f->last ? f->adv[(uint8_t)*s - f->first] : 0;
+    return w;
+}
+static void chain(uint32_t k, int32_t jump, uint32_t land, const char *want)
+{
+    char all[64] = "", n[5];
+    uint32_t i, steps = 1;
+    const char *p;
+    for (p = want; *p; p++)
+        steps += *p == ' ';
+    for (i = 0; i < steps; i++) {
+        pg_cf_name(k, n);
+        if (i)
+            strcat(all, " ");
+        strcat(all, n);
+        k = pg_cf_land(k, jump, land);
+    }
+    CHECK(!strcmp(all, want), "jump %d land %u: %s, wanted %s", jump, land, all, want);
+}
+static void test_circle101(void)
+{
+    static const uint8_t PR[4] = {0, 3, 4, 0};
+    uint32_t k, i, third, fifth, deg;
+    int32_t j, widest = 0, tallest = 0;
+    chain(0, 0, 1, "C Am C Am");
+    chain(0, 0, 2, "C Cm C");
+    chain(0, 1, 1, "C Em D F#m");        /* (the plan's example reads "... D Bm": its own rule gives F#m; decisions-1.0.1 R-02) */
+    chain(0, 1, 2, "C Gm D Am");
+    chain(0, -2, 0, "C Bb Ab");
+    chain(1, 0, 1, "Am C Am");           /* from a minor key chosen with ALGO */
+    chain(1, 0, 2, "Am A Am");
+    chain(1, 1, 1, "Am G Bm");
+    chain(1, 1, 2, "Am E Bm");
+    chain(1, 2, 0, "Am D E");
+    for (k = 0; k < PG_KEYS24; k++)
+        for (i = 0; i < 4u; i++) {       /* KEY CHANGES: no chord more than a notch from the key's position */
+            uint32_t r = pg_cf_chord(k, PR[i], &third, &fifth), pos = (third == 3u ? r + 3u : r) * 7u % 12u, d = (pos + 12u - k / 2u) % 12u;
+            CHECK(fifth == 7u && (d <= 1u || d == 11u), "KEY CHANGES key %u chord %u: %u notches away", k, i, d);
+            CHECK(!(k & 1u) || third == 3u, "a minor key's i iv v: minor chords (natural v)");
+        }
+    for (k = 0; k < PG_KEYS24; k += 2u) {
+        char got[96] = "", n[8], num[4];
+        for (i = 0; i < 16u; i++) {
+            uint32_t r = pg_cf_rel(k, i, &third, &fifth, &deg);
+            pg_cf_chord_name(r, third, fifth, n);
+            pg_cf_numeral(deg, third, num);
+            strcat(got, num), strcat(got, fifth == 6u ? "o " : " ");
+            CHECK(PG_CF_NAME_X + fw(&FONT_XS, n) < PG_CF_NUM_X && PG_CF_NUM_X + fw(&FONT_XS, num) + (fifth == 6u ? 5 : 0) <= PG_CF_SIDE_W - 1,
+                  "key %u row %u (%s %s) does not fit the margin", k, i, n, num);
+            if (i == 7u || i == 15u)
+                CHECK(r == pg_cf_tonic(k + (i > 7u)), "key %u: each side ends at home", k);
+        }
+        CHECK(!strcmp(got, "I ii iii IV V vi viio I i iio III iv v VI VII i "), "key %u: RELATIVE MINOR's chords: %s", k, got);
+    }
+    CHECK(13 + 8 * PG_CF_ROW <= 117, "the columns fit 117 px");
+    for (k = 0; k < PG_KEYS24; k++)
+        for (j = -6; j <= 6; j++) {
+            uint32_t land;
+            for (land = 0; land < 3u; land++) {
+                uint32_t to, n, gap;
+                char sh[12], t[16], a[5], b[5], v[16];
+                const char *ln[8];
+                int32_t h = 0;
+                if (!j && !land)
+                    continue;            /* K2 skips 0 with MAJOR */
+                to = pg_cf_land(k, j, land);
+                n = pg_cf_feel(k, to, j, sh, ln, &gap);
+                CHECK(n >= 2u && n <= 8u, "feel %u %d %u: %u lines", k, j, land, n);
+                for (i = 0; i < n; i++) {
+                    int32_t w = fw(&FONT_XS, ln[i]);
+                    widest = w > widest ? w : widest;
+                    CHECK(w <= PG_CF_SIDE_W, "feel %u %d %u: \"%s\" is %d px", k, j, land, ln[i], (int)w);
+                    h += 14 + (i && (gap >> i & 1u) ? 3 : 0);
+                }
+                tallest = h > tallest ? h : tallest;
+                CHECK(h <= 117, "feel %u %d %u: %d px high", k, j, land, (int)h);
+                pg_cf_name(k, a), pg_cf_name(to, b);
+                snprintf(t, sizeof t, "%s -> %s", a, b);
+                snprintf(v, sizeof v, "%+d", (int)j);
+                CHECK(fw(&FONT_XS, t) <= PG_CF_SIDE_W && fw(&FONT_L, v) <= PG_CF_SIDE_W && fw(&FONT_S, "JUMP") <= PG_CF_SIDE_W, "left panel %s %s", t, v);
+            }
+        }
+    {                                     /* the shared notes: computed from the two scales */
+        char sh[12];
+        const char *ln[8];
+        uint32_t gap, n = pg_cf_feel(0, 2, 1, sh, ln, &gap);
+        CHECK(n == 5u && !strcmp(ln[0], "Smooth") && !strcmp(ln[1], "Shares 6 of") && !strcmp(ln[3], "+: brighter,"), "C -> G: %s %s", ln[0], ln[1]);
+        n = pg_cf_feel(0, pg_cf_land(0, 0, 2), 0, sh, ln, &gap);
+        CHECK(n == 5u && !strcmp(ln[0], "Shares 4 of") && !strcmp(ln[2], "Same home"), "C -> Cm: %s %s", ln[0], ln[2]);
+        n = pg_cf_feel(0, 1, 0, sh, ln, &gap);
+        CHECK(n == 5u && !strcmp(ln[0], "Shares 7 of") && !strcmp(ln[4], "new home"), "C -> Am: %s", ln[0]);
+    }
+    {
+        static const char *const B[8] = {"PLAY: hear the key's chords", "ALGO: change key", "PLAY: every chord of the key,", "then of its relative minor"};
+        for (i = 0; i < 4u; i++)
+            CHECK(fw(&FONT_S, B[i]) <= 236, "the banner \"%s\": %d px", B[i], (int)fw(&FONT_S, B[i]));
+        CHECK(fw(&FONT_M, "K3: Change jump tonality") <= 240 && fw(&FONT_M, "K2: Change jump size") <= 240, "KEY CHANGES' banner");
+    }
+    printf("  1.0.1: the circle's margins: widest line %d px, tallest feel panel %d px\n", (int)widest, (int)tallest);
 }
 
 int main(void)
@@ -539,6 +660,7 @@ int main(void)
     test_game();
     test_circle24();
     test_circle18();
+    test_circle101();
     test_hits();
     if (fails) {
         printf("playground_test: %d FAILED\n", fails);

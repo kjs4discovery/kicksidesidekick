@@ -36,7 +36,6 @@ static void circle_start(uint32_t now)
     cf.led = cf.cols = 0;
     cf.playing = 1;
     cf.arrow = 0;
-    cf.jump_ms = 0;
     cf.step = -1;
     cf.t0 = now;
     cf.ms = 30000u / bt.bpm;
@@ -62,7 +61,7 @@ static int circle_open(void)
     cf.jump = 1;
     cf.drums = 1;
     cf.blink = 12;
-    cf.turn_ms = cf.jump_ms = 0;
+    cf.turn_ms = 0;
     bt.bpm = 100;
     cf.preset = PG_EPIANO_PRESET;
     bt_sound(cf.preset);
@@ -74,33 +73,37 @@ static int circle_open(void)
     return 0;
 }
 
-/* M18: a chord lasts 2 beats (4 eighths). RELATIVE MINOR: the major progression (chords 0..3), a silent bar, the relative minor's (chords 6..9) */
+/* CHORDS OF THE KEY and KEY CHANGES: a chord lasts 2 beats (4 eighths). CHORDS OF THE KEY: the key's seven, then home again. RELATIVE MINOR (1.0.1): a
+ * beat a chord: every chord of the major key and home (eighths 0..15, chords 0..7), a silent bar, the relative minor's (24..39, chords 8..15) */
 #define CF_REL_GAP 16u                   /* its silence: eighths 16..23 */
 #define CF_REL_MINOR 24u
-static const uint8_t CF_PR[4] = {0, 3, 4, 0};   /* I IV V I (i iv V i in KEY CHANGES, i iv v i in RELATIVE MINOR) */
+static const uint8_t CF_PR[4] = {0, 3, 4, 0};   /* KEY CHANGES: I IV V I (a minor key: i iv v i) */
 
 static uint32_t cf_end(void)             /* the eighths of a run (KEY CHANGES: it jumps instead) */
 {
-    return cf.ch == CH_CHORDS ? 28u : cf.ch == CH_RELATIVE ? 40u : cf.ch == CH_SHARPS ? 9u : 0xFFFFu;
+    return cf.ch == CH_CHORDS ? 32u : cf.ch == CH_RELATIVE ? 40u : cf.ch == CH_SHARPS ? 9u : 0xFFFFu;
 }
+static uint32_t cf_len(void) { return cf.ch == CH_RELATIVE ? 2u : 4u; }   /* a chord's eighths */
+static uint32_t cf_index(uint32_t s)     /* the chord at eighth s */
+{
+    return cf.ch != CH_RELATIVE ? s / 4u : s < CF_REL_MINOR ? s / 2u : 8u + (s - CF_REL_MINOR) / 2u;
+}
+static int cf_silent(uint32_t s) { return cf.ch == CH_RELATIVE && s >= CF_REL_GAP && s < CF_REL_MINOR; }
 
 /* chord `i` of the chapter's run (cf.k): -> its root's pitch class, *third, *fifth; *deg: its degree */
 static uint32_t cf_chord_at(uint32_t i, uint32_t *third, uint32_t *fifth, uint32_t *deg)
 {
-    uint32_t k = cf.k, d = i % 7u;
-    if (cf.ch == CH_CHANGES)
-        d = CF_PR[i & 3u];
-    else if (cf.ch == CH_RELATIVE)
-        k = (cf.k & ~1u) | (i >= 6u), d = CF_PR[(i >= 6u ? i - 6u : i) & 3u];
-    *deg = d;
-    return pg_cf_chord(k, d, cf.ch == CH_CHANGES, third, fifth);
+    if (cf.ch == CH_RELATIVE)
+        return pg_cf_rel(cf.k, i, third, fifth, deg);
+    *deg = cf.ch == CH_CHANGES ? CF_PR[i & 3u] : i % 7u;
+    return pg_cf_chord(cf.k, *deg, third, fifth);
 }
 
-/* ... its notes: voice led from the chord sounding (CHORDS OF THE KEY, KEY CHANGES), else root position */
+/* ... its notes: voice led from the chord sounding; a run's first chord (and the relative minor's, after the silence) in root position */
 static void cf_notes(uint32_t i, uint8_t *o)
 {
     uint32_t third, fifth, deg, r = cf_chord_at(i, &third, &fifth, &deg);
-    if (cf.led && cf.ch != CH_RELATIVE)
+    if (cf.led && !(cf.ch == CH_RELATIVE && i == 8u))
         pg_voice_lead(cf.v, r, third, fifth, o);
     else
         pg_voice_root(r, third, fifth, o);
@@ -108,7 +111,7 @@ static void cf_notes(uint32_t i, uint8_t *o)
 
 static uint32_t cf_scale_note(uint32_t i)   /* SHARPS & FLATS: the scale up, note i (0..7), in the octave the keys light */
 {
-    uint32_t third, fifth, r = pg_cf_chord(cf.k, i % 7u, 0, &third, &fifth);
+    uint32_t third, fifth, r = pg_cf_chord(cf.k, i % 7u, &third, &fifth);
     return pg_cf_home(cf.k) + (r + 12u - pg_cf_tonic(cf.k)) % 12u + (i / 7u) * 12u;
 }
 
@@ -119,14 +122,14 @@ static void cf_note_on(uint32_t i, uint32_t note, uint32_t vel)
 }
 
 /* a new eighth: what starts and stops */
-static void cf_step(uint32_t now)
+static void cf_step(void)
 {
     uint32_t s = (uint32_t)cf.step, i;
     if (cf.ch == CH_CHANGES && s >= 16u) {   /* the 4 chords are over: the jump, and the progression again */
         cf.from = cf.k;
         cf.k = (uint8_t)pg_cf_land(cf.k, cf.jump, cf.land);
+        cf.jj = cf.jump;
         cf.arrow = 1;
-        cf.jump_ms = now | 1u;
         cf.t0 += 16u * cf.ms;
         s -= 16u;
     }
@@ -140,7 +143,7 @@ static void cf_step(uint32_t now)
     }
     if (cf.ch == CH_RELATIVE) {
         cf.cols = s >= CF_REL_MINOR ? 2u : 1u;
-        if (s >= CF_REL_GAP && s < CF_REL_MINOR) {   /* a bar of silence: piano, bass and drums */
+        if (cf_silent(s)) {              /* a bar of silence: piano, bass and drums */
             circle_hush();
             return;
         }
@@ -150,10 +153,10 @@ static void cf_step(uint32_t now)
             circle_hush();
             cf_note_on(0, cf_scale_note(s), 100u);
         }
-    } else if (!(s & 3u)) {
-        uint32_t third, fifth, deg, r = cf_chord_at(s / 4u, &third, &fifth, &deg);
+    } else if (!(s & (cf_len() - 1u))) {
+        uint32_t third, fifth, deg, r = cf_chord_at(cf_index(s), &third, &fifth, &deg);
         circle_hush();
-        cf_notes(s / 4u, cf.v);
+        cf_notes(cf_index(s), cf.v);
         cf.led = 1;
         for (i = 0; i < 3u; i++)
             cf_note_on(i, cf.v[i], 84u);
@@ -245,8 +248,7 @@ static void circle_input(const int32_t *d, uint32_t down, uint32_t now)
         vpop_show("Drums", cf.drums ? "ON" : "OFF", "", 0);
     }
     if (down >> B_PLAY & 1u) {
-        if (pg.phase == PH_HOOK || !cf.playing) {
-            pg.phase = PH_PLAY;
+        if (!cf.playing) {
             circle_start(now);
         } else {
             circle_stop();
@@ -261,21 +263,13 @@ static void circle_tick(uint32_t now)
         int32_t s = (int32_t)((now - cf.t0) / cf.ms);
         if (s != cf.step) {
             cf.step = s;
-            cf_step(now);
+            cf_step();
         }
     }
     if (cf.turn_ms && now - cf.turn_ms >= 6u * CF_BLINK_MS)
         cf.turn_ms = 0;
-    if (cf.jump_ms && now - cf.jump_ms >= 4000u)
-        cf.jump_ms = 0;
     if (pg.phase != PH_HOOK) {
-        if (cf.ch == CH_RELATIVE) {      /* the 7 notes both keys share, in every octave; the home note of the side playing brighter, flashing on its first beat */
-            uint32_t s = cf.playing && cf.step >= 0 ? (uint32_t)cf.step : 0u, sec = cf.playing && s >= CF_REL_MINOR;
-            keys = keys_of(1u << pg_cf_tonic(cf.playing ? (cf.k & ~1u) | sec : cf.k));
-            mid = keys_of(pg_fifth_mask(cf.k / 2u)) & ~keys;
-            if (cf.playing && (s < 2u || (s >= CF_REL_MINOR && s < CF_REL_MINOR + 2u)) && (now - cf.t0) / CF_BLINK_MS & 1u)
-                keys = 0;
-        } else if (cf.ch == CH_SHARPS) { /* M18: one octave of the scale, home to home; the new note blinks in it */
+        if (cf.ch == CH_SHARPS) {        /* M18: one octave of the scale, home to home; the new note blinks in it */
             mid = pg_cf_octave(cf.k);
             if (cf.on[0])
                 keys = 1u << (cf.on[0] - PG_KEY_LO);
@@ -285,13 +279,14 @@ static void circle_tick(uint32_t now)
                 keys = (now - cf.turn_ms) / CF_BLINK_MS & 1u ? keys & ~b : keys | b;
             }
         } else if (cf.playing && cf.step >= 0) {   /* the chord's exact keys; a key the next chord strikes again goes dark just before */
-            uint32_t s = (uint32_t)cf.step;
+            uint32_t s = (uint32_t)cf.step, len = cf_len();
+            int last = cf.ch == CH_RELATIVE ? s == CF_REL_GAP - 1u || s == 39u : s == (cf.ch == CH_CHORDS ? 31u : 15u);   /* no chord follows */
             for (i = 0; i < 3u; i++)
                 if (cf.on[i])
                     keys |= key_bit(cf.on[i]);
-            if ((s & 3u) == 3u && cf.t0 + (s + 1u) * cf.ms - now <= LG_GAP_MS && s != (cf.ch == CH_CHORDS ? 27u : 15u)) {
+            if ((s & (len - 1u)) == len - 1u && !last && cf.t0 + (s + 1u) * cf.ms - now <= LG_GAP_MS) {
                 uint8_t v[3];
-                cf_notes(s / 4u + 1u, v);
+                cf_notes(cf_index(s) + 1u, v);
                 for (i = 0; i < 3u; i++)
                     keys &= ~key_bit(v[i]);
             }
@@ -308,39 +303,13 @@ static void circle_tick(uint32_t now)
 
 static const char *circle_do_text(void)
 {
-    static char b[64];
-    static const char *const FAR[7] = {"same key", "smooth", "close", "a lift", "bright", "bold", "far away"};
-    uint32_t a = (uint32_t)(cf.jump < 0 ? -cf.jump : cf.jump);
-    char n[5], m[5];
-    if (cf.ch == CH_CHORDS)
-        return "PLAY: hear 7 chords\nALGO: change key";
+    if (cf.ch == CH_CHORDS)              /* (\1: pg_dobar's smaller font: the line is too wide for the big one) */
+        return "\1PLAY: hear the key's chords\n\1ALGO: change key";
     if (cf.ch == CH_SHARPS)
         return "Use ALGO, K2 or K3\nto change key";
-    b[0] = 0;
-    if (cf.ch == CH_RELATIVE) {
-        pg_cf_name(cf.k & ~1u, n);
-        pg_cf_name(cf.k | 1u, m);
-        text_cat(b, "PLAY: ");
-        text_cat(b, n);
-        text_cat(b, " major, then\n");
-        text_cat(b, m);
-        text_cat(b, ": same notes");
-        return b;
-    }
-    if (!cf.jump_ms)
-        return "K2: Change jump size\nK3: Change jump tonality";
-    pg_cf_name(cf.from, n);
-    pg_cf_name(cf.k, m);
-    text_cat(b, n);
-    text_cat(b, " -> ");
-    text_cat(b, m);
-    text_cat(b, "\n");
-    if (a) {
-        num_cat(b, a);
-        text_cat(b, a > 1u ? " notches, " : " notch, ");
-    }
-    text_cat(b, cf.land == 2u ? "parallel minor" : cf.land == 1u ? (a ? "to the minor" : "relative minor") : FAR[a]);
-    return b;
+    if (cf.ch == CH_RELATIVE)
+        return "\1PLAY: every chord of the key,\n\1then of its relative minor";
+    return "K2: Change jump size\nK3: Change jump tonality";
 }
 
 /* the wheel: where position i sits at radius r from (120, 58) */
@@ -378,29 +347,60 @@ static void cf_ring(int32_t r, uint16_t c)   /* an outline circle round the whee
     }
 }
 
-/* RELATIVE MINOR: a progression in a margin (side 0: MAJOR, left; 1: MINOR, right; 62 px wide): each chord's name, its numeral under it */
+static void cf_deg(int32_t x, int32_t y, uint16_t c)   /* the diminished chord's small ring (the font has no degree sign) */
+{
+    cv_rect(x + 1, y, 2, 1, c);
+    cv_rect(x + 1, y + 3, 2, 1, c);
+    cv_rect(x, y + 1, 1, 2, c);
+    cv_rect(x + 3, y + 1, 1, 2, c);
+}
+
+/* RELATIVE MINOR: a key's chords in a margin (side 0: MAJOR, left; 1: MINOR, right): a line a chord, name and numeral, the sounding one on white */
 static void cf_column(uint32_t side)
 {
-    static const char NUM[2][4][3] = {{"I", "IV", "V", "I"}, {"i", "iv", "v", "i"}};
-    uint32_t i, k = (cf.k & ~1u) | side;
+    uint32_t i;
     int32_t x = side ? 178 : 0;
-    text_in(x, 62, 0, &FONT_T, side ? "MINOR" : "MAJOR", side ? COL_BLUE : C_HI);
-    for (i = 0; i < 4u; i++) {
-        uint32_t third, fifth, r = pg_cf_chord(k, CF_PR[i], 0, &third, &fifth);
-        int on = cf.playing && cf.step >= 0 && (uint32_t)cf.step / 4u == i + side * 6u;
-        int32_t y = 13 + (int32_t)i * 26;
-        char n[8] = "";
-        if (third == 3u) {
-            text_cat(n, pg_fifth_minor((r + 3u) * 7u % 12u));
-            n[0] = (char)(n[0] - 'a' + 'A');
-            text_cat(n, "m");
-        } else {
-            text_cat(n, pg_fifth_key(r * 7u % 12u));
-        }
+    text_in(x, PG_CF_SIDE_W, 0, &FONT_T, side ? "MINOR" : "MAJOR", side ? COL_BLUE : C_HI);
+    for (i = 0; i < 8u; i++) {
+        uint32_t third, fifth, deg, r = pg_cf_rel(cf.k, i + side * 8u, &third, &fifth, &deg);
+        int on = cf.playing && cf.step >= 0 && !cf_silent((uint32_t)cf.step) && cf_index((uint32_t)cf.step) == i + side * 8u;
+        int32_t y = 13 + (int32_t)i * PG_CF_ROW;
+        char n[8], num[4];
+        pg_cf_chord_name(r, third, fifth, n);
+        pg_cf_numeral(deg, third, num);
         if (on)
-            cv_rect(x + 6, y, 50, 26, C_WHITE);
-        text_in(x, 62, y, &FONT_XS, n, on ? C_BLACK : C_WHITE);
-        text_in(x, 62, y + 12, &FONT_XS, NUM[side][i], on ? C_BLACK : C_GRAY);
+            cv_rect(x + 1, y, 60, PG_CF_ROW, C_WHITE);
+        cv_text(x + PG_CF_NAME_X, y - 1, &FONT_XS, n, on ? C_BLACK : C_WHITE);
+        cv_text(x + PG_CF_NUM_X, y - 1, &FONT_XS, num, on ? C_BLACK : C_GRAY);
+        if (fifth == 6u)
+            cf_deg(x + PG_CF_NUM_X + text_w(&FONT_XS, num) + 1, y + 1, on ? C_BLACK : C_GRAY);
+    }
+}
+
+/* KEY CHANGES' margins: the jump and where it goes (left), what it feels like (right): the jump just made while playing, else the next one */
+static void cf_sides(void)
+{
+    int made = cf.playing && cf.arrow;
+    uint32_t from = made ? cf.from : cf.k, to = made ? cf.k : pg_cf_land(cf.k, cf.jump, cf.land), n, i, gap, h = 0;
+    int32_t j = made ? cf.jj : cf.jump, y;
+    char v[8] = "", t[16] = "", sh[12], b[5];
+    const char *ln[8];
+    snum_cat(v, j);
+    pg_cf_name(from, b);
+    text_cat(t, b);
+    text_cat(t, " -> ");
+    pg_cf_name(to, b);
+    text_cat(t, b);
+    text_in(0, PG_CF_SIDE_W, 16, &FONT_S, "JUMP", C_GRAY);
+    text_in(0, PG_CF_SIDE_W, 38, &FONT_L, v, C_WHITE);
+    text_in(0, PG_CF_SIDE_W, 78, &FONT_XS, t, C_HI);
+    n = pg_cf_feel(from, to, j, sh, ln, &gap);
+    for (i = 0; i < n; i++)
+        h += 14u + (i && gap >> i & 1u ? 3u : 0u);
+    for (i = 0, y = (117 - (int32_t)h) / 2; i < n; i++, y += 14) {
+        if (i && gap >> i & 1u)
+            y += 3;
+        text_in(178, PG_CF_SIDE_W, y, &FONT_XS, ln[i], !i && j ? C_HI : C_WHITE);
     }
 }
 
@@ -435,8 +435,8 @@ static void cf_wheel(void)
     if (cf.ch == CH_RELATIVE)
         k = cf.playing ? (cf.k & ~1u) | sec : cf.k;
     if (cf.playing && cf.step >= 0 && cf.ch != CH_SHARPS &&
-        !(cf.ch == CH_RELATIVE && cf.step >= (int32_t)CF_REL_GAP && cf.step < (int32_t)CF_REL_MINOR)) {   /* the chord sounding: its spot (a minor chord on the inner ring; a diminished one has none) */
-        root = cf_chord_at((uint32_t)cf.step / 4u, &third, &fifth, &deg);
+        !cf_silent((uint32_t)cf.step)) {     /* the chord sounding: its spot (a minor chord on the inner ring; a diminished one has none) */
+        root = cf_chord_at(cf_index((uint32_t)cf.step), &third, &fifth, &deg);
         dim = fifth == 6u;
         pm = third == 3u;
         if (!dim)
@@ -470,30 +470,22 @@ static void cf_wheel(void)
     }
     if (cf.ch == CH_CHANGES && cf.arrow)
         cf_ray(cf.from / 2u, cf.from & 1u ? 18 : 40, cf.k / 2u, cf.k & 1u ? 18 : 40, COL_BLUE);
-    if (cf.ch == CH_CHORDS && cf.playing && cf.step >= 0) {   /* the numeral beside the spot; the diminished chord in a box of its own */
+    if (cf.ch == CH_CHORDS && cf.playing && cf.step >= 0) {   /* the numeral beside the wheel, level with its spot (a diminished chord: its root's outer spot) */
         char num[4];
-        const char *r = &"I\0\0\0II\0\0III\0IV\0\0V\0\0\0VI\0\0VII"[deg * 4u];
-        for (i = 0; i < 4u; i++)         /* the numeral: small letters for a minor and a diminished chord */
-            num[i] = (char)(r[i] && third == 3u ? r[i] | 32 : r[i]);
-        if (dim) {
-            char t[16] = "";
-            uint32_t pc = root;
-            text_cat(t, num);
-            text_cat(t, "  ");
-            text_cat(t, pg_fifth_key(pc * 7u % 12u));
-            text_cat(t, " dim");
-            cv_rect(160, 94, 80, 22, C_HI);
-            cv_rect(161, 95, 78, 20, C_BLACK);
-            text_in(160, 80, 97, &FONT_XS, t, C_WHITE);
-        } else {
-            cf_at(pat, pm ? 29 : 49, &x, &y);
-            x = x >= 120 ? 204 : 36;     /* beside the wheel, level with its spot, a line to it */
-            y = y < 12 ? 12 : y > 104 ? 104 : y;
-            cv_rect(x - 17, y - 10, 34, 20, C_WHITE);
-            text_in(x - 17, 34, y - 8, &FONT_B, num, C_BLACK);
-        }
+        int32_t w;
+        pg_cf_numeral(deg, third, num);
+        w = text_w(&FONT_B, num) + (dim ? 6 : 0);
+        cf_at(dim ? root * 7u % 12u : pat, !dim && pm ? 29 : 49, &x, &y);
+        x = x >= 120 ? 204 : 36;
+        y = y < 12 ? 12 : y > 104 ? 104 : y;
+        cv_rect(x - 17, y - 10, 34, 20, C_WHITE);
+        cv_text(x - w / 2, y - 8, &FONT_B, num, C_BLACK);
+        if (dim)
+            cf_deg(x - w / 2 + w - 4, y - 6, C_BLACK);
     }
-    if (cf.ch == CH_RELATIVE) {          /* M18: the two progressions in the margins, the chord sounding lit */
+    if (cf.ch == CH_CHANGES)
+        cf_sides();
+    if (cf.ch == CH_RELATIVE) {          /* the two keys' chords in the margins, the chord sounding lit */
         for (i = 0; i < cf.cols; i++)
             cf_column(i);
     }
@@ -512,7 +504,7 @@ static void circle_frame(uint32_t now)
 {
     const char *d = circle_do_text();
     uint32_t h = hash(d, 11u), sig = h ^ (cf.k | (uint32_t)cf.ch << 5 | (uint32_t)cf.playing << 7 | (uint32_t)(cf.turn_ms != 0u) << 8 | bt.bpm << 9 |
-                                          (uint32_t)(cf.playing ? cf.step / 4 + 1 : 0) << 17 | (uint32_t)cf.cols << 28 | (uint32_t)cf.arrow << 30);
+                                          (cf.playing && cf.step >= 0 ? cf_index((uint32_t)cf.step) + 1u : 0u) << 17 | (uint32_t)cf.cols << 28 | (uint32_t)cf.arrow << 30);
     char t[48] = "";
     (void)now;
     if (!ui.redraw && sig == cf.h) {
