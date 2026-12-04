@@ -326,3 +326,25 @@ amended again, D085): the user wants a release candidate within two builds. Then
 - **A Good job chime.**
 
 Version 0.18.0. Short smoke test. Judgment calls in docs/decisions-M18.md. Never run a device command.
+
+---
+
+## 2026-12-03 (night) — from the planning chat — Version 1.0.1 planned: docs/plan-1.0.1.md (THE RELEASE CANDIDATE)
+
+The user's M18 notes, then the candidate. Milestone letters end: files are named for the version. **Feature freeze:** no new
+features. The only behaviour changes:
+- **THE CIRCLE OF FIFTHS:**
+  - it opens stopped;
+  - chapter 1 plays 8 chords, ending on I, with "vii°" only;
+  - chapter 2:
+    - a minor key plays i-iv-v-i (natural v);
+    - jumps bounce between the rings (fixes RELATIVE getting stuck at 0 and PARALLEL drifting);
+    - side panels: the jump and from -> to on the left, its feel on the right;
+  - chapter 3 plays every chord of the key, then of its relative minor, 1 beat each, ending at home, with only the playing
+    chord lit;
+- **Out of beta:** version 1.0.1; README keeps its risk warning.
+
+Then the **FULL test suite** (host, fuzz, every emulator suite with each failure classified R / S / E, a new rc_test.py
+end-to-end pass with a soak and the update / rollback path) and a **UI audit** (docs/audit-1.0.1.md): fix only small clear bugs,
+report the rest. On the unit, the user accepted M18's hit lights (HIT_OFFSET_MS stays 15) and the chime. The user pushed main
+and pre-m18. Tag pre-1.0.1 on ec41501, and v1.0.1-rc1 at the end if there are no blockers. Never run a device command.
