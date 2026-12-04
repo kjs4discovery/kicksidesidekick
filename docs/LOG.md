@@ -1546,3 +1546,39 @@ Hardware touched: none by Claude Code (the user's own test)
 Questions for the planning chat: still unverified in CHANGELOG.md: songs, presets and settings staying on an upgrade from
 0.10.7 (unless the user's test covered it); the two statements about The Firmware Hub.
 Next: README, fmhub.json and card image, the repo clean-up items, the release folder.
+
+2026-12-04 11:09 — Step 1.0.2 release prep —
+Status: done (nothing pushed, tagged or released)
+Did:
+* HANDOFF read: no conflict. Commits, all signed off: f1b524a (LOG: CHANGELOG steps), 171ea24 (README for 1.0.2),
+  108c1bc (fmhub.json and card), 8600b4b (fm1.toml: licence GPL-3.0-or-later); then this entry.
+* README: 1.0.2 intro, "What's new" with a link to CHANGELOG.md, the six nuggets, SIMPLE SYNTH, sending from any mode,
+  "Upgrading from 0.10.7", The Firmware Hub's KickSide page, the browser emulator. "Supported hardware", the risk warning,
+  the licenses and the AI note unchanged.
+* README lines fixed to match docs/reference.md: THEORY PLAYGROUND listed four nuggets (six); MAKE IT SAD said "any song"
+  (eight songs); SIMPLE SYNTH said "a live waveform view" (a visualizer box, six views) and "an arpeggiator" is now OFF /
+  SYNC / FREE.
+* fmhub.json: the new "what" (239 characters) and "author"; kinds, color, sounds unchanged; the JSON loads.
+* docs/card.png: captured in the emulator from build/1.0.2/fm1acc-1.0.2.fwsc on a blank chip, 5.6 s after power-on (the
+  mode screen): the title, the mascot, "modes:", SONG LEARN (selected), BACKTRACK, THEORY PLAYGROUND ("6 nuggets"), SIMPLE
+  SYNTH. No pop-up (popups 0). 480x480 PNG, 15,511 bytes.
+* Release folder build/release-1.0.2/ (git-ignored): fm1acc-1.0.2.fwsc, SHA256SUMS (sha256sum -c: OK), NOTICE.
+  build/1.0.2/ not touched.
+Learned / measured:
+* Two builds with firmware/build.sh --release 1.0.2 from the clean tree at 8600b4b, both
+  a9bfbac194f88c4e9a47586ba69d7ba56d2e3e70a9e0f4f69cbf60b428a0fb32 = the tested package (build/1.0.2). Identity
+  FM-1_84010002; image 566,504 B; RAM .data+.bss 93,736 B. The licence field does not change the package.
+* The three links answer HTTP 200: the Hub's KickSide page, kicksidesidekick.com/emulator.html, the Hub's rescue page.
+Hardware touched: none
+Questions for the planning chat:
+* CHECK BEFORE PUBLISHING (left unchanged, outside this step): README "Going back to the official firmware" says "If the
+  FM-1 will not start: hold OCT- while switching it on. It then waits for a USB update". I found nothing in our firmware
+  that does this. fm1-base's code (device/main_fm1.c) and docs/firmware.md "Rescue": REC held at power-on = the chip's
+  update mode; OCT- and OCT+ together = the panel calibration; crashing twice at start = safe mode. OCT- alone is the
+  rescue of other projects in third_party (fm1-dock, foma). Not tried on hardware, and what the unit's own boot code
+  does with OCT- is not known to me. Which wording should the README have?
+* "Your songs, saved presets and settings stay" (now in README too): no direct 0.10.7 -> 1.0.2 check is recorded.
+* "Back to official V15" on The Firmware Hub: not checked by me.
+* The package was built at 8600b4b; later commits change only docs/LOG.md. Name 8600b4b in the release notes, or the
+  commit that gets the tag.
+Next: the user's "go", then the push, the release and the checks (the user does them).
