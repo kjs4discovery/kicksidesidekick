@@ -9,38 +9,34 @@ What changed for players, newest first. Every release is on the GitHub Releases 
 **KickSide is out of beta.** This is the first public 1.0 release. It is a big update from 0.10.7, the last public version. 1.0.0 and 1.0.1 were never released.
 
 ### New: THEORY PLAYGROUND
-A new fourth item on the mode screen: six short, hands-on nuggets about how music works. There are no scores and no pass or fail. Each has a welcome screen and a GLO info window, and each opens stopped, so press PLAY to start.
+A new item on the mode screen, one of four now: six short, hands-on nuggets about how music works. There are no scores and no pass or fail. Each has a welcome screen and a GLO info window, and each opens stopped, so press PLAY to start.
 
-- **BASS LAB**: hear a bass line, then play it yourself. Ten bass styles, from ROOTS to WALKING, BOOGIE-WOOGIE and SMOOTH LINE. Your keys light up. Green or red lights tell you whether you hit the beat.
-- **CALL & RESPONSE**: a harmonica plays a short riff over a 12-bar blues, and you answer it. There are 12 different riffs.
+- **BASS LAB**: hear a bass line, then play it yourself. Ten bass styles, from ROOTS to WALKING, BOOGIE-WOOGIE and SMOOTH LINE. Your keys light up. In YOUR TURN, squares on the screen turn green or red to tell you whether you hit the beat.
+- **CALL & RESPONSE**: a harmonica plays a short riff over a 12-bar blues, and you answer it. There are 12 different riffs. At the end you get a "Great job!", fireworks and a chime.
 - **MAKE IT SAD**: pick one of eight familiar songs and flip it between major and minor. Watch the face change.
 - **COMPING LAB**: how a pianist plays behind a band. Pick a chord progression, a comping pattern and a level (SIMPLE, MEDIUM or BUSY). The right-hand and left-hand rhythms show as squares with a moving playhead. You can hear both parts, the harmony alone or the bass alone.
 - **THE CIRCLE OF FIFTHS**: four chapters. Hear the chords of a key, key changes (jump around the circle and hear where you land), the relative minor, and sharps and flats on a staff. ALGORITHM walks through all 24 keys.
-- **THE MAJOR/MINOR GAME**: hear a chord and answer with OCT- for major or OCT+ for minor. There are eight levels, from simple chords up to scales, and a mix. A right answer gets fireworks and a "Good job".
+- **THE MAJOR/MINOR GAME**: hear a chord and answer with OCT- for major or OCT+ for minor. There are eight levels, from simple chords up to scales, and a mix. A right answer gets fireworks, a "Good job!" and a chime.
 
 ### SIMPLE SYNTH (it was called SYNTH)
 - **LFO + GLIDE** page. The LFO can lock to the tempo (1 bar down to 1/16).
 - **MORPH** page: blend your sound into another preset of the same engine.
 - The arpeggiator is now **OFF / SYNC / FREE**. SYNC puts every step on the drums' beat.
 - **Drum fills and an ending** on the drum page.
-- A **visualizer box** on SCL, on by default: WAVEFORM, EQ, VOICES, STEREO XY, SYNTHWAVE (it has hidden surprises) and FIREWORKS. A **drum strip** shows while the drums play. You can switch it off in the settings.
+- A **visualizer box** on SCL, on by default: WAVEFORM, EQ, VOICES, STEREO XY, SYNTHWAVE (it has hidden surprises) and FIREWORKS. Press SCL to step through the views and off. A **drum strip** shows while the drums play; you can switch the strip off in the settings.
 - **HOLD** keeps released keys sounding.
 - A chorus fix at high DEPTH settings, and five new built-in sounds. There are now 35 built-in sounds, plus 30 places for your own.
 
 ### Everywhere
-- **Send songs from any mode.** You no longer need to be on the mode screen when you send or delete a song.
-- A **light show on the keys** at power-on. It differs from one power-on to the next.
+- **Send songs from any mode.** You can now send or delete songs from SIMPLE SYNTH and BACKTRACK too.
+- A **light show on the keys** at power-on, one of five picked at random.
 - In SONG LEARN and BACKTRACK, **PRESETS now picks the melody sound and K4 picks the key** (they were the other way round).
-- A new About page, a "Great job!" ending with fireworks, a chime, and clearer welcome screens ("Press PLAY to continue").
-- Knob turns are no longer lost while a screen is busy.
-- **REC no longer has a job.** It shows the usual "no job" pop-up.
-- Many wording and screen fixes. Words are spelled out (HARMONY, COUNT-IN, "PLAY: resume"), the tab and piano-roll views no longer cover the string names, and the knob pop-ups sit over the new screen.
+- A new About page.
+- Turning a knob that has no job on a screen now does nothing. It no longer takes effect later, on the next screen.
+- **REC no longer has a job.** In the modes it shows the "NOT IMPLEMENTED" pop-up, unless Pop-ups is OFF.
+- Many wording and screen fixes. Words are spelled out (HARMONY, COUNT-IN, "PLAY: resume"), and the tab and piano-roll views no longer cover their labels.
 - The 42 built-in backtracks are now built on the FM-1 when needed, which frees room for the new features. They sound the same.
 - **Oh! Susanna** is now 110 BPM. See the upgrade note below.
-
-### Fixed
-- RELATIVE MINOR in THE CIRCLE OF FIFTHS spells its chords from the key (in F# major it shows C# and E#dim).
-- THE CIRCLE OF FIFTHS opens stopped, plays 8 chords in chapter 1, and its jumps stay between the two rings.
 
 ### Upgrading from 0.10.7
 - Your songs, saved presets and settings stay.
