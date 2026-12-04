@@ -6,6 +6,7 @@
 |---|---|---|---|
 | start (0.18.0) | 565,848 | 19,880 | 4,520 |
 | Part 1 (the circle of fifths) | 566,296 | 19,432 | 4,584 |
+| Part 2 (version 1.0.1) | 566,296 | 19,432 | 4,584 |
 
 CPU is measured on the final package (docs/test-report-1.0.1.md).
 
@@ -33,3 +34,12 @@ CPU is measured on the final package (docs/test-report-1.0.1.md).
 - **R-09 The degree ring** is a 4 x 4 px circle (the fonts have no "°"). The diminished chord's box is the same 34 x 20 px white
   box as the others, at the side and height of its root's outer-ring spot.
 - **R-10** `pg_cf_chord` lost its `major_v` argument (nothing uses a major V any more).
+
+## Part 2: version 1.0.1
+
+- **R-11 Identity FM-1_84010001** (the scheme maps cleanly: FM-1_84 + 01 00 01). `fm1_install.py` compares no versions (only the
+  package's own checks and the model), so installing over 0.18.0 and going back to 0.18.0 are the same kind of write.
+- Release package: `build/1.0.1/fm1acc-1.0.1.fwsc` (a copy of `firmware/app/build/fm1acc-1.0.1.fwsc`).
+- "Pop-ups" is ON again after the update (M10.2's rule: the version string changed).
+- Beta wording removed from README.md; docs/reference.md says "For firmware 1.0.1". The risk warning and every rollback
+  instruction are kept. `fmhub.json` and the website are untouched (listed in the install note).

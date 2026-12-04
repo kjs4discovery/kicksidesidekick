@@ -1,6 +1,6 @@
 # Controls (M2; M3, M4 and M5 changes at the end)
 
-**The current description of the controls is docs/reference.md (firmware 0.10.4). This file is the history, milestone by milestone.**
+**The current description of the controls is docs/reference.md (firmware 1.0.1). This file is the history, milestone by milestone.**
 
 The FM-1's panel, as M2 uses it. M1's map (2026-11-04) was the start; M2 adds what the user asked for after testing
 M1 (D020: tempo in BPM, loops you can find, pause, the keys' octave) and the planning chat's rule from M1's lesson
@@ -1338,3 +1338,14 @@ The current controls are in docs/reference.md; this is what M18 changed, for the
 - **BASS LAB (and COMPING LAB):** open stopped; "Turn K4 to try it yourself!"; boogie by chord quality; green / red hit lights in YOUR TURN.
 - **CALL & RESPONSE:** a new welcome text, SYNC SCREAM, the keys 10 % louder. **MAKE IT SAD:** plays once; LEVEL and LIGHTS under the title.
 - **A Good job chime.**
+
+## 1.0.1 (the release candidate: the user's M18 notes, out of beta; docs/plan-1.0.1.md; decisions docs/decisions-1.0.1.md)
+
+The current controls are in docs/reference.md; this is what 1.0.1 changed, for the history. Version 1.0.1.
+
+- **THE CIRCLE OF FIFTHS:** PLAY on the welcome screen only opens it (stopped). Chapter 1 plays 8 chords, ending on I; the
+  diminished chord is a white box with "vii°" / "ii°". Chapter 2: a minor key plays i-iv-v-i; the jumps bounce between the
+  rings; side panels (the jump and from -> to; what it feels like); the banner always names K2 and K3. Chapter 3 plays every
+  chord of the key, then of its relative minor, 1 beat each, with only the playing chord lit.
+- The welcome text "... in four short chapters (K1): the chords of a key, key changes, relative minors, and sharps and flats."
+- Out of beta.
