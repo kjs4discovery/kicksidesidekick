@@ -1582,3 +1582,23 @@ Questions for the planning chat:
 * The package was built at 8600b4b; later commits change only docs/LOG.md. Name 8600b4b in the release notes, or the
   commit that gets the tag.
 Next: the user's "go", then the push, the release and the checks (the user does them).
+
+2026-12-04 11:13 — Step 1.0.2 release prep, README recovery lines —
+Status: done (nothing pushed, tagged or released)
+Did:
+* The user approved changing the README's "hold OCT-" recovery line to REC. Commit ff9a896 (signed off). The new text: REC at
+  power-on enters the chip's update mode ("WL82 UBOOT1.00"), the usual installers do not work there, the Hub's rescue page
+  lists tools; safe mode after two failed starts, the chip's update mode by itself when safe mode fails too.
+Learned / measured:
+* fm1-emu with build/release-1.0.2's package: no key held and OCT- held at power-on both reach the mode screen (view 6);
+  REC held: our screens never start. The emulator runs the app, not the unit's own boot code or ROM.
+* The REC check runs after the app's start-up, so it helps when the app starts; an app that dies earlier relies on the
+  failed-start counter (fm1-base device/main_fm1.c).
+* The Hub's rescue page (read 2026-12-04) lists tools for "WL82 UBOOT1.00". It also says an FM-1 that does not start waits
+  for an update with OCT- held; that is the rescue of the Felucca-platform firmwares as far as the repos here show, and
+  fm1-base (ours) does not have it.
+* build/release-1.0.2/ is unchanged (documentation only).
+Hardware touched: none
+Questions for the planning chat: do the website's guides say "hold OCT-" for KickSide? If so, change them too. Not tried on
+a real FM-1: any of the recovery paths.
+Next: the user's "go", then the push, the release and the checks (the user does them).
