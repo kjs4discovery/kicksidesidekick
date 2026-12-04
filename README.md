@@ -4,7 +4,10 @@
 
 Play-along firmware for the **M-VAVE FM-1** synthesizer. The band plays drums, bass, harmony and melody; you mute one
 layer and the screen shows what to play. The first use is "mute the harmony, read the chords" for piano players.
-It also shows the parts as ukulele and bass tab, and it has a SIMPLE SYNTH mode with presets.
+It also shows the parts as ukulele and bass tab. Version 1.0.2 adds THEORY PLAYGROUND, six hands-on music theory
+nuggets, and a much bigger SIMPLE SYNTH.
+
+**What's new:** 1.0.2 is the first release out of beta. See [CHANGELOG.md](CHANGELOG.md).
 
 > **Installing any custom firmware is at your own risk.** KickSide replaces the firmware on your
 > FM-1. It has been developed and tested on one unit, and a bad install can leave an FM-1 not starting until you
@@ -17,11 +20,20 @@ It also shows the parts as ukulele and bass tab, and it has a SIMPLE SYNTH mode 
   melody) and the screen shows that part as chords, keys, ukulele or tab. Each part has levels from simple to
   detailed.
 - **BACKTRACK**: jam over a band; chord loops in many styles to play or sing over.
-- **THEORY PLAYGROUND**: short, hands-on lessons, no scores - BASS LAB (hear a bass line, then play it), CALL & RESPONSE (a harmonica calls, you answer, over a 12-bar blues), MAKE IT SAD (any song, major or minor), COMPING LAB (how a pianist plays behind a band: patterns, levels, hands) - grouped in a list, each with a welcome screen and an info window (GLO).
-- **SIMPLE SYNTH**: play the FM-1 as a synthesizer, with presets, an arpeggiator, effects, an LFO with glide, preset morphing and a live waveform view.
+- **THEORY PLAYGROUND**: six short, hands-on nuggets about how music works, with no scores. Each has a welcome screen
+  and an info window (GLO).
+  - **BASS LAB**: hear a bass line, then play it yourself.
+  - **CALL & RESPONSE**: a harmonica plays a short riff over a 12-bar blues, and you answer it.
+  - **MAKE IT SAD**: pick one of eight familiar songs and flip it between major and minor.
+  - **COMPING LAB**: how a pianist plays behind a band, with patterns and levels to choose.
+  - **THE CIRCLE OF FIFTHS**: the chords of a key, key changes, the relative minor, and sharps and flats.
+  - **THE MAJOR/MINOR GAME**: hear a chord and answer whether it is major or minor.
+- **SIMPLE SYNTH**: play the FM-1 as a synthesizer, with 35 built-in presets and 30 places for your own; an arpeggiator
+  (OFF / SYNC / FREE); effects; LFO + GLIDE; MORPH; a visualizer box and a drum strip; drum fills and an ending; and HOLD.
 - **Built-in starter library**: 15 songs and 42 backtracks are inside the firmware, so a new unit has something to play
   at once. Songs are public-domain tunes with the project's own arrangements.
-- **Your own songs**: made on a laptop (from a MIDI file or by hand) and sent over USB with `tools/fm1song.sh`.
+- **Your own songs**: made on a laptop (from a MIDI file or by hand) and sent over USB with `tools/fm1song.sh`. You can
+  send them from any mode.
 
 Every control is described in [docs/reference.md](docs/reference.md).
 
@@ -42,10 +54,20 @@ Every control is described in [docs/reference.md](docs/reference.md).
 2. **Charge the FM-1** and use a good USB cable, plugged straight into the computer.
 3. Get a `.fwsc` package from the [Releases](../../releases) page.
 4. Install it with either:
-   - **The Firmware Hub** (https://thefirmwarehub.com/), in Chrome or Edge, once KickSide is listed there; or
+   - **The Firmware Hub** (https://thefirmwarehub.com/firmware/kicksidesidekick/), in Chrome or Edge; or
    - the installer in this repository, on Linux: `python3 firmware/vendor/fm1-base/bsp/tools/fm1_install.py PACKAGE.fwsc`
      (`--info` on its own only asks the FM-1 which firmware is running and writes nothing).
 5. After the restart the splash shows the KickSide logo and the version at the lower right.
+
+To try KickSide first, without installing anything, use the browser emulator:
+https://kicksidesidekick.com/emulator.html
+
+## Upgrading from 0.10.7
+
+Your songs, saved presets and settings stay. **Pop-ups turns ON again** after the update, as after every update. If you
+sent **Oh! Susanna** to your FM-1 earlier, your copy still plays at the old tempo: delete your copy (the built-in one
+comes back) or send it again. The way back: install the 0.10.7 package from its GitHub release, or press **Back to
+official V15** on The Firmware Hub.
 
 ## Going back to the official firmware
 
