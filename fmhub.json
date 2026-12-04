@@ -1,5 +1,6 @@
 {
-  "what": "Play-along firmware. The band plays drums, bass, harmony and melody; you mute one layer and the screen shows what to play, as chords, keys, ukulele or tab. Built-in songs and backtracks, plus a SYNTH mode with presets. Make your own songs on a laptop and send them over USB.",
+  "what": "Play-along firmware: the band plays drums, bass, harmony and melody, you mute one layer and the screen shows what to play. Also THEORY PLAYGROUND, six hands-on music theory nuggets, a SIMPLE SYNTH with presets, and your own songs over USB.",
+  "author": "Kyle Silverstein",
   "kinds": ["chords", "synth"],
   "image": "docs/card.png",
   "color": "#FF8A1F",
