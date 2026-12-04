@@ -1463,3 +1463,86 @@ Learned / measured:
 Hardware touched: none
 Questions for the planning chat: is losing tempo control in the scrolling / staff views acceptable?
 Next: the user installs per docs/step-1.0.2-install.md and tries it.
+
+2026-12-04 10:58 — Step 1.0.2 CHANGELOG —
+Status: done (the file is committed; the fact check found claims to correct, listed below; the text was not changed)
+Did:
+* Wrote CHANGELOG.md: README.md's two SPDX comment lines, then the approved text, copied byte for byte from the prompt.
+* Licence: `reuse` is not installed; the file carries its own SPDX header, so REUSE.toml needs no entry (unchanged).
+* Committed CHANGELOG.md only (8670627, signed off). Nothing pushed, tagged or released. This LOG entry is not committed.
+Learned / measured (fact check against the code, docs and tags; nothing run in the emulator for this step):
+* Confirmed: the six nuggets and their names; ten BASS LAB styles; 12 CALL & RESPONSE riffs; MAKE IT SAD's eight songs;
+  COMPING LAB's parts BOTH / HARMONY / BASS and levels SIMPLE / MEDIUM / BUSY; the game's eight levels; the circle's four
+  chapters and 24 keys on ALGORITHM; LFO SYNC 1 BAR to 1/16; ARP OFF / SYNC / FREE; the six views; the DRUM STRIP setting;
+  HOLD; PRESETS = melody sound and K4 = key (swapped since 0.10.7); the About page (new); REC's pop-up in SONG LEARN,
+  BACKTRACK, SIMPLE SYNTH and the nuggets; the 42 backtracks made on the FM-1, byte for byte the same (M18's host check).
+* Presets: 30 at v0.10.7, 35 now: exactly five new (WOBBLE BASS, VIBRA FLUTE, SIREN LEAD, PULSE PAD, PORTA BASS).
+* Oh! Susanna: 125 BPM at v0.10.7, 110 now; a stored copy wins over the built-in one.
+* Releases (GitHub's public API, read only): v0.10.6 was public, marked pre-release, published 2026-11-18 02:42 UTC
+  (11-17 local), 57 built-ins (15 + 42). v0.10.7 published 2026-11-23 14:48 UTC; its tag's commit is 2026-11-23. No 1.0.x
+  release or tag exists.
+Hardware touched: none
+Questions for the planning chat: please decide on these in CHANGELOG.md.
+* WRONG: "A new fourth item on the mode screen": there are four items, and THEORY PLAYGROUND is the THIRD (SONG LEARN,
+  BACKTRACK, THEORY PLAYGROUND, SIMPLE SYNTH).
+* WRONG: "You no longer need to be on the mode screen when you send or delete a song." From v0.10.7's source (not run):
+  it refused a send only while its synth ran (SIMPLE SYNTH, BACKTRACK); SONG LEARN took sends. The mode-screen refusal
+  came with the unreleased M14. Suggested: "You can now send or delete songs from SIMPLE SYNTH and BACKTRACK too."
+  (docs/reference.md's "0.16.0 and older refuse ... on the mode screen" is likewise not true of 0.10.7.)
+* WRONG: the power-on light show "differs from one power-on to the next": it is one of five at random, so it can repeat.
+* NOT SUPPORTED: "Knob turns are no longer lost while a screen is busy." The recorded change (M18-04) is that turns a
+  screen does not use are now thrown away instead of reaching the next screen. The lost-turn bug (M18-23) was only in a
+  development build.
+* MISLEADING: under "Everywhere", the "Great job!" ending, the chime and the "Press PLAY to continue" welcome screens
+  exist only in THEORY PLAYGROUND (0.10.7 had no welcome screens, so "clearer" compares with nothing public).
+* MISLEADING: "the knob pop-ups sit over the new screen" was changed only in THE CIRCLE OF FIFTHS. That, and both items
+  under "Fixed", repair a nugget that no public version had.
+* PRECISION: BASS LAB's green / red lights are squares on the screen, in YOUR TURN only. "You can switch it off in the
+  settings" is true of the drum strip; the visualizer box is switched off with SCL. The REC box reads "NOT IMPLEMENTED",
+  does not appear on the mode screen, and not with Pop-ups OFF.
+* UNVERIFIED: "Your songs, saved presets and settings stay" from 0.10.7: the 1.0.2 emulator update check started from
+  0.18.0, not 0.10.7.
+* UNVERIFIED: "Tested on one real FM-1": the last version recorded as used on the unit is 0.18.0; neither 1.0.1 nor 1.0.2
+  is recorded as installed.
+* UNVERIFIABLE from the repo: "First version listed on The Firmware Hub"; the Hub's "Back to official V15" button (README
+  says it too). "Every release is on the GitHub Releases page" becomes true for 1.0.2 only once it is released.
+Next: README, fmhub.json and card image, the repo clean-up items, the release folder.
+
+2026-12-04 11:00 — Step 1.0.2 CHANGELOG, corrections drafted —
+Status: done (a draft only; CHANGELOG.md is unchanged)
+Did:
+* At the user's request, drafted corrections for the fact check's WRONG, NOT SUPPORTED, MISLEADING and PRECISION items, in
+  a copy outside the repo (the session's scratchpad: CHANGELOG-draft.md). The "Fixed" section is dropped in the draft (both
+  items concern a nugget no public version had).
+Learned / measured:
+* From v0.10.7's source: its SYNTH settings screen did not read K1-K4 or PRESETS, so those turns reached the next screen;
+  the draft's knob line describes that fix. "Great job!" with fireworks ends CALL & RESPONSE; the game says "Good job!".
+Hardware touched: none
+Questions for the planning chat: approve the draft's wording; the UNVERIFIED lines above (upgrade from 0.10.7, tested on a
+real FM-1, The Firmware Hub) are left as they were.
+Next: the user's approval, then replace CHANGELOG.md; then README, fmhub.json and card image, clean-up, release folder.
+
+2026-12-04 11:00 — Step 1.0.2 CHANGELOG, corrections applied —
+Status: done
+Did:
+* The user approved the draft ("Apply and commit"): CHANGELOG.md replaced with it and committed alone (32aae40, signed
+  off). Nothing pushed, tagged or released. docs/LOG.md's CHANGELOG entries are not committed.
+Learned / measured:
+* none new
+Hardware touched: none
+Questions for the planning chat: CHANGELOG.md now differs from the text approved on 2026-12-04 (the corrections listed in
+the entries above). Still unverified in it: songs, presets and settings staying on an upgrade from 0.10.7 to 1.0.2; 1.0.2
+tested on a real FM-1; the two statements about The Firmware Hub.
+Next: README, fmhub.json and card image, the repo clean-up items, the release folder.
+
+2026-12-04 11:01 — Step 1.0.2 hardware test (the user's report) —
+Status: done
+Did:
+* Recorded the user's statement: "I did test on a real machine", in answer to the open point that 1.0.2 was not recorded
+  as tested on a real FM-1.
+Learned / measured:
+* CHANGELOG.md's "Tested on one real FM-1" is confirmed by the user. No details given (date, what was tried).
+Hardware touched: none by Claude Code (the user's own test)
+Questions for the planning chat: still unverified in CHANGELOG.md: songs, presets and settings staying on an upgrade from
+0.10.7 (unless the user's test covered it); the two statements about The Firmware Hub.
+Next: README, fmhub.json and card image, the repo clean-up items, the release folder.
