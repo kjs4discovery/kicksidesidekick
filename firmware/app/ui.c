@@ -4829,6 +4829,15 @@ static void splash_tune(uint32_t now)
 void app_frame(void)
 {
     uint32_t now = plat_ms();
+    {   /* incoming notes and controllers read and dropped: KickSide uses none of them, and unread they fill fm1-base's
+         * 64-slot MIDI ring; with fewer than 24 slots free every USB OUT packet is NAKed for good (bsp usb.c ep1_take),
+         * so after about 41 channel messages from a computer the unit takes nothing more over USB (SysEx, updates
+         * included) until it is switched off, while it plays on */
+        uint32_t pk;
+        int port;
+        while (plat_midi_in(&pk, &port)) {
+        }
+    }
     if (ui.splash && !ui.splash_picked)
         rnd_stir();
     if (ui.splash || ui.tune_off < ui.tune_on)
